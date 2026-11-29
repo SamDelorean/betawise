@@ -97,7 +97,7 @@ def flag_cleanup_execution(ram):
         ' move.l target@GOT(%a5),-(%sp)\n',
         ' move.l target@GOT(%a5),-(%sp)\n addx.l %d2,%d3\n',
     ]
-    source = '.text\n.globl _start\n_start:\n lea 0x80000000,%a5\n lea report,%a4\n'
+    source = '.text\n.globl _start\n.type _start,@function\n_start:\n lea 0x80000000,%a5\n lea report,%a4\n'
     flows = [(ccr, body.replace('.Lgood', '.Lgood'+str(i)))
              for i, (ccr, body) in enumerate((ccr, body) for ccr in (0,31) for body in bodies)]
     for ccr, body in flows:
@@ -107,6 +107,7 @@ def flag_cleanup_execution(ram):
                    ' move.l %sp,(%a4)+\n move.l (%sp),(%a4)+\n move.l %d6,(%a4)+\n')
     source += (' moveq #4,%d0\n moveq #1,%d1\n move.l #report,%d2\n'
                f' move.l #{16*len(flows)},%d3\n trap #0\n moveq #1,%d0\n moveq #0,%d1\n trap #0\n')
+    source += '.size _start,.-_start\n'
     source += ('.data' if ram else '.section .rodata')+'\ntarget: .long 123\n'
     source += '.data\nreport: .space 256\n.bss\nstack: .space 256\n'
     _, record = record_object(directory, source)
@@ -222,6 +223,7 @@ extra_pointer:
  .long 0
 .endif
 ''',
+        # Keep load/JMP separate to isolate alignment fallback from tail folding.
         'alignment': '''.section .text.fixture,"ax"
 .org 65520
 .globl Os3kEntry
@@ -229,6 +231,7 @@ Os3kEntry:
  lea 0x80000000,%a5
  move.l target@GOT(%a5),-(%sp)
  move.l finish@GOT(%a5),%a0
+
  jmp (%a0)
 .balign 65536
 target: .long 42
@@ -300,7 +303,9 @@ void Os3kEntry(Message_e, uint32_t, uint32_t *) __attribute__((alias("BwProcessM
     assert stats['enabled'] and stats['a5_cleanup']['enabled'] and stats['asm_liveness']['enabled']
     for setting in ['OS3K_ASM_LIVENESS=0', 'OS3K_ASM_CFG=0']:
         log = run([*make,setting],directory/(setting.split('=')[0]+'-off.log'),directory,env)
-        assert b'relative_calls.py package' in log and b'relative_calls.py cc' not in log
+        assert b'relative_calls.py package' in log
+        # CFG also controls compile-time fold proofs stored in the records.
+        assert (b'relative_calls.py cc' in log) == setting.startswith('OS3K_ASM_CFG=')
         stats = json.loads((directory/'mode.elf.calls.json').read_text())['tst_cleanup']['asm_liveness']
         assert not stats['enabled'] if setting.startswith('OS3K_ASM_LIVENESS=') else not stats['CFG']
         run(make,directory/(setting.split('=')[0]+'-restored.log'),directory,env)

@@ -80,6 +80,9 @@ def main():
     for name, contents in resources.items():
         (args.output / name).write_bytes(contents)
     write_navigation(args.output, metadata, verse_counts)
+    (args.output / "ResourceSizes.h").write_text(
+        f"#define BIBLE_DATA_BYTES {len(image)}u\n"
+        f"#define BIBLE_SEARCH_BYTES {len(index)}u\n")
     builder_files = [HERE / name for name in
         ("build_data.py", "convert_source.py", "compress_text.py", "build_index.py", "format_data.py")]
     report = {

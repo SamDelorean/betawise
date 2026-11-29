@@ -5,7 +5,15 @@ include ../../Makefile.common
 
 .PHONY: check
 check:
+	python3 test_build_tools.py
+	python3 test_pc_islands.py
+	python3 pc-islands.py
 	python3 test_elf_reader.py
+	python3 test_post_cleanup.py
+	python3 post-cleanup.py
+	python3 test_assembly_analysis.py
+	python3 test_rtl_hints.py
+	python3 operand-folding.py
 	python3 ../check-applet-ids.py
 	+CROSS_COMPILE="$(CROSS_COMPILE)" ./build.sh
 

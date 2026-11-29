@@ -1,4 +1,16 @@
 /* Paths are supplied by the Makefile for the selected translation. */
+.section .rodata.bible.verses,"a"
+.balign 2
+.global BibleVerseCounts
+BibleVerseCounts:
+.incbin BIBLE_VERSES_PATH
+
+.section .rodata.bible.pruning,"a"
+.balign 2
+.global BibleGrammarSummary
+BibleGrammarSummary:
+.incbin BIBLE_SUMMARIES_PATH
+
 .section .rodata.bible.text,"a"
 .balign 2
 .global BibleData, BibleDataEnd
@@ -12,17 +24,5 @@ BibleDataEnd:
 BibleSearchData:
 .incbin BIBLE_INDEX_PATH
 BibleSearchDataEnd:
-
-.section .rodata.bible.verses,"a"
-.balign 2
-.global BibleVerseCounts
-BibleVerseCounts:
-.incbin BIBLE_VERSES_PATH
-
-.section .rodata.bible.pruning,"a"
-.balign 2
-.global BibleGrammarSummary
-BibleGrammarSummary:
-.incbin BIBLE_SUMMARIES_PATH
 
 .section .note.GNU-stack,"",@progbits
