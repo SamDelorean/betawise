@@ -27,12 +27,15 @@ check('postincrement destination',base+'pea value\nmove.l (%sp)+,12(%sp)\n'+end,
 check('two returns',base+'cmp.l #1,%d0\njeq .L1\n'+end+'.L1:\n'+end,True)
 check('loop',base+'.L1:\nsubq.l #1,%d0\njne .L1\n'+end,True)
 check('tail',base+'move.l 8(%sp),%d0\nmove.l (%sp)+,%a5\njmp target\n',True,['4(%sp)'])
+check('fold relocation marker',base+'move.l (0:w,%a5),%d0\n'
+      '.set __bw_call_0123456789abcdef_0__ea,__bw_call_0123456789abcdef_0+2\n'+end,True)
 for name,body in [
  ('entry flags read',base+'seq %d0\n'+end),
  ('MOVEM',base+'movem.l %d2-%d4,-(%sp)\n'+end),
  ('frame pointer','link.w %fp,#-8\n'+base+end),
  ('inline assembly',base+'#APP\nnop\n#NO_APP\n'+end),
  ('CFI',base+'.cfi_adjust_cfa_offset 4\n'+end),
+ ('unknown alias',base+'.set arbitrary,42\n'+end),
  ('dynamic stack',base+'sub.l %d0,%sp\n'+end),
  ('stack join',base+'jeq .L1\npea value\n.L1:\n'+end),
  ('A5 mutation',base+'move.l %d0,%a5\n'+end),

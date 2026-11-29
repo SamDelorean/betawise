@@ -23,6 +23,8 @@ necessary to check archive symbol providers.
 - `OS3K_ORDER_SEED=path.json`: optionally include a saved object-order candidate.
   No seed is required by the default build.
 - `CROSS_COMPILE=...`: select another compatible m68k tool prefix.
+- `OS3K_FOLD=0`: disable memory-operand folding for comparison;
+  ordinary address formation and checked GOT fallback remain enabled.
 
 Compiler-mode stamps rebuild objects when fixup mode, adapter source, or the
 cross prefix changes. Link-mode stamps track layout and packaging settings.
@@ -64,7 +66,17 @@ Calls, returns, cycles, unknown instructions, inline assembly and CFI frames sto
 the proof. Fixed or call-saved registers are excluded; records without register
 metadata retain the stack transfer. The replacement preserves flags and code
 size while avoiding a temporary stack write/read. `OS3K_ASM_CFG=0` restricts this
-to straight-line proofs. No compiler RTL information is used.
+to straight-line proofs.
+
+Optional RTL hints can also prove A0/A1 unused at an original address transfer.
+Compilation requests `-dP` and a final RTL dump, strips annotations before
+recording canonical assembly, and stores qualified register facts with each
+site. Missing, opaque or unsupported hints retain the assembly proof. Flag
+cleanup continues to use physical instruction effects, never RTL flags.
+The textual reader is currently qualified for GCC 12; other versions still
+build using assembly proofs. `OS3K_RTL_HINTS=0` disables capture and consumption;
+changing it rebuilds compiler records. Unsupported dump options retry ordinary
+compilation. Canonical GOT objects remain usable without adapter processing.
 
 Placement models include the shorter TST forms. `.elf.calls.json` reports live
 TST omissions, accepted/rejected A5 functions, removed saves/restores and adjusted
@@ -81,12 +93,37 @@ placement changes do not change archive resolution.
 Eligible transformations are:
 
 - Adjacent GOT-load/indirect-call pairs become `BSR.W`.
+- GOT-load/indirect-tail-jump pairs become `BRA.W`. An intervening standalone
+  A5 restore is preserved; normal frame cleanup may subsequently remove it.
 - RAM addresses become A5-relative address formation.
 - ROM addresses in the same output section become PC-relative address formation.
 - Address-register destinations use `LEA`. Other destinations use `PEA` and
   `MOVE.L (SP)+,destination`. Direct pushes use `PEA` and retain `TST.L (SP)` when needed to preserve
   the original MOVE condition flags. General transfers need four transient
   stack bytes and can add two instruction bytes.
+
+Address-register loads and dereferences can become one direct memory
+operand. The search looks ahead up to 16 instructions in the same straight-line
+region. It stops at register dependencies, control-flow boundaries, or another
+GOT reference. This includes constant field offsets and the first hop of a
+pointer-valued global, including a load that overwrites its own address
+register. Other cases require the old address value dead after the use, proved
+by bounded assembly analysis or qualified RTL hints. Labels, updating/indexed
+operands, other uses of the address and unsupported instructions retain the
+existing form. RAM supports the admitted read/write operations; PC-relative
+folding admits only supported source operands on the 68000. ROM TST, CMPI and
+stores retain LEA plus the original operation. No new flag helpers are needed.
+
+Long ADD/ADDA and CMP/CMPA with a GOT source can use PEA of the
+resolved address followed by the original operation with `(SP)+`. This
+preserves the arithmetic and flags at a cost of two instruction bytes. The
+final link checks both kinds of replacement, retaining GOT on overflow.
+
+Placement checks the symbol plus field offset. The checked final link validates
+the actual EA relocation, including immediate-to-memory instructions whose EA
+extension is not at opcode+2. An overflowing site restores its complete original
+GOT load and memory operation. The order model includes fold size changes;
+per-image cleanup reports count live folds, field offsets and tail jumps.
 
 Large MicroPython and Logo heaps follow ordinary globals in `.os3k.heap`.
 Remaining GOT slots hold full 32-bit addresses and use short A5 displacements.
@@ -132,3 +169,85 @@ BibleWise, HelloWorld, DebugTool, FileManager and all 19 fonts. The bounded
 candidate set saved 164 more RAM bytes and cost 34 ROM bytes against the saved
 per-applet bests. Those numbers describe the historical experiment; source
 changes and toolchains can change the selected layout and resulting sizes.
+
+ADD followed by a push can use PEA plus ADD into the stack slot when the
+data-register result and NZVC are dead afterward. X remains identical.
+This six-byte form uses the existing checked signed-16-bit relocation and GOT
+fallback; `OS3K_FOLD=0` or `OS3K_CLEANUP=0` disables the stack fold.
+The indexed signed-eight-bit experiment was removed after producing no linked
+RAM or ROM savings across the applet/font corpus.
+
+Register and NZVC proofs share an immutable parsed assembly snapshot, including
+function boundaries, labels and inline-assembly regions, with cached instruction
+effects. Structural edits produce a new snapshot rather than reusing positional
+facts from an earlier layout. RTL hints remain qualified original-instruction
+metadata; generated instructions are analyzed from their actual assembly.
+The shared analysis does not increase proof budgets or weaken fallback rules.
+
+Post-rewrite cleanup runs after A5 cleanup and scratch substitution. It forwards
+adjacent private-stack reloads and data-register round trips into address
+registers, retaining the original stores and data-register results. A bounded
+late memory-fold worklist reuses operand legality/liveness proofs and emits the
+original site's relocated `__ea` alias, so field overflows use the same checked
+GOT fallback. This cleanup stage does not rewrite MOVEM instructions or
+create call islands; island planning is a separate link-stage operation.
+
+TST deletion runs only in the final sweep, on explicitly marked generated
+helpers; the pre-render deletion pass is no longer used. The layout predictor
+retains its cached prospective size estimates.
+Every candidate helper is masked during that proof, preventing cyclic proofs
+through other removable TSTs. Original TSTs are retained. Register and flag
+queries share the actual rewritten assembly snapshot. Set
+`OS3K_POST_CLEANUP=0` to disable this stage, or `OS3K_CLEANUP=0` to disable all
+cleanup. `OS3K_FOLD=0` disables late memory folding and `OS3K_TST_CLEANUP=0`
+disables the final TST sweep. Canonical GOT compiler objects remain unchanged.
+
+PC-relative call islands are enabled by default with the internal layout solver.
+The discovery placement model plans shared BRA.W networks by resolved
+far-call target, at object-group boundaries. Calls use BSR.W (tail calls BRA.W),
+so no runtime relocation or extra return-address frame is needed. GOT fallback
+is retained for unsupported references and targets without a profitable placement.
+
+The normal build still uses two linker calls: discovery and checked final.
+Every hop, original symbol providers and relocation-table sizing must pass the
+final checks. A rejected island prediction gets one plain-PIC retry with the
+same selected order; further failures use the established checked fallback.
+Set `OS3K_PC_ISLANDS=0` to disable islands. Custom linker scripts and builds
+without internal order evaluation keep their existing path. The layout model
+uses conservative margins and the final linker remains authoritative.
+
+The island planner scores each complete per-target network as
+`4 * RAM_saved + ROM_saved`, retaining any better shallower plan up to the configured
+number of intermediate islands per call. A partial conversion that retains its GOT slot
+must strictly reduce estimated ROM. Removing the final GOT user credits both
+the four-byte RAM slot and its initialized ROM word. Ties prefer fewer islands
+and shorter paths. `OS3K_ISLAND_RAM_WEIGHT` defaults to 4 and
+`OS3K_ISLAND_MAX_DEPTH` defaults to 2 (supported range 1..4).
+
+A pure-Python placement check accounts for new islands and shortened calls,
+then prunes whole networks on predicted range conflicts instead of adding GOT
+references elsewhere. The checked final link verifies every hop and the chain
+depth, preserves providers/table sizing, and rejects a linked RAM increase
+against the PIC layout prediction. The normal path remains two linker calls;
+failed predictions retain the plain-PIC/GOT retry.
+
+Range pruning checks direct references in source-address, target-address and
+label order. This keeps network selection independent of Python hash seeds.
+
+`compiler-mode.mk` maintains two content-based dependency stamps. The compiler
+stamp covers candidate discovery, proof rules, optional RTL capture and CFG
+settings. The link stamp covers all placement, rendering, cleanup and packaging
+sources and settings. Changes to either stamp are atomic and only occur when
+its inputs change; ordinary no-op builds retain their outputs.
+
+Compiler capture and candidate recording live in `compiler_driver.py` and
+`compiler_records.py`. `relative_calls.py` coordinates rendering and checked
+linking; `image_package.py` handles the final relocation table and image. Sources
+without candidates reuse their generated assembly, retaining the original
+compiler path for explicit language and LTO/save-temporary modes. Assembly-cache
+keys identify both the compiler driver and the actual assembler executable.
+Both layout strategies share resolved-target classification, instruction-size
+accounting and conservative range checks through `layout_model.py`.
+
+Python tools use Black formatting with the settings in `tools/pyproject.toml`.
+Black is a development-only formatter, not a compiler or build dependency.

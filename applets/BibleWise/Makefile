@@ -46,7 +46,7 @@ ifneq ($(LINK_MAP),)
 LDFLAGS += -Map="$(LINK_MAP)"
 endif
 
-DATA_FILES = $(addprefix $(DATA_DIR)/,container.bin search.bin verses.bin pruning.bin source.json search-source.json results.json Navigation.h)
+DATA_FILES = $(addprefix $(DATA_DIR)/,container.bin search.bin verses.bin pruning.bin source.json search-source.json results.json Navigation.h ResourceSizes.h)
 BUILDER_FILES = format_data.py build_data.py convert_source.py compress_text.py build_index.py
 SOURCE_FILES = upstream/data/books.json upstream/data/kjv/kjv.json upstream/data/$(VERSION_LOWER)/$(VERSION_LOWER).json
 

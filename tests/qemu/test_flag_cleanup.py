@@ -12,9 +12,14 @@ import relative_calls as adapter
 
 
 class FlagCleanup(unittest.TestCase):
+    def record(self, source, output):
+        # The final shared analysis requires real function boundaries.
+        return adapter.make_record('.type fixture,@function\nfixture:\n'+source+
+                                   '\n.size fixture,.-fixture\n', output)
+
     def candidate(self, following):
         source = '\tmove.l target@GOT(%a5),-(%sp)\n'+following+'\n'
-        record = adapter.make_record(source, ROOT/'tests/qemu/build/proof.o')
+        record = self.record(source, ROOT/'tests/qemu/build/proof.o')
         with patch.dict(os.environ, OS3K_TST_CLEANUP='1'):
             return record, flag_cleanup.removable_sites(record)
 
@@ -54,14 +59,14 @@ class FlagCleanup(unittest.TestCase):
         source = ('\tmove.l first@GOT(%a5),-(%sp)\n'
                   '\tmove.l second@GOT(%a5),-(%sp)\n'
                   '\tmoveq #0,%d0\n\trts\n')
-        record = adapter.make_record(source, ROOT/'tests/qemu/build/chained.o')
+        record = self.record(source, ROOT/'tests/qemu/build/chained.o')
         labels = {s['label'] for s in record['sites']}
         with patch.dict(os.environ, OS3K_TST_CLEANUP='1'):
             self.assertEqual(flag_cleanup.removable_sites(record), labels)
             for disabled in [set(), {record['sites'][1]['label']}, labels]:
                 rendered = adapter.render(record, disabled, labels)
                 self.assertNotIn('tst.l (%sp)', rendered)
-        call = adapter.make_record(source.split('\tmoveq')[0]+
+        call = self.record(source.split('\tmoveq')[0]+
             '\tmove.l called@GOT(%a5),%a0\n\tjsr (%a0)\n\tmoveq #0,%d0\n',
             ROOT/'tests/qemu/build/call.o')
         with patch.dict(os.environ, OS3K_TST_CLEANUP='1'):

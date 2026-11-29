@@ -3,6 +3,7 @@
 #include "Search.h"
 #include "Formatting.h"
 #include "Navigation.h"
+#include "ResourceSizes.h"
 #include "Superscript.h"
 #include "charsets/neo-smallcaps.h"
 #if BIBLEWISE_TEST
@@ -72,8 +73,8 @@ APPLET_HEADER_BEGIN
     APPLET_LANGUAGE_EN_US
 APPLET_HEADER_END
 
-extern const uint8_t BibleData[], BibleDataEnd[];
-extern const uint8_t BibleSearchData[], BibleSearchDataEnd[], BibleVerseCounts[];
+extern const uint8_t BibleData[];
+extern const uint8_t BibleSearchData[], BibleVerseCounts[];
 
 typedef struct {
     bool verse_numbers;
@@ -137,7 +138,7 @@ static uint8_t HeadingRegionFlags(void) {
 
 static bool ValidateBibleData(void) {
     BibleDecoder_t decoder;
-    return BibleDecoderInit(&decoder, BibleData, BibleDataEnd - BibleData);
+    return BibleDecoderInit(&decoder, BibleData, BIBLE_DATA_BYTES);
 }
 
 static unsigned FindBookForChapter(unsigned chapter) {
@@ -920,7 +921,7 @@ static int DecodeChapterToFile(void) {
     output.bytes = FileBindState(READER_FILE, NULL, NULL, NULL, NULL);
     if(!output.bytes) return 0;
     assets.bible = BibleData;
-    assets.bible_size = BibleDataEnd - BibleData;
+    assets.bible_size = BIBLE_DATA_BYTES;
     if(!BibleFormatChapter(&assets, g_current_chapter,
         WriteChapterEvent, &output) || output.verse != (unsigned)g_verse_count + 1 ||
         !FlushAlignedLine(&output)) return 0;
@@ -1239,8 +1240,8 @@ static int FindDirectionalMatch(const char* query, BibleSearchMode_e mode,
     BibleSearch_t search;
     BibleSearchResult_e result = BIBLE_SEARCH_PENDING;
     ReaderProbeSet(phase, 610);
-    if(!BibleSearchBegin(&search, BibleData, BibleDataEnd - BibleData,
-        BibleSearchData, BibleSearchDataEnd - BibleSearchData, query, mode)) {
+    if(!BibleSearchBegin(&search, BibleData, BIBLE_DATA_BYTES,
+        BibleSearchData, BIBLE_SEARCH_BYTES, query, mode)) {
         ReaderProbeSet(phase, 611);
         return READER_SEARCH_INVALID;
     }
