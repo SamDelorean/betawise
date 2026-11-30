@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "description": "Seeded differential editor tests; no production dependency",
+  "dependencies": {
+    "fast-check": "^4.0.0",
+    "ws": "^8.18.0"
+  },
+  "scripts": {
+    "corpus:download": "python3 import-kupa.py"
+  }
+}

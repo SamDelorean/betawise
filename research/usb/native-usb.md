@@ -159,6 +159,14 @@ can use its **own binary protocol after selection**, without implementing the
 System updater's command set. This paragraph describes activation, not an
 obligation to use the Manager file protocol.
 
+It also has a legacy automatic-selection path: recognized incoming command
+bytes select AlphaWord A000 without an explicit `?Swtch`. AlphaWord's 400xx
+handler identifies that session onscreen as **Get Utility**. Its bounded text
+upload/download and workspace-control commands, PC Manager caller comparison,
+and remaining Mac/Get Utility binary limits are documented in
+[AlphaWord direct USB and Get Utility](alphaword-direct.md). This is distinct
+from the System/updater file operations used by the audited Manager workflows.
+
 A minimal callback body for an already selected direct session can be as small
 as the following echo. It is an illustration, not an installed/tested applet or
 an end-to-end host client:

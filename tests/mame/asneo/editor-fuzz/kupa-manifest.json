@@ -1,0 +1,9 @@
+{
+  "repository": "https://huggingface.co/datasets/ALTACambridge/KUPA-KEYS",
+  "revision": "fa80c93fd9b9270e8b2bff473d7ce7a41478b0f0",
+  "license": "CC-BY-NC-SA-4.0",
+  "files": {
+    "KUPA-KEYS-TASK-1.csv": {"bytes":650128431,"sha256":"b26ad0fca7e34f8f4e87dccd0c04b95adc082cc8db4f87dc6be8d6224f5f10f2"},
+    "KUPA-KEYS-TASK-2.csv": {"bytes":533261553,"sha256":"4ad24cbf78879f2fb45c1334eb827f2c8c2fada09a957252a4c86b8e20f28aef"}
+  }
+}

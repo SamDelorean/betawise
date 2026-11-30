@@ -1,0 +1,97 @@
+{
+  "date": "2026-11-28",
+  "kind": "RAM/API coverage; not LCD acceptance",
+  "observer_sha256": "acc367ab78cceb7a29e33c05b460d9e9474836915adc22badc1aa3a638221af4",
+  "api": [
+    {
+      "rom": "as3000",
+      "cases": 78,
+      "equal_registers_and_raw_buffers": true
+    },
+    {
+      "rom": "neo_3_21",
+      "cases": 78,
+      "equal_registers_and_raw_buffers": true
+    }
+  ],
+  "nested_native_calls_verified": true,
+  "ui_rom": "Neo 3.21",
+  "ui": [
+    {
+      "scenario": "typing",
+      "hooked": true,
+      "checkpoints": 7,
+      "exact_native_parity": true,
+      "unbracketed_changes": 0,
+      "expected_texts": [
+        "cat dog",
+        "cat do",
+        "",
+        "happy",
+        "happy happy",
+        "",
+        "happy happy"
+      ],
+      "return_counts": {
+        "0xa2c0": 281,
+        "0xa2d0": 0,
+        "0xa2d4": 0
+      }
+    },
+    {
+      "scenario": "replace",
+      "hooked": true,
+      "checkpoints": 2,
+      "exact_native_parity": true,
+      "unbracketed_changes": 0,
+      "expected_texts": [
+        "cat cat",
+        "dog cat"
+      ],
+      "return_counts": {
+        "0xa2c0": 100,
+        "0xa2d0": 1,
+        "0xa2d4": 1
+      }
+    },
+    {
+      "scenario": "spell",
+      "hooked": true,
+      "checkpoints": 2,
+      "exact_native_parity": true,
+      "unbracketed_changes": 0,
+      "expected_texts": [
+        "runn",
+        "running"
+      ],
+      "return_counts": {
+        "0xa2c0": 80,
+        "0xa2d0": 1,
+        "0xa2d4": 1
+      }
+    },
+    {
+      "scenario": "thesaurus",
+      "hooked": true,
+      "checkpoints": 2,
+      "exact_native_parity": true,
+      "unbracketed_changes": 0,
+      "expected_texts": [
+        "happy",
+        "ecstatic"
+      ],
+      "return_counts": {
+        "0xa2c0": 89,
+        "0xa2d0": 1,
+        "0xa2d4": 1
+      }
+    }
+  ],
+  "limits": [
+    "No undo journal integration",
+    "Bound pointer guest store bypasses both wrappers",
+    "Transient invalid gap samples remain undecoded",
+    "Not instruction-by-instruction proof against arbitrary stores",
+    "No physical hardware or other UI firmware qualification"
+  ]
+}
