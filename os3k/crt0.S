@@ -49,9 +49,12 @@ Os3kEntry:
 .Ltable_setup:
     move.l  %a2, %a0
     adda.l  #__os3k_fixups_offset, %a0
+    move.l  %a2, %a3
+    adda.l  #__os3k_fixups_end, %a3
 .Lfixup:
-    move.l  (%a0)+, %d0
+    cmpa.l  %a3, %a0
     beq.s   .Linitialized
+    move.l  (%a0)+, %d0
     move.l  %a5, %a1
     adda.l  %d0, %a1
     move.l  (%a1), %d0

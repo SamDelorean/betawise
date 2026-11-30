@@ -30,14 +30,22 @@ _start:
 #ifdef QEMU_TEST
     move.l  #__reloc_table_offset, %a0
     adda.l  %a6, %a0
+    move.l  #__reloc_table_end, %a2
+    adda.l  %a6, %a2
 #else
     addq    #4, %a0
 #endif
 
 .L_rela_loop:
+#ifdef QEMU_TEST
+    cmpa.l  %a2, %a0
+    beq     .L_rela_done
+#endif
     move.l  (%a0)+, %d0
     bsr     .L_do_fixup
+#ifndef QEMU_TEST
     beq     .L_rela_done
+#endif
     move.l  %d0, %a1
     move.l  (%a1), %d0
     bsr     .L_do_fixup

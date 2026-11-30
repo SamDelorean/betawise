@@ -54,11 +54,13 @@ def package_image(args, *, linker, run, prefix, fixup_module):
             else 1
         )
     table = Path(str(output) + ".reloc")
-    table.write_bytes(b"".join(struct.pack(">I", offset) for offset in [*offsets, 0]))
-    run(
-        [prefix + "objcopy", "--update-section", ".data.reloc=" + str(table), output],
-        check=True,
-    )
+    table.write_bytes(b"".join(struct.pack(">I", offset) for offset in offsets))
+    # ld reserves the table as NOBITS; materialize only nonempty tables.
+    if offsets:
+        run(
+            [prefix + "objcopy", "--set-section-flags", ".data.reloc=alloc,load,readonly,data,contents", "--update-section", ".data.reloc=" + str(table), output],
+            check=True,
+        )
     run(
         [prefix + "objcopy", "-O", "binary", output, output.with_suffix(".OS3KApp")],
         check=True,

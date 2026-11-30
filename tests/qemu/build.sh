@@ -16,7 +16,7 @@ link() {
 
 relocations() {
     "${cross}readelf" -Wr "$build/test.elf" |
-        awk '$3 == "R_68K_32" && $5 != "__reloc_table_offset" {
+        awk '$3 == "R_68K_32" && $5 != "__reloc_table_offset" && $5 != "__reloc_table_end" {
             if ($1 !~ /^8/) {
                 print "Absolute fixup outside RAM: " $0 > "/dev/stderr"
                 bad = 1
@@ -32,11 +32,9 @@ relocations > "$build/offsets"
 link "$((4 * $(wc -l < "$build/offsets")))"
 relocations > "$build/final-offsets"
 cmp "$build/offsets" "$build/final-offsets"
-{
-    cat "$build/final-offsets"
-    echo 00000000
-} | xxd -r -p > "$build/relocs.bin"
-"${cross}objcopy" --update-section .data.reloc="$build/relocs.bin" "$build/test.elf"
+xxd -r -p "$build/final-offsets" > "$build/relocs.bin"
+"${cross}objcopy" --set-section-flags .data.reloc=alloc,load,readonly,data,contents \
+    --update-section .data.reloc="$build/relocs.bin" "$build/test.elf"
 
 # Keep the link-time offsets, but map neither test image at address zero.
 # Hosted runners can reject low mappings through vm.mmap_min_addr.

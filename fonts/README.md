@@ -129,8 +129,7 @@ C handler supplies Os3kEntry directly, so the SDK archive does not pull in CRT
 or its default message pump. `__os3k_direct_entry` enables link-time checks
 against GOT, initialized writable data and implicit BSS. Firmware supplies A5;
 only the 16-byte descriptor for each face uses RAM (16 bytes per Terminal font,
-80 per five-face reader font). The common image format includes a four-byte
-unused relocation-table terminator.
+80 per five-face reader font). The empty relocation table occupies no image bytes.
 
 Getters fill descriptors on demand, including before MSG_INIT. GCC's -mpcrel
 forms runtime ROM addresses directly. The common linker places the regular

@@ -61,7 +61,7 @@ else
 	$(LD) $(OBJ) $(LDFLAGS) --defsym __os3k_reloc_size=$$reloc_count -o $(basename $@).elf; \
 	final_count=$$(python3 "$(TOP)/os3k/fixups.py" $(basename $@).elf $(basename $@).reloc); \
 	test "$$final_count" = "$$reloc_count"
-	$(OBJCOPY) --update-section .data.reloc=$(basename $@).reloc $(basename $@).elf
+	if test -s $(basename $@).reloc; then $(OBJCOPY) --set-section-flags .data.reloc=alloc,load,readonly,data,contents --update-section .data.reloc=$(basename $@).reloc $(basename $@).elf; fi
 	$(OBJCOPY) -O binary $(basename $@).elf $@
 	$(RM) $(basename $@).reloc
 endif

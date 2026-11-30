@@ -198,9 +198,9 @@ $(TARGET): $(OBJ)
                 self.assertEqual(code(output), code(reference))
 
     def test_packaging_retains_checked_sizing_fallback(self):
-        for reserved, expected_calls in [(2, 2), (0, 4)]:
+        for reserved, offsets, expected_calls in [(2, [0, 4], 2), (0, [0, 4], 4), (0, [], 2)]:
             with (
-                self.subTest(reserved=reserved),
+                self.subTest(reserved=reserved, offsets=offsets),
                 tempfile.TemporaryDirectory() as directory,
             ):
                 output = Path(directory) / "image.elf"
@@ -219,7 +219,7 @@ $(TARGET): $(OBJ)
                         tables.append(Path(str(output) + ".reloc").read_bytes())
 
                 metadata = SimpleNamespace(values={"__os3k_reloc_size": reserved})
-                fixups = SimpleNamespace(fixups=lambda _: [12, 16])
+                fixups = SimpleNamespace(fixups=lambda _: offsets)
                 args = ["--defsym", "__os3k_reloc_size=0", "-o", str(output)]
                 with (
                     patch.object(image_package, "Image", return_value=metadata),
@@ -238,9 +238,9 @@ $(TARGET): $(OBJ)
                     self.assertEqual(os.environ["OS3K_SINGLE_STAGE"], "previous")
                 report = json.loads(Path(str(output) + ".package.json").read_text())
                 self.assertEqual(report["total_link_calls"], expected_calls)
-                self.assertEqual(report["sizing_retry"], reserved == 0)
-                self.assertEqual(tables, [struct.pack(">III", 12, 16, 0)])
-                if reserved == 0:
+                self.assertEqual(report["sizing_retry"], reserved != len(offsets))
+                self.assertEqual(tables, [struct.pack(">II", 0, 4)] if offsets else [])
+                if reserved != len(offsets):
                     self.assertIn("__os3k_reloc_size=2", calls[-1])
                 self.assertFalse(Path(str(output) + ".reloc").exists())
 

@@ -1,6 +1,6 @@
 /* The ELF is linked at flash-relative addresses and tagged RAM addresses.
  * objcopy uses the LMAs to lay out the flat OS3K image in this order:
- * header, zero-terminated RAM fixup offsets, initial GOT/data, code/rodata,
+ * header, bounded RAM fixup offsets, initial GOT/data, code/rodata,
  * and footer. The NOBITS section contributes only to the RAM allocation.
  */
 OUTPUT_FORMAT(elf32-m68k)
@@ -21,7 +21,7 @@ SECTIONS
 
     .data.reloc : {
         . += __os3k_reloc_size * 4;
-        LONG(0)
+        __os3k_fixups_end = ABSOLUTE(.);
     } > rom
 
     .rom.ram : {
