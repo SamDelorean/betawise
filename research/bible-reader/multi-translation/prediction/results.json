@@ -1,0 +1,828 @@
+{
+  "schema": 1,
+  "codec_sha256": "6ff9b0c3ff3cbf94b4dd687bcae82eac93c2872702c66cc900fcdd7cb2f1e1c7",
+  "arithmetic_core_sha256": "c1cbae421cc4b41f335f58341e317f54db337096eef4d9ca41d2c00c5376b985",
+  "driver_sha256": "cf720097d5cd6bdab1923d8681e5c5d32a722adc6ee0d05276e4db9210b3a9f5",
+  "environment": {
+    "python": "3.11.2",
+    "zlib": "1.2.13",
+    "compiler": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0"
+  },
+  "reports": {
+    "KJV-NKJV-full": {
+      "pair": "KJV-NKJV",
+      "view": "full",
+      "source_sha256": {
+        "KJV": "afee11e7a626229db65005caa1dca02f5b360e59372e58495d4e3ec7f668feb4",
+        "NKJV": "e031c595ee156596944afe315ab06b039f210e20e1bb7b3fe4b1a2240cb969cc"
+      },
+      "baseline_container_sha256": {
+        "KJV": "7ecd713eb386e1894b82ccc72893639cdde75b8f4ded3453ef1774c3fa760b2c",
+        "NKJV": "ecdaee18a339cebc16936c3c1aacb8f9472ce9af23e5cebf0f2281c6675be7aa"
+      },
+      "independent_bytes": 2678447,
+      "base_bytes": 1273960,
+      "shared_bytes": 2664282,
+      "shared_dictionary_bytes": 116055,
+      "map_bytes": 42119,
+      "retained_bytes": 1630932,
+      "search_bytes": 522383,
+      "union_words": 21776,
+      "target_chapters": 1189,
+      "target_tokens": 1043394,
+      "target_native_bytes": 4355924,
+      "candidates": {
+        "target-order0-0-huffman": {
+          "family": "target-order0",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 43564,
+          "payload_bytes": 1164992,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2863332
+        },
+        "target-order0-0-arithmetic": {
+          "family": "target-order0",
+          "coder": "arithmetic",
+          "budget": 0,
+          "model_bytes": 43564,
+          "payload_bytes": 1160664,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2859004
+        },
+        "target-order1-65536-huffman": {
+          "family": "target-order1",
+          "coder": "huffman",
+          "budget": 65536,
+          "model_bytes": 92040,
+          "payload_bytes": 907235,
+          "context_bytes": 48476,
+          "contexts": 756,
+          "total_bytes": 2654051
+        },
+        "target-order1-65536-arithmetic": {
+          "family": "target-order1",
+          "coder": "arithmetic",
+          "budget": 65536,
+          "model_bytes": 92040,
+          "payload_bytes": 899000,
+          "context_bytes": 48476,
+          "contexts": 756,
+          "total_bytes": 2645816
+        },
+        "target-order2-65536-huffman": {
+          "family": "target-order2",
+          "coder": "huffman",
+          "budget": 65536,
+          "model_bytes": 109092,
+          "payload_bytes": 899253,
+          "context_bytes": 65528,
+          "contexts": 1028,
+          "total_bytes": 2663121
+        },
+        "target-order2-65536-arithmetic": {
+          "family": "target-order2",
+          "coder": "arithmetic",
+          "budget": 65536,
+          "model_bytes": 109092,
+          "payload_bytes": 889186,
+          "context_bytes": 65528,
+          "contexts": 1028,
+          "total_bytes": 2653054
+        },
+        "aligned-source-32768-huffman": {
+          "family": "aligned-source",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 75030,
+          "payload_bytes": 535402,
+          "context_bytes": 30794,
+          "contexts": 1441,
+          "total_bytes": 2265208
+        },
+        "aligned-source-32768-arithmetic": {
+          "family": "aligned-source",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 75030,
+          "payload_bytes": 481340,
+          "context_bytes": 30794,
+          "contexts": 1441,
+          "total_bytes": 2211146
+        },
+        "aligned-mixed-32768-huffman": {
+          "family": "aligned-mixed",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 77004,
+          "payload_bytes": 518680,
+          "context_bytes": 32768,
+          "contexts": 1304,
+          "total_bytes": 2250460
+        },
+        "aligned-mixed-32768-arithmetic": {
+          "family": "aligned-mixed",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 77004,
+          "payload_bytes": 464645,
+          "context_bytes": 32768,
+          "contexts": 1304,
+          "total_bytes": 2196425
+        },
+        "edit-mixed-32768-huffman": {
+          "family": "edit-mixed",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 76880,
+          "payload_bytes": 476727,
+          "context_bytes": 32756,
+          "contexts": 1138,
+          "total_bytes": 2208383
+        },
+        "edit-mixed-32768-arithmetic": {
+          "family": "edit-mixed",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 76880,
+          "payload_bytes": 456445,
+          "context_bytes": 32756,
+          "contexts": 1138,
+          "total_bytes": 2188101
+        },
+        "edit-global-0-huffman": {
+          "family": "edit-global",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 44124,
+          "payload_bytes": 638938,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2337838
+        },
+        "edit-global-0-arithmetic": {
+          "family": "edit-global",
+          "coder": "arithmetic",
+          "budget": 0,
+          "model_bytes": 44124,
+          "payload_bytes": 629531,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2328431
+        },
+        "zlib-independent": {
+          "family": "zlib-independent",
+          "coder": "deflate",
+          "budget": 0,
+          "model_bytes": 0,
+          "payload_bytes": 1792863,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 3442883
+        },
+        "zlib-source-dictionary": {
+          "family": "zlib-source-dictionary",
+          "coder": "deflate",
+          "budget": 0,
+          "model_bytes": 0,
+          "payload_bytes": 1024692,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2674712
+        },
+        "run-delta": {
+          "family": "run-delta",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 62100,
+          "payload_bytes": 605701,
+          "total_bytes": 2332093
+        }
+      },
+      "measurement_driver_sha256": "c277874f5329e59b8f10ca66b83ef8769e4a5f1db3142c8cf7f96a035abf3e6f",
+      "prior_fingerprint": "3e9e4aa10f0a2a5ab816d30d0914335b09f2d04d27584ec3bc11d3e6acad58bc",
+      "measured_candidate_count": 47
+    },
+    "KJV-NKJV-body": {
+      "pair": "KJV-NKJV",
+      "view": "body",
+      "source_sha256": {
+        "KJV": "afee11e7a626229db65005caa1dca02f5b360e59372e58495d4e3ec7f668feb4",
+        "NKJV": "e031c595ee156596944afe315ab06b039f210e20e1bb7b3fe4b1a2240cb969cc"
+      },
+      "baseline_container_sha256": {
+        "KJV": "a27ca7d15d50e834785a7e500ecbb62d7fb68ae0269e5d8a24bbeb003117ddf4",
+        "NKJV": "5f325fc07e4e631c9b11dfc955be56ed7c9296f44fd89f817a136a67132f0328"
+      },
+      "independent_bytes": 2578554,
+      "base_bytes": 1268416,
+      "shared_bytes": 2562974,
+      "shared_dictionary_bytes": 105603,
+      "map_bytes": 39398,
+      "retained_bytes": 1604394,
+      "search_bytes": 513524,
+      "union_words": 19936,
+      "target_chapters": 1189,
+      "target_tokens": 939517,
+      "target_native_bytes": 4025833,
+      "candidates": {
+        "target-order0-0-huffman": {
+          "family": "target-order0",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 39884,
+          "payload_bytes": 1045776,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2713898
+        },
+        "target-order0-0-arithmetic": {
+          "family": "target-order0",
+          "coder": "arithmetic",
+          "budget": 0,
+          "model_bytes": 39884,
+          "payload_bytes": 1042956,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2711078
+        },
+        "target-order1-65536-huffman": {
+          "family": "target-order1",
+          "coder": "huffman",
+          "budget": 65536,
+          "model_bytes": 85838,
+          "payload_bytes": 834018,
+          "context_bytes": 45954,
+          "contexts": 723,
+          "total_bytes": 2548094
+        },
+        "target-order1-65536-arithmetic": {
+          "family": "target-order1",
+          "coder": "arithmetic",
+          "budget": 65536,
+          "model_bytes": 85838,
+          "payload_bytes": 828226,
+          "context_bytes": 45954,
+          "contexts": 723,
+          "total_bytes": 2542302
+        },
+        "target-order2-65536-huffman": {
+          "family": "target-order2",
+          "coder": "huffman",
+          "budget": 65536,
+          "model_bytes": 105418,
+          "payload_bytes": 828841,
+          "context_bytes": 65534,
+          "contexts": 1161,
+          "total_bytes": 2562497
+        },
+        "target-order2-65536-arithmetic": {
+          "family": "target-order2",
+          "coder": "arithmetic",
+          "budget": 65536,
+          "model_bytes": 105418,
+          "payload_bytes": 821790,
+          "context_bytes": 65534,
+          "contexts": 1161,
+          "total_bytes": 2555446
+        },
+        "aligned-source-32768-huffman": {
+          "family": "aligned-source",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 68280,
+          "payload_bytes": 417031,
+          "context_bytes": 27640,
+          "contexts": 1324,
+          "total_bytes": 2113549
+        },
+        "aligned-source-32768-arithmetic": {
+          "family": "aligned-source",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 68280,
+          "payload_bytes": 368618,
+          "context_bytes": 27640,
+          "contexts": 1324,
+          "total_bytes": 2065136
+        },
+        "aligned-mixed-32768-huffman": {
+          "family": "aligned-mixed",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 73400,
+          "payload_bytes": 414842,
+          "context_bytes": 32760,
+          "contexts": 1332,
+          "total_bytes": 2116480
+        },
+        "aligned-mixed-32768-arithmetic": {
+          "family": "aligned-mixed",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 73400,
+          "payload_bytes": 368523,
+          "context_bytes": 32760,
+          "contexts": 1332,
+          "total_bytes": 2070161
+        },
+        "edit-mixed-32768-huffman": {
+          "family": "edit-mixed",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 73186,
+          "payload_bytes": 387204,
+          "context_bytes": 32762,
+          "contexts": 1225,
+          "total_bytes": 2088628
+        },
+        "edit-mixed-32768-arithmetic": {
+          "family": "edit-mixed",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 73186,
+          "payload_bytes": 367176,
+          "context_bytes": 32762,
+          "contexts": 1225,
+          "total_bytes": 2068600
+        },
+        "edit-global-0-huffman": {
+          "family": "edit-global",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 40424,
+          "payload_bytes": 519250,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2187912
+        },
+        "edit-global-0-arithmetic": {
+          "family": "edit-global",
+          "coder": "arithmetic",
+          "budget": 0,
+          "model_bytes": 40424,
+          "payload_bytes": 511989,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2180651
+        },
+        "zlib-independent": {
+          "family": "zlib-independent",
+          "coder": "deflate",
+          "budget": 0,
+          "model_bytes": 0,
+          "payload_bytes": 1652947,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 3276429
+        },
+        "zlib-source-dictionary": {
+          "family": "zlib-source-dictionary",
+          "coder": "deflate",
+          "budget": 0,
+          "model_bytes": 0,
+          "payload_bytes": 848903,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2472385
+        },
+        "run-delta": {
+          "family": "run-delta",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 52028,
+          "payload_bytes": 517097,
+          "total_bytes": 2206879
+        }
+      },
+      "measurement_driver_sha256": "c277874f5329e59b8f10ca66b83ef8769e4a5f1db3142c8cf7f96a035abf3e6f",
+      "prior_fingerprint": "07e59a57af8626d9c8f865346e2e3c49a4efcc9bcd8f177c39bb74c0fe621a24",
+      "measured_candidate_count": 47
+    },
+    "ESV-NASB-full": {
+      "pair": "ESV-NASB",
+      "view": "full",
+      "source_sha256": {
+        "ESV": "29dbed76db5a92b6626dd3b4480f40e3be1be794a6ab1961cd308bae6420fc67",
+        "NASB": "9fe6eef2fe51b37f8e2d0cb2360d1620af939a0b69f799048085676db9f0b338"
+      },
+      "baseline_container_sha256": {
+        "ESV": "1eb49d5bbc8a435cab9564305e2e53ac2b2b11b7501863afd2c7f1ddc99b02af",
+        "NASB": "314e3a5de6d39aaa4d514a54707445f459b1ab240388d1379072c8ce4b4e8488"
+      },
+      "independent_bytes": 2768949,
+      "base_bytes": 1352586,
+      "shared_bytes": 2736178,
+      "shared_dictionary_bytes": 113534,
+      "map_bytes": 47512,
+      "retained_bytes": 1707755,
+      "search_bytes": 550351,
+      "union_words": 21188,
+      "target_chapters": 1189,
+      "target_tokens": 1016364,
+      "target_native_bytes": 4288189,
+      "candidates": {
+        "target-order0-0-huffman": {
+          "family": "target-order0",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 42388,
+          "payload_bytes": 1145385,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2919372
+        },
+        "target-order0-0-arithmetic": {
+          "family": "target-order0",
+          "coder": "arithmetic",
+          "budget": 0,
+          "model_bytes": 42388,
+          "payload_bytes": 1141430,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2915417
+        },
+        "target-order1-65536-huffman": {
+          "family": "target-order1",
+          "coder": "huffman",
+          "budget": 65536,
+          "model_bytes": 89736,
+          "payload_bytes": 904149,
+          "context_bytes": 47348,
+          "contexts": 754,
+          "total_bytes": 2725484
+        },
+        "target-order1-65536-arithmetic": {
+          "family": "target-order1",
+          "coder": "arithmetic",
+          "budget": 65536,
+          "model_bytes": 89736,
+          "payload_bytes": 895322,
+          "context_bytes": 47348,
+          "contexts": 754,
+          "total_bytes": 2716657
+        },
+        "target-order2-65536-huffman": {
+          "family": "target-order2",
+          "coder": "huffman",
+          "budget": 65536,
+          "model_bytes": 107922,
+          "payload_bytes": 896082,
+          "context_bytes": 65534,
+          "contexts": 1087,
+          "total_bytes": 2735603
+        },
+        "target-order2-65536-arithmetic": {
+          "family": "target-order2",
+          "coder": "arithmetic",
+          "budget": 65536,
+          "model_bytes": 107922,
+          "payload_bytes": 884636,
+          "context_bytes": 65534,
+          "contexts": 1087,
+          "total_bytes": 2724157
+        },
+        "aligned-source-32768-huffman": {
+          "family": "aligned-source",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 63678,
+          "payload_bytes": 493088,
+          "context_bytes": 20486,
+          "contexts": 961,
+          "total_bytes": 2288365
+        },
+        "aligned-source-32768-arithmetic": {
+          "family": "aligned-source",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 63678,
+          "payload_bytes": 442699,
+          "context_bytes": 20486,
+          "contexts": 961,
+          "total_bytes": 2237976
+        },
+        "aligned-mixed-32768-huffman": {
+          "family": "aligned-mixed",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 75956,
+          "payload_bytes": 478233,
+          "context_bytes": 32764,
+          "contexts": 1408,
+          "total_bytes": 2285788
+        },
+        "aligned-mixed-32768-arithmetic": {
+          "family": "aligned-mixed",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 75956,
+          "payload_bytes": 424210,
+          "context_bytes": 32764,
+          "contexts": 1408,
+          "total_bytes": 2231765
+        },
+        "edit-mixed-32768-huffman": {
+          "family": "edit-mixed",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 75826,
+          "payload_bytes": 424889,
+          "context_bytes": 32762,
+          "contexts": 1201,
+          "total_bytes": 2232314
+        },
+        "edit-mixed-32768-arithmetic": {
+          "family": "edit-mixed",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 75826,
+          "payload_bytes": 411843,
+          "context_bytes": 32762,
+          "contexts": 1201,
+          "total_bytes": 2219268
+        },
+        "edit-global-0-huffman": {
+          "family": "edit-global",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 43064,
+          "payload_bytes": 524858,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2299521
+        },
+        "edit-global-0-arithmetic": {
+          "family": "edit-global",
+          "coder": "arithmetic",
+          "budget": 0,
+          "model_bytes": 43064,
+          "payload_bytes": 519548,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2294211
+        },
+        "zlib-independent": {
+          "family": "zlib-independent",
+          "coder": "deflate",
+          "budget": 0,
+          "model_bytes": 0,
+          "payload_bytes": 1774072,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 3500915
+        },
+        "zlib-source-dictionary": {
+          "family": "zlib-source-dictionary",
+          "coder": "deflate",
+          "budget": 0,
+          "model_bytes": 0,
+          "payload_bytes": 879534,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2606377
+        },
+        "run-delta": {
+          "family": "run-delta",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 61807,
+          "payload_bytes": 511567,
+          "total_bytes": 2314489
+        }
+      },
+      "measurement_driver_sha256": "c277874f5329e59b8f10ca66b83ef8769e4a5f1db3142c8cf7f96a035abf3e6f",
+      "prior_fingerprint": "e9bac40a1bd68047213beda0f038090cd005da200f3450484bb4ca6265d780f4",
+      "measured_candidate_count": 47
+    },
+    "ESV-NASB-body": {
+      "pair": "ESV-NASB",
+      "view": "body",
+      "source_sha256": {
+        "ESV": "29dbed76db5a92b6626dd3b4480f40e3be1be794a6ab1961cd308bae6420fc67",
+        "NASB": "9fe6eef2fe51b37f8e2d0cb2360d1620af939a0b69f799048085676db9f0b338"
+      },
+      "baseline_container_sha256": {
+        "ESV": "163f7d3d49e9db210d0672cd13cb0aa7a8aa11459857d69cff5e9d9a32d6791d",
+        "NASB": "a769111dd3ba20369b8c7623e7b3cdb55614c2955e5fc5cad85f86bbaa3916e8"
+      },
+      "independent_bytes": 2626114,
+      "base_bytes": 1289271,
+      "shared_bytes": 2596203,
+      "shared_dictionary_bytes": 100697,
+      "map_bytes": 42628,
+      "retained_bytes": 1628511,
+      "search_bytes": 536904,
+      "union_words": 18883,
+      "target_chapters": 1189,
+      "target_tokens": 938893,
+      "target_native_bytes": 4042842,
+      "candidates": {
+        "target-order0-0-huffman": {
+          "family": "target-order0",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 37778,
+          "payload_bytes": 1052779,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2742912
+        },
+        "target-order0-0-arithmetic": {
+          "family": "target-order0",
+          "coder": "arithmetic",
+          "budget": 0,
+          "model_bytes": 37778,
+          "payload_bytes": 1049923,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2740056
+        },
+        "target-order1-65536-huffman": {
+          "family": "target-order1",
+          "coder": "huffman",
+          "budget": 65536,
+          "model_bytes": 82324,
+          "payload_bytes": 845970,
+          "context_bytes": 44546,
+          "contexts": 719,
+          "total_bytes": 2580649
+        },
+        "target-order1-65536-arithmetic": {
+          "family": "target-order1",
+          "coder": "arithmetic",
+          "budget": 65536,
+          "model_bytes": 82324,
+          "payload_bytes": 839806,
+          "context_bytes": 44546,
+          "contexts": 719,
+          "total_bytes": 2574485
+        },
+        "target-order2-65536-huffman": {
+          "family": "target-order2",
+          "coder": "huffman",
+          "budget": 65536,
+          "model_bytes": 103308,
+          "payload_bytes": 838929,
+          "context_bytes": 65530,
+          "contexts": 1193,
+          "total_bytes": 2594592
+        },
+        "target-order2-65536-arithmetic": {
+          "family": "target-order2",
+          "coder": "arithmetic",
+          "budget": 65536,
+          "model_bytes": 103308,
+          "payload_bytes": 831208,
+          "context_bytes": 65530,
+          "contexts": 1193,
+          "total_bytes": 2586871
+        },
+        "aligned-source-32768-huffman": {
+          "family": "aligned-source",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 56940,
+          "payload_bytes": 435545,
+          "context_bytes": 18374,
+          "contexts": 853,
+          "total_bytes": 2144840
+        },
+        "aligned-source-32768-arithmetic": {
+          "family": "aligned-source",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 56940,
+          "payload_bytes": 389749,
+          "context_bytes": 18374,
+          "contexts": 853,
+          "total_bytes": 2099044
+        },
+        "aligned-mixed-32768-huffman": {
+          "family": "aligned-mixed",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 71334,
+          "payload_bytes": 423501,
+          "context_bytes": 32768,
+          "contexts": 1384,
+          "total_bytes": 2147190
+        },
+        "aligned-mixed-32768-arithmetic": {
+          "family": "aligned-mixed",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 71334,
+          "payload_bytes": 375181,
+          "context_bytes": 32768,
+          "contexts": 1384,
+          "total_bytes": 2098870
+        },
+        "edit-mixed-32768-huffman": {
+          "family": "edit-mixed",
+          "coder": "huffman",
+          "budget": 32768,
+          "model_bytes": 71186,
+          "payload_bytes": 374504,
+          "context_bytes": 32760,
+          "contexts": 1230,
+          "total_bytes": 2098045
+        },
+        "edit-mixed-32768-arithmetic": {
+          "family": "edit-mixed",
+          "coder": "arithmetic",
+          "budget": 32768,
+          "model_bytes": 71186,
+          "payload_bytes": 361837,
+          "context_bytes": 32760,
+          "contexts": 1230,
+          "total_bytes": 2085378
+        },
+        "edit-global-0-huffman": {
+          "family": "edit-global",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 38426,
+          "payload_bytes": 459631,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2150412
+        },
+        "edit-global-0-arithmetic": {
+          "family": "edit-global",
+          "coder": "arithmetic",
+          "budget": 0,
+          "model_bytes": 38426,
+          "payload_bytes": 454261,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2145042
+        },
+        "zlib-independent": {
+          "family": "zlib-independent",
+          "coder": "deflate",
+          "budget": 0,
+          "model_bytes": 0,
+          "payload_bytes": 1661540,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 3309139
+        },
+        "zlib-source-dictionary": {
+          "family": "zlib-source-dictionary",
+          "coder": "deflate",
+          "budget": 0,
+          "model_bytes": 0,
+          "payload_bytes": 777342,
+          "context_bytes": 0,
+          "contexts": 0,
+          "total_bytes": 2424941
+        },
+        "run-delta": {
+          "family": "run-delta",
+          "coder": "huffman",
+          "budget": 0,
+          "model_bytes": 53753,
+          "payload_bytes": 454368,
+          "total_bytes": 2169992
+        }
+      },
+      "measurement_driver_sha256": "c277874f5329e59b8f10ca66b83ef8769e4a5f1db3142c8cf7f96a035abf3e6f",
+      "prior_fingerprint": "43f2cef8f828483787ff3423657a395ef9da31b22c38892e85234318bd5fccc2",
+      "measured_candidate_count": 47
+    }
+  },
+  "verification": {
+    "regression": {
+      "cases": 28,
+      "passed": true
+    },
+    "prediction_archives": 176,
+    "standalone_prediction_chapters": 209264,
+    "saved_zlib_chapters": 9512,
+    "delta_chapters": 4756,
+    "passed": true,
+    "cases": [
+      {
+        "case": "KJV-NKJV-full",
+        "passed": true
+      },
+      {
+        "case": "KJV-NKJV-body",
+        "passed": true
+      },
+      {
+        "case": "ESV-NASB-full",
+        "passed": true
+      },
+      {
+        "case": "ESV-NASB-body",
+        "passed": true
+      }
+    ],
+    "artifacts": 188
+  },
+  "compact_schema": 1
+}
