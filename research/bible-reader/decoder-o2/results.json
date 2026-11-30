@@ -1,0 +1,286 @@
+{
+  "date": "2026-11-30",
+  "samples": [
+    {
+      "sample": "Genesis1",
+      "Os": {
+        "decode_format_seconds": {
+          "median": 0.337687074,
+          "min": 0.337687074,
+          "max": 0.337687074
+        },
+        "chapter_load_seconds": {
+          "median": 0.481533427,
+          "min": 0.481533427,
+          "max": 0.481533427
+        }
+      },
+      "O1": {
+        "decode_format_seconds": {
+          "median": 0.327286068,
+          "min": 0.327286068,
+          "max": 0.327286068
+        },
+        "chapter_load_seconds": {
+          "median": 0.471132422,
+          "min": 0.471132422,
+          "max": 0.471132422
+        }
+      },
+      "O2": {
+        "decode_format_seconds": {
+          "median": 0.303567517,
+          "min": 0.303554731,
+          "max": 0.303567517
+        },
+        "chapter_load_seconds": {
+          "median": 0.44741387,
+          "min": 0.44741387,
+          "max": 0.44741387
+        }
+      },
+      "O3": {
+        "decode_format_seconds": {
+          "median": 0.314273759,
+          "min": 0.314273759,
+          "max": 0.314273759
+        },
+        "chapter_load_seconds": {
+          "median": 0.458132898,
+          "min": 0.458132898,
+          "max": 0.458132898
+        }
+      }
+    },
+    {
+      "sample": "Psalm119",
+      "Os": {
+        "decode_format_seconds": {
+          "median": 1.206383023,
+          "min": 1.206370237,
+          "max": 1.206383023
+        },
+        "chapter_load_seconds": {
+          "median": 1.523153795,
+          "min": 1.523153795,
+          "max": 1.523153795
+        }
+      },
+      "O1": {
+        "decode_format_seconds": {
+          "median": 1.165414561,
+          "min": 1.165414561,
+          "max": 1.165414561
+        },
+        "chapter_load_seconds": {
+          "median": 1.482185334,
+          "min": 1.482185334,
+          "max": 1.482185334
+        }
+      },
+      "O2": {
+        "decode_format_seconds": {
+          "median": 1.078755315,
+          "min": 1.078755315,
+          "max": 1.078755315
+        },
+        "chapter_load_seconds": {
+          "median": 1.395538873,
+          "min": 1.395526087,
+          "max": 1.395538873
+        }
+      },
+      "O3": {
+        "decode_format_seconds": {
+          "median": 1.111979609,
+          "min": 1.111979609,
+          "max": 1.111979609
+        },
+        "chapter_load_seconds": {
+          "median": 1.428763167,
+          "min": 1.428763167,
+          "max": 1.428763167
+        }
+      }
+    },
+    {
+      "sample": "John3",
+      "Os": {
+        "decode_format_seconds": {
+          "median": 0.337159711,
+          "min": 0.337159711,
+          "max": 0.337159711
+        },
+        "chapter_load_seconds": {
+          "median": 0.483918322,
+          "min": 0.483918322,
+          "max": 0.483918322
+        }
+      },
+      "O1": {
+        "decode_format_seconds": {
+          "median": 0.326663594,
+          "min": 0.326663594,
+          "max": 0.326663594
+        },
+        "chapter_load_seconds": {
+          "median": 0.473422205,
+          "min": 0.473422205,
+          "max": 0.473422205
+        }
+      },
+      "O2": {
+        "decode_format_seconds": {
+          "median": 0.303567276,
+          "min": 0.30355449,
+          "max": 0.303567276
+        },
+        "chapter_load_seconds": {
+          "median": 0.450325887,
+          "min": 0.450325887,
+          "max": 0.450325887
+        }
+      },
+      "O3": {
+        "decode_format_seconds": {
+          "median": 0.313827575,
+          "min": 0.313827575,
+          "max": 0.313827575
+        },
+        "chapter_load_seconds": {
+          "median": 0.460598972,
+          "min": 0.460598972,
+          "max": 0.460598972
+        }
+      }
+    },
+    {
+      "sample": "Psalm117",
+      "Os": {
+        "decode_format_seconds": {
+          "median": 0.017961766,
+          "min": 0.017961766,
+          "max": 0.017961766
+        },
+        "chapter_load_seconds": {
+          "median": 0.090060208,
+          "min": 0.090060208,
+          "max": 0.090072994
+        }
+      },
+      "O1": {
+        "decode_format_seconds": {
+          "median": 0.017460638,
+          "min": 0.017460638,
+          "max": 0.017460638
+        },
+        "chapter_load_seconds": {
+          "median": 0.08955908,
+          "min": 0.08955908,
+          "max": 0.08955908
+        }
+      },
+      "O2": {
+        "decode_format_seconds": {
+          "median": 0.016394875,
+          "min": 0.016394875,
+          "max": 0.016394875
+        },
+        "chapter_load_seconds": {
+          "median": 0.088493317,
+          "min": 0.088493317,
+          "max": 0.088506103
+        }
+      },
+      "O3": {
+        "decode_format_seconds": {
+          "median": 0.016881709,
+          "min": 0.016881709,
+          "max": 0.016881709
+        },
+        "chapter_load_seconds": {
+          "median": 0.088980151,
+          "min": 0.088980151,
+          "max": 0.088992937
+        }
+      }
+    }
+  ],
+  "byte_identical_chapters": true,
+  "native_checkpoints": 52,
+  "reused_timing_aliases": {
+    "Oz": "Os (byte-identical release and test packages)"
+  },
+  "font": "Book Small (13 px)",
+  "notes": "Release ROM sizes; actual applet timing using existing test probes, production fonts/editor/formatter/SDK/PIC and Full index; only Decoder.o differs within each pair.",
+  "compiler_version": "m68k-linux-gnu-gcc (Debian 12.2.0-13) 12.2.0",
+  "source_sha256": {
+    "BibleWise.c": "3ce970055806071f2337520beeb447d291464c20778def1a5011a7915e297583",
+    "Decoder.c": "d7222f2527b068aec3abf5524fe4562393d068aac269004d13fa1ecf8ea97199",
+    "Search.c": "163081e7c3df1d68e36bca0a6f8883ed698315627d50951ac1a3ea2de1b0db75",
+    "Formatting.c": "2d3b80b86f14cdabc01a889ac5c07af3a19afc4f4005aadccf299974d7cda1b2",
+    "Makefile": "3322d9af84c137eaec73b16ff7a4e99eabc34bd0beb57db99a727dd4436815bb",
+    "BibleWiseHarness.lua": "e117592441ea2a2693ba7d0d79c92c091fcacf5e457729e4f669cf5610951c6f",
+    "BibleWiseProbe.h": "1dc5adb91e0d06f2c7b5693a2922deb49ba36bec4af7d7f3328d0cb34507db7f",
+    "neodiag": "94cd79f5df5a0ab8506386a467417abd7b71a12e82e46c40d4f047d3e4fb828b"
+  },
+  "decoder_flags": "production flags plus selected -O level on Decoder.c only; -m68000 -msoft-float -msep-data -fomit-frame-pointer -fshort-enums -fno-store-merging",
+  "native_validation": {
+    "neo-O1": {
+      "status": "passed",
+      "checkpoints": 13,
+      "translation": "kjv"
+    },
+    "neo-O2": {
+      "status": "passed",
+      "checkpoints": 13,
+      "translation": "kjv"
+    },
+    "neo-O3": {
+      "status": "passed",
+      "checkpoints": 13,
+      "translation": "kjv"
+    },
+    "neo-Os": {
+      "status": "passed",
+      "checkpoints": 13,
+      "translation": "kjv"
+    }
+  },
+  "rom": {
+    "Os": {
+      "release_bytes": 1306972,
+      "release_sha256": "256fe50f578f7e24d5fec5a6db9599bf92eee0589b4668f1fb3114e44549565e",
+      "test_bytes": 1308146,
+      "test_sha256": "ba91108d501d5f5b86d5a64fe9be6e8ff954e368a29ed56b25c858ac9988c6da"
+    },
+    "O2": {
+      "release_bytes": 1307770,
+      "release_sha256": "12d432cb51c15b0df097828f0c8a9ce48e25afc8230683077690c6735daf64a9",
+      "test_bytes": 1308944,
+      "test_sha256": "1c5b9fbf7e58b7ffb63522a799c59fc98ecf99e4c2b87b711972df9c41c12abb"
+    },
+    "O1": {
+      "release_bytes": 1307728,
+      "release_sha256": "a386ad0fb633ee3d0defac7d1cba19aa7cd28b5b7a362a7bc887d965a9b632a8",
+      "test_bytes": 1308902,
+      "test_sha256": "e7c847d5b63fa43d096d6d6c4b5b076fb3ea4b51d0bb1451d83e93c5c153d3c3"
+    },
+    "O3": {
+      "release_bytes": 1307714,
+      "release_sha256": "bc5161d1e89cb39aa72289e03cc0087c6c501f805a2be117050da0ea348a31e2",
+      "test_bytes": 1308888,
+      "test_sha256": "45cd89395a5f3ec44a304bbfd78177a6e863d675bc73e5091de394d01eb07451"
+    },
+    "Oz": {
+      "release_bytes": 1306972,
+      "release_sha256": "256fe50f578f7e24d5fec5a6db9599bf92eee0589b4668f1fb3114e44549565e",
+      "test_bytes": 1308146,
+      "test_sha256": "ba91108d501d5f5b86d5a64fe9be6e8ff954e368a29ed56b25c858ac9988c6da"
+    }
+  },
+  "static_ram_bytes": 376,
+  "unchanged_other_objects": true,
+  "repeats_per_chapter": 3,
+  "compact_schema": 1
+}

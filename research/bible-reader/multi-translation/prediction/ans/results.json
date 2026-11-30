@@ -1,0 +1,1276 @@
+{
+  "schema": 1,
+  "models": {
+    "KJV-NKJV-full": {
+      "huffman": {
+        "total_bytes": 2213909,
+        "cached_total_bytes": 2213884,
+        "archive_bytes": 573149,
+        "model_bytes": 72578,
+        "lookup_bytes": 3072,
+        "payload_bytes": 476727,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "rans-cdf": {
+        "total_bytes": 2226219,
+        "cached_total_bytes": 2226194,
+        "archive_bytes": 585459,
+        "model_bytes": 101678,
+        "lookup_bytes": 0,
+        "payload_bytes": 459937,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "tans5-64": {
+        "total_bytes": 2319142,
+        "cached_total_bytes": 2319117,
+        "archive_bytes": 678382,
+        "model_bytes": 162494,
+        "lookup_bytes": 67334,
+        "payload_bytes": 492044,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "huffman-fast": {
+        "total_bytes": 2216789,
+        "cached_total_bytes": 2216764,
+        "archive_bytes": 576029,
+        "model_bytes": 75458,
+        "lookup_bytes": 5952,
+        "payload_bytes": 476727,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "rans-bucket4": {
+        "total_bytes": 2231939,
+        "cached_total_bytes": 2231914,
+        "archive_bytes": 591179,
+        "model_bytes": 107398,
+        "lookup_bytes": 5434,
+        "payload_bytes": 459937,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "rans-bucket8": {
+        "total_bytes": 2301619,
+        "cached_total_bytes": 2301594,
+        "archive_bytes": 660859,
+        "model_bytes": 177078,
+        "lookup_bytes": 75110,
+        "payload_bytes": 459937,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "rans-flat-global": {
+        "total_bytes": 2362971,
+        "cached_total_bytes": 2362946,
+        "archive_bytes": 722211,
+        "model_bytes": 238430,
+        "lookup_bytes": 136468,
+        "payload_bytes": 459937,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "rans-mixed12": {
+        "total_bytes": 2226391,
+        "cached_total_bytes": 2226366,
+        "archive_bytes": 585631,
+        "model_bytes": 101594,
+        "lookup_bytes": 0,
+        "payload_bytes": 460193,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "rans-huff": {
+        "total_bytes": 2211830,
+        "cached_total_bytes": 2211805,
+        "archive_bytes": 571070,
+        "model_bytes": 81730,
+        "lookup_bytes": 6420,
+        "payload_bytes": 465496,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "tans7-64": {
+        "total_bytes": 2323062,
+        "cached_total_bytes": 2323037,
+        "archive_bytes": 682302,
+        "model_bytes": 169110,
+        "lookup_bytes": 69536,
+        "payload_bytes": 489348,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "tans9-64": {
+        "total_bytes": 2308333,
+        "cached_total_bytes": 2308308,
+        "archive_bytes": 667573,
+        "model_bytes": 170382,
+        "lookup_bytes": 69604,
+        "payload_bytes": 473347,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "tans7-256": {
+        "total_bytes": 2512682,
+        "cached_total_bytes": 2512657,
+        "archive_bytes": 871922,
+        "model_bytes": 358806,
+        "lookup_bytes": 263560,
+        "payload_bytes": 489272,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "rans-adaptive8": {
+        "total_bytes": 2227759,
+        "cached_total_bytes": 2227734,
+        "archive_bytes": 586999,
+        "model_bytes": 100958,
+        "lookup_bytes": 0,
+        "payload_bytes": 462197,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "rans-huff8": {
+        "total_bytes": 2213111,
+        "cached_total_bytes": 2213086,
+        "archive_bytes": 572351,
+        "model_bytes": 81010,
+        "lookup_bytes": 6420,
+        "payload_bytes": 467497,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "tansp5-64": {
+        "total_bytes": 2315397,
+        "cached_total_bytes": 2315372,
+        "archive_bytes": 674637,
+        "model_bytes": 158822,
+        "lookup_bytes": 65860,
+        "payload_bytes": 491971,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "tansp7-64": {
+        "total_bytes": 2322008,
+        "cached_total_bytes": 2321983,
+        "archive_bytes": 681248,
+        "model_bytes": 168006,
+        "lookup_bytes": 69336,
+        "payload_bytes": 489398,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "tansp9-64": {
+        "total_bytes": 2308452,
+        "cached_total_bytes": 2308427,
+        "archive_bytes": 667692,
+        "model_bytes": 170474,
+        "lookup_bytes": 70438,
+        "payload_bytes": 473374,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      },
+      "tansp7-256": {
+        "total_bytes": 2510485,
+        "cached_total_bytes": 2510460,
+        "archive_bytes": 869725,
+        "model_bytes": 356610,
+        "lookup_bytes": 263208,
+        "payload_bytes": 489271,
+        "source_map_extra_bytes": 9828,
+        "global_word_cache_bytes": 2558,
+        "cache_replacement_delta_bytes": -25,
+        "family": "edit-mixed"
+      }
+    },
+    "KJV-NKJV-body": {
+      "huffman": {
+        "total_bytes": 2121488,
+        "cached_total_bytes": 2121502,
+        "archive_bytes": 507305,
+        "model_bytes": 66430,
+        "lookup_bytes": 2048,
+        "payload_bytes": 417031,
+        "source_map_extra_bytes": 9789,
+        "global_word_cache_bytes": 2617,
+        "cache_replacement_delta_bytes": 14,
+        "family": "aligned-source"
+      },
+      "rans-huff8": {
+        "total_bytes": 2088661,
+        "cached_total_bytes": 2088675,
+        "archive_bytes": 474478,
+        "model_bytes": 72442,
+        "lookup_bytes": 4708,
+        "payload_bytes": 378192,
+        "source_map_extra_bytes": 9789,
+        "global_word_cache_bytes": 2617,
+        "cache_replacement_delta_bytes": 14,
+        "family": "aligned-source"
+      },
+      "tansp5-64": {
+        "total_bytes": 2179806,
+        "cached_total_bytes": 2179820,
+        "archive_bytes": 565623,
+        "model_bytes": 134794,
+        "lookup_bytes": 50110,
+        "payload_bytes": 406985,
+        "source_map_extra_bytes": 9789,
+        "global_word_cache_bytes": 2617,
+        "cache_replacement_delta_bytes": 14,
+        "family": "aligned-source"
+      }
+    },
+    "ESV-NASB-full": {
+      "huffman": {
+        "total_bytes": 2241255,
+        "cached_total_bytes": 2241236,
+        "archive_bytes": 521891,
+        "model_bytes": 73158,
+        "lookup_bytes": 4096,
+        "payload_bytes": 424889,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "rans-cdf": {
+        "total_bytes": 2258898,
+        "cached_total_bytes": 2258879,
+        "archive_bytes": 539534,
+        "model_bytes": 100366,
+        "lookup_bytes": 0,
+        "payload_bytes": 415324,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "huffman-fast": {
+        "total_bytes": 2244583,
+        "cached_total_bytes": 2244564,
+        "archive_bytes": 525219,
+        "model_bytes": 76486,
+        "lookup_bytes": 7424,
+        "payload_bytes": 424889,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "rans-bucket4": {
+        "total_bytes": 2264018,
+        "cached_total_bytes": 2263999,
+        "archive_bytes": 544654,
+        "model_bytes": 105486,
+        "lookup_bytes": 4864,
+        "payload_bytes": 415324,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "rans-bucket8": {
+        "total_bytes": 2327538,
+        "cached_total_bytes": 2327519,
+        "archive_bytes": 608174,
+        "model_bytes": 169006,
+        "lookup_bytes": 68376,
+        "payload_bytes": 415324,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "rans-flat-global": {
+        "total_bytes": 2395050,
+        "cached_total_bytes": 2395031,
+        "archive_bytes": 675686,
+        "model_bytes": 236518,
+        "lookup_bytes": 135898,
+        "payload_bytes": 415324,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "rans-mixed12": {
+        "total_bytes": 2259153,
+        "cached_total_bytes": 2259134,
+        "archive_bytes": 539789,
+        "model_bytes": 100342,
+        "lookup_bytes": 0,
+        "payload_bytes": 415603,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "rans-huff": {
+        "total_bytes": 2246297,
+        "cached_total_bytes": 2246278,
+        "archive_bytes": 526933,
+        "model_bytes": 81498,
+        "lookup_bytes": 6836,
+        "payload_bytes": 421591,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "tans5-64": {
+        "total_bytes": 2334358,
+        "cached_total_bytes": 2334339,
+        "archive_bytes": 614994,
+        "model_bytes": 160642,
+        "lookup_bytes": 66954,
+        "payload_bytes": 430508,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "tans7-64": {
+        "total_bytes": 2357683,
+        "cached_total_bytes": 2357664,
+        "archive_bytes": 638319,
+        "model_bytes": 167210,
+        "lookup_bytes": 69080,
+        "payload_bytes": 447265,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "tans9-64": {
+        "total_bytes": 2340368,
+        "cached_total_bytes": 2340349,
+        "archive_bytes": 621004,
+        "model_bytes": 168302,
+        "lookup_bytes": 69034,
+        "payload_bytes": 428858,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "tans7-256": {
+        "total_bytes": 2547766,
+        "cached_total_bytes": 2547747,
+        "archive_bytes": 828402,
+        "model_bytes": 357254,
+        "lookup_bytes": 263294,
+        "payload_bytes": 447304,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "rans-adaptive8": {
+        "total_bytes": 2259484,
+        "cached_total_bytes": 2259465,
+        "archive_bytes": 540120,
+        "model_bytes": 99610,
+        "lookup_bytes": 0,
+        "payload_bytes": 416666,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "rans-huff8": {
+        "total_bytes": 2246179,
+        "cached_total_bytes": 2246160,
+        "archive_bytes": 526815,
+        "model_bytes": 80782,
+        "lookup_bytes": 6874,
+        "payload_bytes": 422189,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "tansp5-64": {
+        "total_bytes": 2327089,
+        "cached_total_bytes": 2327070,
+        "archive_bytes": 607725,
+        "model_bytes": 153358,
+        "lookup_bytes": 61252,
+        "payload_bytes": 430523,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "tansp7-64": {
+        "total_bytes": 2356525,
+        "cached_total_bytes": 2356506,
+        "archive_bytes": 637161,
+        "model_bytes": 166038,
+        "lookup_bytes": 68728,
+        "payload_bytes": 447279,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "tansp9-64": {
+        "total_bytes": 2340810,
+        "cached_total_bytes": 2340791,
+        "archive_bytes": 621446,
+        "model_bytes": 168754,
+        "lookup_bytes": 69868,
+        "payload_bytes": 428848,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      },
+      "tansp7-256": {
+        "total_bytes": 2545537,
+        "cached_total_bytes": 2545518,
+        "archive_bytes": 826173,
+        "model_bytes": 355026,
+        "lookup_bytes": 262980,
+        "payload_bytes": 447303,
+        "source_map_extra_bytes": 11609,
+        "global_word_cache_bytes": 2541,
+        "cache_replacement_delta_bytes": -19,
+        "family": "edit-mixed"
+      }
+    },
+    "ESV-NASB-body": {
+      "huffman": {
+        "total_bytes": 2106555,
+        "cached_total_bytes": 2106501,
+        "archive_bytes": 467262,
+        "model_bytes": 68914,
+        "lookup_bytes": 3072,
+        "payload_bytes": 374504,
+        "source_map_extra_bytes": 10782,
+        "global_word_cache_bytes": 2581,
+        "cache_replacement_delta_bytes": -54,
+        "family": "edit-mixed"
+      },
+      "tans9-64": {
+        "total_bytes": 2203506,
+        "cached_total_bytes": 2203452,
+        "archive_bytes": 564213,
+        "model_bytes": 162002,
+        "lookup_bytes": 69034,
+        "payload_bytes": 378367,
+        "source_map_extra_bytes": 10782,
+        "global_word_cache_bytes": 2581,
+        "cache_replacement_delta_bytes": -54,
+        "family": "edit-mixed"
+      },
+      "rans-huff8": {
+        "total_bytes": 2113069,
+        "cached_total_bytes": 2113015,
+        "archive_bytes": 473776,
+        "model_bytes": 77678,
+        "lookup_bytes": 6722,
+        "payload_bytes": 372254,
+        "source_map_extra_bytes": 10782,
+        "global_word_cache_bytes": 2581,
+        "cache_replacement_delta_bytes": -54,
+        "family": "edit-mixed"
+      }
+    }
+  },
+  "timings": {
+    "KJV-NKJV": {
+      "huffman": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1300.18857
+          }
+        }
+      },
+      "huffman-fast": {
+        "Genesis1": {
+          "0": {
+            "median_ms": 242.138768
+          },
+          "1": {
+            "median_ms": 298.336225
+          },
+          "2": {
+            "median_ms": 198.40533
+          }
+        },
+        "Psalm119": {
+          "0": {
+            "median_ms": 1065.051414
+          },
+          "1": {
+            "median_ms": 1270.118864
+          },
+          "2": {
+            "median_ms": 909.299707
+          }
+        },
+        "John3": {
+          "0": {
+            "median_ms": 244.842288
+          },
+          "1": {
+            "median_ms": 300.465942
+          },
+          "2": {
+            "median_ms": 198.881006
+          }
+        },
+        "Psalm117": {
+          "0": {
+            "median_ms": 17.24593
+          },
+          "1": {
+            "median_ms": 19.827862
+          },
+          "2": {
+            "median_ms": 14.727868
+          }
+        }
+      },
+      "rans-cdf": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1306.418016
+          }
+        }
+      },
+      "rans-bucket4": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1273.697141
+          }
+        }
+      },
+      "rans-bucket8": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1262.173136
+          }
+        }
+      },
+      "rans-flat-global": {
+        "Genesis1": {
+          "0": {
+            "median_ms": 238.781654
+          },
+          "1": {
+            "median_ms": 294.97899
+          },
+          "2": {
+            "median_ms": 195.048215
+          }
+        },
+        "Psalm119": {
+          "0": {
+            "median_ms": 1050.692954
+          },
+          "1": {
+            "median_ms": 1255.760283
+          },
+          "2": {
+            "median_ms": 894.941247
+          }
+        },
+        "John3": {
+          "0": {
+            "median_ms": 239.61558
+          },
+          "1": {
+            "median_ms": 295.239113
+          },
+          "2": {
+            "median_ms": 193.654298
+          }
+        },
+        "Psalm117": {
+          "0": {
+            "median_ms": 16.696191
+          },
+          "1": {
+            "median_ms": 19.278002
+          },
+          "2": {
+            "median_ms": 14.178129
+          }
+        }
+      },
+      "rans-mixed12": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1314.654625
+          }
+        }
+      },
+      "rans-huff": {
+        "Genesis1": {
+          "0": {
+            "median_ms": 242.927883
+          },
+          "1": {
+            "median_ms": 299.12534
+          },
+          "2": {
+            "median_ms": 199.194444
+          }
+        },
+        "Psalm119": {
+          "0": {
+            "median_ms": 1070.977735
+          },
+          "1": {
+            "median_ms": 1276.045185
+          },
+          "2": {
+            "median_ms": 915.226028
+          }
+        },
+        "John3": {
+          "0": {
+            "median_ms": 245.947736
+          },
+          "1": {
+            "median_ms": 301.57139
+          },
+          "2": {
+            "median_ms": 199.986454
+          }
+        },
+        "Psalm117": {
+          "0": {
+            "median_ms": 17.37964
+          },
+          "1": {
+            "median_ms": 19.961572
+          },
+          "2": {
+            "median_ms": 14.861578
+          }
+        }
+      },
+      "rans-adaptive8": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1312.828154
+          }
+        }
+      },
+      "rans-huff8": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1281.481234
+          }
+        }
+      },
+      "tans5-64": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1255.113685
+          }
+        }
+      },
+      "tans7-64": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1250.352761
+          }
+        }
+      },
+      "tans9-64": {
+        "Genesis1": {
+          "0": {
+            "median_ms": 237.604315
+          },
+          "1": {
+            "median_ms": 293.801771
+          },
+          "2": {
+            "median_ms": 193.870876
+          }
+        },
+        "Psalm119": {
+          "0": {
+            "median_ms": 1048.150526
+          },
+          "1": {
+            "median_ms": 1253.217976
+          },
+          "2": {
+            "median_ms": 892.398819
+          }
+        },
+        "John3": {
+          "0": {
+            "median_ms": 240.191735
+          },
+          "1": {
+            "median_ms": 295.815389
+          },
+          "2": {
+            "median_ms": 194.230453
+          }
+        },
+        "Psalm117": {
+          "0": {
+            "median_ms": 16.967412
+          },
+          "1": {
+            "median_ms": 19.549343
+          },
+          "2": {
+            "median_ms": 14.44935
+          }
+        }
+      },
+      "tans7-256": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1246.330533
+          }
+        }
+      },
+      "tansp5-64": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1254.514249
+          }
+        }
+      },
+      "tansp7-64": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1248.404642
+          }
+        }
+      },
+      "tansp9-64": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1252.207217
+          }
+        }
+      },
+      "tansp7-256": {
+        "Genesis1": {
+          "0": {
+            "median_ms": 236.130545
+          },
+          "1": {
+            "median_ms": 292.328001
+          },
+          "2": {
+            "median_ms": 192.397106
+          }
+        },
+        "Psalm119": {
+          "0": {
+            "median_ms": 1039.972358
+          },
+          "1": {
+            "median_ms": 1245.039808
+          },
+          "2": {
+            "median_ms": 884.220651
+          }
+        },
+        "John3": {
+          "0": {
+            "median_ms": 237.716554
+          },
+          "1": {
+            "median_ms": 293.340208
+          },
+          "2": {
+            "median_ms": 191.755272
+          }
+        },
+        "Psalm117": {
+          "0": {
+            "median_ms": 16.705781
+          },
+          "1": {
+            "median_ms": 19.287712
+          },
+          "2": {
+            "median_ms": 14.187719
+          }
+        }
+      }
+    },
+    "ESV-NASB": {
+      "huffman": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1185.645062
+          }
+        }
+      },
+      "huffman-fast": {
+        "Genesis1": {
+          "0": {
+            "median_ms": 193.050098
+          },
+          "1": {
+            "median_ms": 251.310748
+          },
+          "2": {
+            "median_ms": 149.186749
+          }
+        },
+        "Psalm119": {
+          "0": {
+            "median_ms": 955.840883
+          },
+          "1": {
+            "median_ms": 1165.260948
+          },
+          "2": {
+            "median_ms": 764.374744
+          }
+        },
+        "John3": {
+          "0": {
+            "median_ms": 210.824838
+          },
+          "1": {
+            "median_ms": 269.665744
+          },
+          "2": {
+            "median_ms": 167.931357
+          }
+        },
+        "Psalm117": {
+          "0": {
+            "median_ms": 12.310405
+          },
+          "1": {
+            "median_ms": 15.670957
+          },
+          "2": {
+            "median_ms": 9.895174
+          }
+        }
+      },
+      "rans-cdf": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1190.898548
+          }
+        }
+      },
+      "rans-bucket4": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1165.879261
+          }
+        }
+      },
+      "rans-bucket8": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1153.671446
+          }
+        }
+      },
+      "rans-flat-global": {
+        "Genesis1": {
+          "0": {
+            "median_ms": 188.988245
+          },
+          "1": {
+            "median_ms": 247.248774
+          },
+          "2": {
+            "median_ms": 145.124895
+          }
+        },
+        "Psalm119": {
+          "0": {
+            "median_ms": 936.339548
+          },
+          "1": {
+            "median_ms": 1145.759492
+          },
+          "2": {
+            "median_ms": 744.873409
+          }
+        },
+        "John3": {
+          "0": {
+            "median_ms": 206.762985
+          },
+          "1": {
+            "median_ms": 265.60377
+          },
+          "2": {
+            "median_ms": 163.869503
+          }
+        },
+        "Psalm117": {
+          "0": {
+            "median_ms": 11.955352
+          },
+          "1": {
+            "median_ms": 15.315783
+          },
+          "2": {
+            "median_ms": 9.540121
+          }
+        }
+      },
+      "rans-mixed12": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1197.622608
+          }
+        }
+      },
+      "rans-huff": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1163.587246
+          }
+        }
+      },
+      "rans-adaptive8": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1196.129358
+          }
+        }
+      },
+      "rans-huff8": {
+        "Genesis1": {
+          "0": {
+            "median_ms": 192.478285
+          },
+          "1": {
+            "median_ms": 250.738936
+          },
+          "2": {
+            "median_ms": 148.614936
+          }
+        },
+        "Psalm119": {
+          "0": {
+            "median_ms": 957.717353
+          },
+          "1": {
+            "median_ms": 1167.137417
+          },
+          "2": {
+            "median_ms": 766.251213
+          }
+        },
+        "John3": {
+          "0": {
+            "median_ms": 210.767
+          },
+          "1": {
+            "median_ms": 269.607906
+          },
+          "2": {
+            "median_ms": 167.873518
+          }
+        },
+        "Psalm117": {
+          "0": {
+            "median_ms": 12.335977
+          },
+          "1": {
+            "median_ms": 15.696529
+          },
+          "2": {
+            "median_ms": 9.920746
+          }
+        }
+      },
+      "tans5-64": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1146.489803
+          }
+        }
+      },
+      "tans7-64": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1144.630583
+          }
+        }
+      },
+      "tans9-64": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1148.782783
+          }
+        }
+      },
+      "tans7-256": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1140.291779
+          }
+        }
+      },
+      "tansp5-64": {
+        "Genesis1": {
+          "0": {
+            "median_ms": 189.434127
+          },
+          "1": {
+            "median_ms": 247.694777
+          },
+          "2": {
+            "median_ms": 145.570778
+          }
+        },
+        "Psalm119": {
+          "0": {
+            "median_ms": 936.663963
+          },
+          "1": {
+            "median_ms": 1146.084028
+          },
+          "2": {
+            "median_ms": 745.197824
+          }
+        },
+        "John3": {
+          "0": {
+            "median_ms": 208.416181
+          },
+          "1": {
+            "median_ms": 267.257087
+          },
+          "2": {
+            "median_ms": 165.5227
+          }
+        },
+        "Psalm117": {
+          "0": {
+            "median_ms": 12.173136
+          },
+          "1": {
+            "median_ms": 15.533689
+          },
+          "2": {
+            "median_ms": 9.757905
+          }
+        }
+      },
+      "tansp7-64": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1142.550804
+          }
+        }
+      },
+      "tansp9-64": {
+        "Psalm119": {
+          "1": {
+            "median_ms": 1148.291546
+          }
+        }
+      },
+      "tansp7-256": {
+        "Genesis1": {
+          "0": {
+            "median_ms": 187.592578
+          },
+          "1": {
+            "median_ms": 245.853228
+          },
+          "2": {
+            "median_ms": 143.729229
+          }
+        },
+        "Psalm119": {
+          "0": {
+            "median_ms": 929.633763
+          },
+          "1": {
+            "median_ms": 1139.053827
+          },
+          "2": {
+            "median_ms": 738.167623
+          }
+        },
+        "John3": {
+          "0": {
+            "median_ms": 206.659792
+          },
+          "1": {
+            "median_ms": 265.500698
+          },
+          "2": {
+            "median_ms": 163.766311
+          }
+        },
+        "Psalm117": {
+          "0": {
+            "median_ms": 12.106613
+          },
+          "1": {
+            "median_ms": 15.467165
+          },
+          "2": {
+            "median_ms": 9.691382
+          }
+        }
+      }
+    }
+  },
+  "shortlist": {
+    "KJV-NKJV": {
+      "huffman": "huffman-fast",
+      "rans_smallest": "rans-huff",
+      "rans_fastest": "rans-flat-global",
+      "tans_smallest": "tans9-64",
+      "tans_fastest": "tansp7-256"
+    },
+    "ESV-NASB": {
+      "huffman": "huffman-fast",
+      "rans_smallest": "rans-huff8",
+      "rans_fastest": "rans-flat-global",
+      "tans_smallest": "tansp5-64",
+      "tans_fastest": "tansp7-256"
+    }
+  },
+  "cohorts": {
+    "KJV-NKJV": {
+      "bench_sha256": "a36d0dbb77cb6dbea7f4fde1a31671ca0d5ea0c253e8f8906b4a73336191aad5",
+      "native_cases": 648
+    },
+    "ESV-NASB": {
+      "bench_sha256": "a36d0dbb77cb6dbea7f4fde1a31671ca0d5ea0c253e8f8906b4a73336191aad5",
+      "native_cases": 648
+    }
+  },
+  "verification": {
+    "regression": {
+      "cases": 90,
+      "passed": true,
+      "scope": "empty streams, singleton/biased/uniform symbols, insert/delete/substitute/copy, cached bytes and IDs; exhaustive tANS inverse checks"
+    },
+    "archives": 72,
+    "cached_combined_chapter_checks": 85608,
+    "uncached_chapter_checks": 171216,
+    "passed": true,
+    "cases": [
+      {
+        "case": "KJV-NKJV-full",
+        "passed": true,
+        "pure_tans_analysis": {
+          "bits": 14,
+          "distinct_tables": 914,
+          "transition_table_bytes": 89849856,
+          "kind": "uniform-table-size analysis, no payload/timing claim",
+          "packed_transition_table_bytes": 59932672
+        }
+      },
+      {
+        "case": "KJV-NKJV-body",
+        "passed": true,
+        "pure_tans_analysis": {
+          "bits": 14,
+          "distinct_tables": 870,
+          "transition_table_bytes": 85524480,
+          "kind": "uniform-table-size analysis, no payload/timing claim",
+          "packed_transition_table_bytes": 57049088
+        }
+      },
+      {
+        "case": "ESV-NASB-full",
+        "passed": true,
+        "pure_tans_analysis": {
+          "bits": 14,
+          "distinct_tables": 920,
+          "transition_table_bytes": 90439680,
+          "kind": "uniform-table-size analysis, no payload/timing claim",
+          "packed_transition_table_bytes": 60325888
+        }
+      },
+      {
+        "case": "ESV-NASB-body",
+        "passed": true,
+        "pure_tans_analysis": {
+          "bits": 14,
+          "distinct_tables": 938,
+          "transition_table_bytes": 92209152,
+          "kind": "uniform-table-size analysis, no payload/timing claim",
+          "packed_transition_table_bytes": 61505536
+        }
+      }
+    ]
+  },
+  "native_cases": 1296,
+  "max_observed_stack_bytes": 532,
+  "max_repeat_spread_ms": 0,
+  "source_sha256": {
+    "native.c": "7a2db0a7bb66c7eb64380a495800330120655239c793683bbd432d88a677decc",
+    "measure.py": "a7183cf343a8b5c25c4f851610f9a6dbad88c31defe4058015cc7d8354c7a660",
+    "dump.cpp": "0a6f4129830df0c4b56749921528fada637d3607e584db585961cc8f2e4b3ae6",
+    "neo.py": "5b19d5e3140afc9cb20722c54cc861bd71f8632eb504b47c61e35d1e85d7a92c",
+    "verify.py": "565465ed389d509874b3d71af2b01d812f7bc9b1a8c50d9ed92a1bef4c304c49"
+  },
+  "environment": {
+    "python": "3.11.2",
+    "compiler": "m68k-linux-gnu-gcc (Debian 12.2.0-13) 12.2.0"
+  },
+  "compact_schema": 1,
+  "compiler_flags": [
+    "-m68000",
+    "-msoft-float",
+    "-O2",
+    "-ffreestanding",
+    "-fno-builtin",
+    "-fomit-frame-pointer",
+    "-fno-store-merging",
+    "-ffunction-sections",
+    "-fdata-sections",
+    "-fstack-usage",
+    "-DNATIVE_BENCH"
+  ]
+}

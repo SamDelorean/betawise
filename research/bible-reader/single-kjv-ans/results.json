@@ -1,0 +1,824 @@
+{
+  "date": "2026-11-30",
+  "scope": "single KJV; Full search index; current production decoder source versus entropy-only compact rANS; standalone non-PIC diagnostics",
+  "data": {
+    "variants": {
+      "huffman": {
+        "container_bytes": 1012055,
+        "data_bytes": 1273960,
+        "model_bytes": 33876,
+        "lookup_bytes": 1024,
+        "payload_bytes": 870470,
+        "sha256": "7ecd713eb386e1894b82ccc72893639cdde75b8f4ded3453ef1774c3fa760b2c",
+        "bits": null
+      },
+      "rans14-cdf": {
+        "container_bytes": 1191519,
+        "data_bytes": 1453424,
+        "model_bytes": 32712,
+        "lookup_bytes": 0,
+        "payload_bytes": 1051097,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "3de507c8233699cbcdd43304c9a785a4d3e35c58f14b9fac66e0292289dab806",
+        "bits": 14,
+        "max_frequency": 8,
+        "root_state_high_bound": 32767
+      },
+      "rans14-bucket4": {
+        "container_bytes": 1191555,
+        "data_bytes": 1453460,
+        "model_bytes": 32748,
+        "lookup_bytes": 36,
+        "payload_bytes": 1051097,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "01b435d608a080d9cbc2a80564fccbea8f2d3a64792eb64ea8e31e8a91fcf5e7",
+        "bits": 14,
+        "max_frequency": 8,
+        "root_state_high_bound": 32767
+      },
+      "rans14-bucket8": {
+        "container_bytes": 1192035,
+        "data_bytes": 1453940,
+        "model_bytes": 33228,
+        "lookup_bytes": 516,
+        "payload_bytes": 1051097,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "07f201053443f43e242feceaf7d3b8a733e79a053666a41a6f0edbbde7c1c602",
+        "bits": 14,
+        "max_frequency": 8,
+        "root_state_high_bound": 32767
+      },
+      "rans14-flat": {
+        "container_bytes": 1224287,
+        "data_bytes": 1486192,
+        "model_bytes": 65480,
+        "lookup_bytes": 32768,
+        "payload_bytes": 1051097,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "1274ee7c2ea5dfcf86a0a61fa1ac9fa16858029bf6e7c8dbb8645e9deb61a7e3",
+        "bits": 14,
+        "max_frequency": 8,
+        "root_state_high_bound": 32767
+      },
+      "rans15-cdf": {
+        "container_bytes": 1040936,
+        "data_bytes": 1302841,
+        "model_bytes": 32712,
+        "lookup_bytes": 0,
+        "payload_bytes": 900514,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "3415ff66c95e3c9001c968ec14eda9c265993cc7a1f81f4bc0284e1b8bcfd832",
+        "bits": 15,
+        "max_frequency": 361,
+        "root_state_high_bound": 32767
+      },
+      "rans15-bucket4": {
+        "container_bytes": 1040972,
+        "data_bytes": 1302877,
+        "model_bytes": 32748,
+        "lookup_bytes": 36,
+        "payload_bytes": 900514,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "913cf46dd36d08b811acc1b21877d195231937e66edacee79b022aac25cca74d",
+        "bits": 15,
+        "max_frequency": 361,
+        "root_state_high_bound": 32767
+      },
+      "rans15-bucket8": {
+        "container_bytes": 1041452,
+        "data_bytes": 1303357,
+        "model_bytes": 33228,
+        "lookup_bytes": 516,
+        "payload_bytes": 900514,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "655348e04346f2642efc0e4f1429475de0a12f18f42d917d83c8bf07c419ff83",
+        "bits": 15,
+        "max_frequency": 361,
+        "root_state_high_bound": 32767
+      },
+      "rans15-flat": {
+        "container_bytes": 1106472,
+        "data_bytes": 1368377,
+        "model_bytes": 98248,
+        "lookup_bytes": 65536,
+        "payload_bytes": 900514,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "8b07915d027b25c08e3763a42a0950354ed4e94aab5ba01a7f1b71a2e49df49d",
+        "bits": 15,
+        "max_frequency": 361,
+        "root_state_high_bound": 32767
+      },
+      "rans16-cdf": {
+        "container_bytes": 1021110,
+        "data_bytes": 1283015,
+        "model_bytes": 32712,
+        "lookup_bytes": 0,
+        "payload_bytes": 880688,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "784296b1bd213c26dc7c2040e4406eb4666f4b3351a7028bab26cb9a749ae092",
+        "bits": 16,
+        "max_frequency": 934,
+        "root_state_high_bound": 32767
+      },
+      "rans16-bucket4": {
+        "container_bytes": 1021146,
+        "data_bytes": 1283051,
+        "model_bytes": 32748,
+        "lookup_bytes": 36,
+        "payload_bytes": 880688,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "ba5361af3f1bc62da6cdf196920bbe999d294322c916e2c218e75681323ba9d1",
+        "bits": 16,
+        "max_frequency": 934,
+        "root_state_high_bound": 32767
+      },
+      "rans16-bucket8": {
+        "container_bytes": 1021626,
+        "data_bytes": 1283531,
+        "model_bytes": 33228,
+        "lookup_bytes": 516,
+        "payload_bytes": 880688,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "5237dd48179de3cf9520bb04039d3dd6880d3f6be1a7c41887f2623eca9a561a",
+        "bits": 16,
+        "max_frequency": 934,
+        "root_state_high_bound": 32767
+      },
+      "rans16-flat": {
+        "container_bytes": 1152182,
+        "data_bytes": 1414087,
+        "model_bytes": 163784,
+        "lookup_bytes": 131072,
+        "payload_bytes": 880688,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "23f7af47a57b09023fe02b928c194f9f5eaeed21e80cd47a0ccad6656a49ec1c",
+        "bits": 16,
+        "max_frequency": 934,
+        "root_state_high_bound": 32767
+      },
+      "rans16-block16": {
+        "container_bytes": 1025202,
+        "data_bytes": 1287107,
+        "model_bytes": 36804,
+        "lookup_bytes": 4092,
+        "payload_bytes": 880688,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "bc17971ae84d08a5915ba9bf5df2d9449d2f806b101b7c961852d31c0a3045f3",
+        "bits": 16,
+        "max_frequency": 934,
+        "root_state_high_bound": 32767
+      },
+      "rans16-block32": {
+        "container_bytes": 1023158,
+        "data_bytes": 1285063,
+        "model_bytes": 34760,
+        "lookup_bytes": 2048,
+        "payload_bytes": 880688,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "47494b0324753a1d70ba685419cb1f1c3b1aacf6f2af798e8377aed66f4bcc88",
+        "bits": 16,
+        "max_frequency": 934,
+        "root_state_high_bound": 32767
+      },
+      "rans18-block16": {
+        "container_bytes": 1016997,
+        "data_bytes": 1278902,
+        "model_bytes": 36804,
+        "lookup_bytes": 4092,
+        "payload_bytes": 872483,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "62a2140ba99727235dd631806a245460b8e158a9a93436ca79b5f5a03d8becb1",
+        "bits": 18,
+        "max_frequency": 4204,
+        "root_state_high_bound": 8191
+      },
+      "rans18-block32": {
+        "container_bytes": 1014953,
+        "data_bytes": 1276858,
+        "model_bytes": 34760,
+        "lookup_bytes": 2048,
+        "payload_bytes": 872483,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "ae9c00b88ea9453d47c88ebc768e77f56bdc2464c44a456f1d28932ce33049c9",
+        "bits": 18,
+        "max_frequency": 4204,
+        "root_state_high_bound": 8191
+      },
+      "rans20-block16": {
+        "container_bytes": 1016552,
+        "data_bytes": 1278457,
+        "model_bytes": 36804,
+        "lookup_bytes": 4092,
+        "payload_bytes": 872038,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "52d0efdc8b8290d97e21e3a6ea58441a13b314a19f7d1941bb4fda3ba94093aa",
+        "bits": 20,
+        "max_frequency": 16818,
+        "root_state_high_bound": 2047
+      },
+      "rans20-block32": {
+        "container_bytes": 1014508,
+        "data_bytes": 1276413,
+        "model_bytes": 34760,
+        "lookup_bytes": 2048,
+        "payload_bytes": 872038,
+        "dictionary_padding_bytes": 1,
+        "active_symbols": 16334,
+        "cdf_ids": 16348,
+        "sha256": "5634b834169e426d56f3c3727afbf5e0b5ddbc202e560c01fbca5be389d42203",
+        "bits": 20,
+        "max_frequency": 16818,
+        "root_state_high_bound": 2047
+      }
+    },
+    "full_search_bytes": 253383,
+    "pruning_bytes": 6144,
+    "verses_bytes": 2378,
+    "source_results": {
+      "version": "KJV",
+      "container_format": "KJVHUF04",
+      "max_native_chapter_capacity": 16551,
+      "codec": "Native-byte phrase Huffman, raw front dictionary, eight-bit lookup",
+      "search_index_kind": "packed-prune",
+      "source_sha256": "afee11e7a626229db65005caa1dca02f5b360e59372e58495d4e3ec7f668feb4",
+      "books_sha256": "d935ddccd7fd74892804a8daed45807bc1534ebdf2e7c4c4b31bcd815ac2490d",
+      "canonical_verses_sha256": "afee11e7a626229db65005caa1dca02f5b360e59372e58495d4e3ec7f668feb4",
+      "builder_sha256": "b24c2a4646ddafe2d1df40d33bdc55e73097b0887b3b381f6b071cd660d6ca0b",
+      "text_sha256": "c8e51b8e86e94d033b3137619131d142965425d2cb5addfefa6192d1c46ff2f5",
+      "sha256": "7ecd713eb386e1894b82ccc72893639cdde75b8f4ded3453ef1774c3fa760b2c",
+      "resource_sha256": {
+        "container.bin": "7ecd713eb386e1894b82ccc72893639cdde75b8f4ded3453ef1774c3fa760b2c",
+        "search.bin": "3a9d5798fa2b4f404971c2d7051441265341a94e5b11687a49c040a895a58f88",
+        "pruning.bin": "cde95da9a80b7f575f972ef32f4b4d8aaefdd2b2190c021d7a1d98ec53337202",
+        "verses.bin": "22a4bcfb8b7144717912a1ec256c95520a0681a34e515c4456280380290a80d4",
+        "source.json": "c8e51b8e86e94d033b3137619131d142965425d2cb5addfefa6192d1c46ff2f5",
+        "search-source.json": "45244ad4d428bb7e0a09969ccf92e0fcb5eb0d94090eccccb73c9400b10d849a"
+      },
+      "bytes": 1012055,
+      "search_bytes": 253383,
+      "formatting": "Combined inline style/layout terminals",
+      "inline_format_controls": 13683,
+      "headings": 138,
+      "pruning_bytes": 6144,
+      "search_words": 12554,
+      "dictionary_entries": 14300,
+      "max_dictionary_word": 17,
+      "max_chapter_bytes": 12992,
+      "chapters": 1189,
+      "verses": 31102,
+      "mapped_text_bytes": 4138567
+    },
+    "root_symbols": 608879,
+    "root_alphabet": 16348
+  },
+  "code": {
+    "huffman-Os": {
+      "flags": [
+        "-m68000",
+        "-msoft-float",
+        "-fomit-frame-pointer",
+        "-fshort-enums",
+        "-fno-store-merging",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-fstack-usage",
+        "-U_FORTIFY_SOURCE",
+        "-D_FORTIFY_SOURCE=0",
+        "-Os",
+        "-I<decoder-source>"
+      ],
+      "production_pic_flag_omitted": true,
+      "decoder_sha256": "d7222f2527b068aec3abf5524fe4562393d068aac269004d13fa1ecf8ea97199",
+      "header_sha256": "3695663220160c2880c18afe4395946ad3ef1b557feaf771823cbd5fa59e1bd0",
+      "search_object_rom_bytes": 4229,
+      "elf_sha256": "db8f3eceb6467b58ec00eb787014e26afd95618e1ef13556592c75274825b29e",
+      "decoder_object_rom_bytes": 1953,
+      "decoder_and_harness_rom_bytes": 2333
+    },
+    "huffman-O2": {
+      "flags": [
+        "-m68000",
+        "-msoft-float",
+        "-fomit-frame-pointer",
+        "-fshort-enums",
+        "-fno-store-merging",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-fstack-usage",
+        "-U_FORTIFY_SOURCE",
+        "-D_FORTIFY_SOURCE=0",
+        "-O2",
+        "-I<decoder-source>"
+      ],
+      "production_pic_flag_omitted": true,
+      "decoder_sha256": "d7222f2527b068aec3abf5524fe4562393d068aac269004d13fa1ecf8ea97199",
+      "header_sha256": "3695663220160c2880c18afe4395946ad3ef1b557feaf771823cbd5fa59e1bd0",
+      "search_object_rom_bytes": 5185,
+      "elf_sha256": "c04ff576d16a6a06159902ec858c3dcc9c0dd708fe6625707876b546d553bf0a",
+      "decoder_object_rom_bytes": 2751,
+      "decoder_and_harness_rom_bytes": 3248
+    },
+    "rans-Os": {
+      "flags": [
+        "-m68000",
+        "-msoft-float",
+        "-fomit-frame-pointer",
+        "-fshort-enums",
+        "-fno-store-merging",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-fstack-usage",
+        "-U_FORTIFY_SOURCE",
+        "-D_FORTIFY_SOURCE=0",
+        "-Os",
+        "-I<decoder-source>"
+      ],
+      "production_pic_flag_omitted": true,
+      "decoder_sha256": "c54bb8fb92b8b33ad213180f7d271787f209143b8a5570b178996ddfcc8c7f2c",
+      "header_sha256": "c1e7fd6f6cdb0902335df2fd091150fe2adff4cab253740c91c265a4203b754f",
+      "search_object_rom_bytes": 4229,
+      "elf_sha256": "3759da30dae09c2f88d1dbf39024f99beed24b695587203170720b5896430e9f",
+      "decoder_object_rom_bytes": 2357,
+      "decoder_and_harness_rom_bytes": 2737
+    },
+    "rans-O2": {
+      "flags": [
+        "-m68000",
+        "-msoft-float",
+        "-fomit-frame-pointer",
+        "-fshort-enums",
+        "-fno-store-merging",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-fstack-usage",
+        "-U_FORTIFY_SOURCE",
+        "-D_FORTIFY_SOURCE=0",
+        "-O2",
+        "-I<decoder-source>"
+      ],
+      "production_pic_flag_omitted": true,
+      "decoder_sha256": "c54bb8fb92b8b33ad213180f7d271787f209143b8a5570b178996ddfcc8c7f2c",
+      "header_sha256": "c1e7fd6f6cdb0902335df2fd091150fe2adff4cab253740c91c265a4203b754f",
+      "search_object_rom_bytes": 5185,
+      "elf_sha256": "d65260109b07f7906e09249df92c61c7daa83371f6cb4b14d8314dc439a71892",
+      "decoder_object_rom_bytes": 3019,
+      "decoder_and_harness_rom_bytes": 3512
+    }
+  },
+  "verification": {
+    "chapter_checks": 22591,
+    "index_checks": 133,
+    "sidecar_sha256": {
+      "search.bin": "3a9d5798fa2b4f404971c2d7051441265341a94e5b11687a49c040a895a58f88",
+      "pruning.bin": "cde95da9a80b7f575f972ef32f4b4d8aaefdd2b2190c021d7a1d98ec53337202",
+      "verses.bin": "22a4bcfb8b7144717912a1ec256c95520a0681a34e515c4456280380290a80d4"
+    },
+    "passed": true
+  },
+  "native_case_count": 456,
+  "ram": {
+    "huffman-Os": {
+      "decoder_struct_bytes": 220,
+      "search_struct_bytes": 840,
+      "heap_bytes": 0,
+      "observed_stack_bytes": 388
+    },
+    "rans-Os": {
+      "decoder_struct_bytes": 230,
+      "search_struct_bytes": 850,
+      "heap_bytes": 0,
+      "observed_stack_bytes": 400
+    },
+    "huffman-O2": {
+      "decoder_struct_bytes": 220,
+      "search_struct_bytes": 840,
+      "heap_bytes": 0,
+      "observed_stack_bytes": 332
+    },
+    "rans-O2": {
+      "decoder_struct_bytes": 230,
+      "search_struct_bytes": 850,
+      "heap_bytes": 0,
+      "observed_stack_bytes": 348
+    }
+  },
+  "measurements": [
+    {
+      "variant": "huffman",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.180159256,
+        "Psalm119": 0.657530834,
+        "John3": 0.181223813,
+        "Psalm117": 0.00910998
+      }
+    },
+    {
+      "variant": "rans14-cdf",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.167064199,
+        "Psalm119": 0.602778016,
+        "John3": 0.170075971,
+        "Psalm117": 0.008922592
+      }
+    },
+    {
+      "variant": "rans14-bucket4",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.159646196,
+        "Psalm119": 0.575696802,
+        "John3": 0.162442234,
+        "Psalm117": 0.008550109
+      }
+    },
+    {
+      "variant": "rans14-bucket8",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.150069768,
+        "Psalm119": 0.540329944,
+        "John3": 0.152535058,
+        "Psalm117": 0.008077448
+      }
+    },
+    {
+      "variant": "rans14-flat",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.133182933,
+        "Psalm119": 0.477946888,
+        "John3": 0.135029065,
+        "Psalm117": 0.007218975
+      }
+    },
+    {
+      "variant": "rans15-cdf",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.16654715,
+        "Psalm119": 0.600859872,
+        "John3": 0.16946586,
+        "Psalm117": 0.00889322
+      }
+    },
+    {
+      "variant": "rans15-bucket4",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.158234004,
+        "Psalm119": 0.569857209,
+        "John3": 0.160521617,
+        "Psalm117": 0.008457772
+      }
+    },
+    {
+      "variant": "rans15-bucket8",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.147698263,
+        "Psalm119": 0.533515478,
+        "John3": 0.150060601,
+        "Psalm117": 0.00794609
+      }
+    },
+    {
+      "variant": "rans15-flat",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.132665883,
+        "Psalm119": 0.476028744,
+        "John3": 0.134418955,
+        "Psalm117": 0.007189604
+      }
+    },
+    {
+      "variant": "rans16-cdf",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.164998774,
+        "Psalm119": 0.595210562,
+        "John3": 0.167870442,
+        "Psalm117": 0.008810895
+      }
+    },
+    {
+      "variant": "rans16-bucket4",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.156554633,
+        "Psalm119": 0.564594073,
+        "John3": 0.158855031,
+        "Psalm117": 0.008384976
+      }
+    },
+    {
+      "variant": "rans16-bucket8",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.146036442,
+        "Psalm119": 0.527228073,
+        "John3": 0.148227737,
+        "Psalm117": 0.007884813
+      }
+    },
+    {
+      "variant": "rans16-flat",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.131117508,
+        "Psalm119": 0.470379434,
+        "John3": 0.132823537,
+        "Psalm117": 0.007107279
+      }
+    },
+    {
+      "variant": "rans16-block16",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.169151216,
+        "Psalm119": 0.617980233,
+        "John3": 0.173565107,
+        "Psalm117": 0.00903266
+      }
+    },
+    {
+      "variant": "rans16-block32",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.18254596,
+        "Psalm119": 0.678641881,
+        "John3": 0.189997556,
+        "Psalm117": 0.009733238
+      }
+    },
+    {
+      "variant": "rans18-block16",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.16981054,
+        "Psalm119": 0.620424595,
+        "John3": 0.174246385,
+        "Psalm117": 0.009065409
+      }
+    },
+    {
+      "variant": "rans18-block32",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.183205284,
+        "Psalm119": 0.681086242,
+        "John3": 0.190678834,
+        "Psalm117": 0.009765987
+      }
+    },
+    {
+      "variant": "rans20-block16",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.170196594,
+        "Psalm119": 0.621820744,
+        "John3": 0.17464257,
+        "Psalm117": 0.009085131
+      }
+    },
+    {
+      "variant": "rans20-block32",
+      "opt": "Os",
+      "seconds": {
+        "Genesis1": 0.183591338,
+        "Psalm119": 0.682482391,
+        "John3": 0.19107502,
+        "Psalm117": 0.009785709
+      }
+    },
+    {
+      "variant": "huffman",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.14668479,
+        "Psalm119": 0.533009344,
+        "John3": 0.148263984,
+        "Psalm117": 0.007444842
+      }
+    },
+    {
+      "variant": "rans14-cdf",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.159417616,
+        "Psalm119": 0.573529089,
+        "John3": 0.162324928,
+        "Psalm117": 0.008357052
+      }
+    },
+    {
+      "variant": "rans14-bucket4",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.152243211,
+        "Psalm119": 0.547342474,
+        "John3": 0.154943112,
+        "Psalm117": 0.007996812
+      }
+    },
+    {
+      "variant": "rans14-bucket8",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.142943009,
+        "Psalm119": 0.512992346,
+        "John3": 0.14532133,
+        "Psalm117": 0.007537781
+      }
+    },
+    {
+      "variant": "rans14-flat",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.126893537,
+        "Psalm119": 0.45369627,
+        "John3": 0.128682133,
+        "Psalm117": 0.006721647
+      }
+    },
+    {
+      "variant": "rans15-cdf",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.159060995,
+        "Psalm119": 0.572223105,
+        "John3": 0.16190691,
+        "Psalm117": 0.008339079
+      }
+    },
+    {
+      "variant": "rans15-bucket4",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.151019191,
+        "Psalm119": 0.542233976,
+        "John3": 0.15325403,
+        "Psalm117": 0.007917924
+      }
+    },
+    {
+      "variant": "rans15-bucket8",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.140787901,
+        "Psalm119": 0.506936477,
+        "John3": 0.14309433,
+        "Psalm117": 0.007420838
+      }
+    },
+    {
+      "variant": "rans15-flat",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.126536916,
+        "Psalm119": 0.452390286,
+        "John3": 0.128264114,
+        "Psalm117": 0.006703675
+      }
+    },
+    {
+      "variant": "rans16-cdf",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.157809593,
+        "Psalm119": 0.567678459,
+        "John3": 0.160623603,
+        "Psalm117": 0.008273279
+      }
+    },
+    {
+      "variant": "rans16-bucket4",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.149641617,
+        "Psalm119": 0.538066095,
+        "John3": 0.151902572,
+        "Psalm117": 0.007861292
+      }
+    },
+    {
+      "variant": "rans16-bucket8",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.139426793,
+        "Psalm119": 0.501776895,
+        "John3": 0.14158166,
+        "Psalm117": 0.007375483
+      }
+    },
+    {
+      "variant": "rans16-flat",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.125285514,
+        "Psalm119": 0.44784564,
+        "John3": 0.126980808,
+        "Psalm117": 0.006637875
+      }
+    },
+    {
+      "variant": "rans16-block16",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.15797943,
+        "Psalm119": 0.573065053,
+        "John3": 0.161662106,
+        "Psalm117": 0.008287935
+      }
+    },
+    {
+      "variant": "rans16-block32",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.166027446,
+        "Psalm119": 0.610206333,
+        "John3": 0.1717124,
+        "Psalm117": 0.008709451
+      }
+    },
+    {
+      "variant": "rans18-block16",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.158512523,
+        "Psalm119": 0.575031688,
+        "John3": 0.162210216,
+        "Psalm117": 0.008313567
+      }
+    },
+    {
+      "variant": "rans18-block32",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.166560539,
+        "Psalm119": 0.612172967,
+        "John3": 0.172260511,
+        "Psalm117": 0.008735084
+      }
+    },
+    {
+      "variant": "rans20-block16",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.158935909,
+        "Psalm119": 0.576555576,
+        "John3": 0.162642407,
+        "Psalm117": 0.008335038
+      }
+    },
+    {
+      "variant": "rans20-block32",
+      "opt": "O2",
+      "seconds": {
+        "Genesis1": 0.166983925,
+        "Psalm119": 0.613696856,
+        "John3": 0.172692702,
+        "Psalm117": 0.008756555
+      }
+    }
+  ],
+  "repeats_per_chapter": 3,
+  "max_repeat_spread_seconds": 0,
+  "compact_schema": 1
+}

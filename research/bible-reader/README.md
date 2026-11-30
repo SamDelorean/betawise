@@ -2,7 +2,27 @@
 
 Production code and current controls are documented in the [BibleWise manual](../../applets/BibleWise/README.md). This file retains chronological research; measurements refer to their named historical baselines. Generated reports are kept under ignored `build/` directories.
 
+Current decision: leave the production codec and compiler flags unchanged.
+[2026-11-30 findings, retained evidence and cleanup](cleanup-20261130.md).
+
 Output retention and regeneration: [2026-11-24 cleanup guide](cleanup-20261124/README.md).
+
+Applet follow-up: [decoder-only optimization levels (`-Os`, `-O1`, `-O2`, `-O3`, `-Oz`)](decoder-o2/README.md),
+with release package sizes and native chapter-load timings against the current `-Os` build.
+
+Fresh single KJV baseline: [current Huffman versus compact rANS](single-kjv-ans/README.md),
+including the Full search index, native Neo decode timings and ROM/RAM accounting.
+
+Native prediction follow-up: [compact rANS, packed tANS and predictive Huffman](multi-translation/prediction/ans/README.md),
+with complete table costs and 1,296 byte-exact Neo/MAME timing cases.
+
+ANS precedent: [recovered native multiply rANS measurements and predictor applicability](ans-precedent.md).
+
+Prediction follow-up: [source-conditioned word and edit models](multi-translation/prediction/README.md),
+with matched body/full streams, Huffman/arithmetic and model/alignment costs.
+
+Multiple translations: [six-translation dictionary and Huffman delta storage study](multi-translation/README.md),
+with directional pair costs and bundles of two through six translations.
 
 Current costs: [application-only ROM and maintenance metrics](reader-costs.md),
 with compact native superscript fonts.

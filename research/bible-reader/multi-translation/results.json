@@ -1,0 +1,2596 @@
+{
+  "schema": 1,
+  "alignment": "verse",
+  "script_sha256": "b02e65887b81fb1607d76812303f5b7a38b8998ededdedf64a14011730e370bf",
+  "translations": {
+    "KJV": {
+      "source_sha256": "afee11e7a626229db65005caa1dca02f5b360e59372e58495d4e3ec7f668feb4",
+      "production_sha256": "7ecd713eb386e1894b82ccc72893639cdde75b8f4ded3453ef1774c3fa760b2c",
+      "container_bytes": 1012055,
+      "dictionary_bytes": 76507,
+      "search_bytes": 253383,
+      "pruning_bytes": 6144,
+      "verses_bytes": 2378,
+      "vocabulary": 12554,
+      "native_bytes": 4185428,
+      "direct_model_bytes": 33876,
+      "total_bytes": 1273960,
+      "terminals": 14300,
+      "input_sha256": "2c3e4c3061543ca1c3c894565311ed93c41bc8a93b5cca535950716fcd31e678"
+    },
+    "NKJV": {
+      "source_sha256": "e031c595ee156596944afe315ab06b039f210e20e1bb7b3fe4b1a2240cb969cc",
+      "production_sha256": "ecdaee18a339cebc16936c3c1aacb8f9472ce9af23e5cebf0f2281c6675be7aa",
+      "container_bytes": 1126965,
+      "dictionary_bytes": 95832,
+      "search_bytes": 269000,
+      "pruning_bytes": 6144,
+      "verses_bytes": 2378,
+      "vocabulary": 13366,
+      "native_bytes": 4355924,
+      "direct_model_bytes": 40508,
+      "total_bytes": 1404487,
+      "terminals": 17616,
+      "input_sha256": "4ff4d390d9811e2251442f987b022348f9047ef3974b4f20f4f71865f5716bd6"
+    },
+    "ESV": {
+      "source_sha256": "29dbed76db5a92b6626dd3b4480f40e3be1be794a6ab1961cd308bae6420fc67",
+      "production_sha256": "1eb49d5bbc8a435cab9564305e2e53ac2b2b11b7501863afd2c7f1ddc99b02af",
+      "container_bytes": 1074339,
+      "dictionary_bytes": 92785,
+      "search_bytes": 269725,
+      "pruning_bytes": 6144,
+      "verses_bytes": 2378,
+      "vocabulary": 13502,
+      "native_bytes": 4125382,
+      "direct_model_bytes": 39702,
+      "total_bytes": 1352586,
+      "terminals": 17213,
+      "input_sha256": "1b386583efc6273b8c0d6ebd53dfd1733eb516e4c585cd22149f3e345aefcec8"
+    },
+    "NIV": {
+      "source_sha256": "31e87a89a6f1eb4681ad32715f8295e7b9c9fe4f198135881e871d01e27985b2",
+      "production_sha256": "bec92ee586b0efb90891d93defb4608439c0562c9528c5770a562df5d0215a84",
+      "container_bytes": 1087608,
+      "dictionary_bytes": 97978,
+      "search_bytes": 284132,
+      "pruning_bytes": 6144,
+      "verses_bytes": 2378,
+      "vocabulary": 14065,
+      "native_bytes": 4040300,
+      "direct_model_bytes": 41568,
+      "total_bytes": 1380262,
+      "terminals": 18146,
+      "input_sha256": "07c99310929641774bbce5aba79fd6021c1f8b3d206e9538f95d3fd54ff98dd1"
+    },
+    "NASB": {
+      "source_sha256": "9fe6eef2fe51b37f8e2d0cb2360d1620af939a0b69f799048085676db9f0b338",
+      "production_sha256": "314e3a5de6d39aaa4d514a54707445f459b1ab240388d1379072c8ce4b4e8488",
+      "container_bytes": 1127215,
+      "dictionary_bytes": 101032,
+      "search_bytes": 280626,
+      "pruning_bytes": 6144,
+      "verses_bytes": 2378,
+      "vocabulary": 14325,
+      "native_bytes": 4288189,
+      "direct_model_bytes": 42170,
+      "total_bytes": 1416363,
+      "terminals": 18447,
+      "input_sha256": "e40a6834379164a956efc7d5a235b8a13e5a72f33bc789bda1cf80b485e8530f"
+    },
+    "CSB": {
+      "source_sha256": "6abff0b248ba3476c42e38f52c3e895ad155b683f8020fae558c26b467937645",
+      "production_sha256": "b009f8b851991c3ee34adf2b2becf3ef14bb8bb38ec82279a78b60e2261f23db",
+      "container_bytes": 1096392,
+      "dictionary_bytes": 106285,
+      "search_bytes": 291296,
+      "pruning_bytes": 6144,
+      "verses_bytes": 2378,
+      "vocabulary": 14583,
+      "native_bytes": 4069220,
+      "direct_model_bytes": 43526,
+      "total_bytes": 1396210,
+      "terminals": 19125,
+      "input_sha256": "65110bfdba7dbcffc1da0950615657d4a5bd7d697147aaff0e01cbd9cf24d95e"
+    }
+  },
+  "pairs": {
+    "KJV->NKJV": {
+      "independent_bytes": 2678447,
+      "shared_bytes": 2664282,
+      "shared_dictionary_bytes": 116055,
+      "local_map_bytes": 42119,
+      "union_terminals": 21776,
+      "candidates": {
+        "runs": {
+          "bytes": 2332093,
+          "model_bytes": 62100,
+          "record_bytes": 0,
+          "payload_bytes": 605701,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 605701,
+          "validated_chapters": 1189,
+          "artifact_sha256": "0b80529b86ea6b8ad989825beb7ce3c604fb7fc2dcc9e253ff9b785a761409ec",
+          "hybrid_bytes": 2372750,
+          "pure_bytes": 2332093,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 605701,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2464504,
+          "model_bytes": 62010,
+          "record_bytes": 0,
+          "payload_bytes": 738202,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 738202,
+          "validated_chapters": 1189,
+          "artifact_sha256": "a4bee816049f27cec188df70f6ad9f8b64e42217df4899336cb0e662dfe7e9a4",
+          "hybrid_bytes": 2505136,
+          "pure_bytes": 2464504,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 738177,
+          "hybrid_delta_chapters": 1186
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2332093,
+      "copied_tokens": 679511,
+      "target_tokens": 1043394
+    },
+    "NKJV->KJV": {
+      "independent_bytes": 2678447,
+      "shared_bytes": 2664282,
+      "shared_dictionary_bytes": 116055,
+      "local_map_bytes": 42119,
+      "union_terminals": 21776,
+      "candidates": {
+        "runs": {
+          "bytes": 2343872,
+          "model_bytes": 44791,
+          "record_bytes": 0,
+          "payload_bytes": 539145,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 539145,
+          "validated_chapters": 1189,
+          "artifact_sha256": "85c241c0543b487a263c7fd10d9c7aaba5c509867e07e1f1fe84cb4dfd6d97f7",
+          "hybrid_bytes": 2377897,
+          "pure_bytes": 2343872,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 539145,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2477403,
+          "model_bytes": 44695,
+          "record_bytes": 0,
+          "payload_bytes": 672772,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 672772,
+          "validated_chapters": 1189,
+          "artifact_sha256": "7f374cf178f173ec4f036fc1feadfafb97561ca635b225691c7c4c126094944e",
+          "hybrid_bytes": 2511311,
+          "pure_bytes": 2477403,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 672655,
+          "hybrid_delta_chapters": 1182
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2343872,
+      "copied_tokens": 679511,
+      "target_tokens": 961871
+    },
+    "KJV->ESV": {
+      "independent_bytes": 2626546,
+      "shared_bytes": 2614832,
+      "shared_dictionary_bytes": 115991,
+      "local_map_bytes": 41587,
+      "union_terminals": 21886,
+      "candidates": {
+        "runs": {
+          "bytes": 2384941,
+          "model_bytes": 65324,
+          "record_bytes": 0,
+          "payload_bytes": 655230,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 655230,
+          "validated_chapters": 1189,
+          "artifact_sha256": "7de2b58bbf96a1454554fd19dac069034e23d2e0ff56327201970a2770e17ca1",
+          "hybrid_bytes": 2424792,
+          "pure_bytes": 2384941,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 655230,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2518132,
+          "model_bytes": 65222,
+          "record_bytes": 0,
+          "payload_bytes": 788523,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 788523,
+          "validated_chapters": 1189,
+          "artifact_sha256": "f23f796ac6928ca0628c79195153fec85a869ad84882867dd8b3e4cd9fd57e28",
+          "hybrid_bytes": 2557439,
+          "pure_bytes": 2518132,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 787979,
+          "hybrid_delta_chapters": 1137
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2384941,
+      "copied_tokens": 607838,
+      "target_tokens": 979355
+    },
+    "KJV->NASB": {
+      "independent_bytes": 2690323,
+      "shared_bytes": 2678409,
+      "shared_dictionary_bytes": 122158,
+      "local_map_bytes": 43467,
+      "union_terminals": 22932,
+      "candidates": {
+        "runs": {
+          "bytes": 2464842,
+          "model_bytes": 70928,
+          "record_bytes": 0,
+          "payload_bytes": 710568,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 710568,
+          "validated_chapters": 1189,
+          "artifact_sha256": "7410ec86d4ebae54b8f40a4fd6c382879e8e336c679ff0b076ed534d35a303b7",
+          "hybrid_bytes": 2507161,
+          "pure_bytes": 2464842,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 710568,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2605573,
+          "model_bytes": 70823,
+          "record_bytes": 0,
+          "payload_bytes": 851404,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 851404,
+          "validated_chapters": 1189,
+          "artifact_sha256": "bf356029f0f84b75d7ff7e3b982280d0d35ee4499ea949ac9bb16b0bed5098a4",
+          "hybrid_bytes": 2646344,
+          "pure_bytes": 2605573,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 849856,
+          "hybrid_delta_chapters": 1081
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2464842,
+      "copied_tokens": 598784,
+      "target_tokens": 1016364
+    },
+    "NASB->KJV": {
+      "independent_bytes": 2690323,
+      "shared_bytes": 2678409,
+      "shared_dictionary_bytes": 122158,
+      "local_map_bytes": 43467,
+      "union_terminals": 22932,
+      "candidates": {
+        "runs": {
+          "bytes": 2472381,
+          "model_bytes": 50388,
+          "record_bytes": 0,
+          "payload_bytes": 647930,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 647930,
+          "validated_chapters": 1189,
+          "artifact_sha256": "57c56a878c5123c3c2ef2826274dcb940b08b4f2f38a56d1cc03f620af304a62",
+          "hybrid_bytes": 2506406,
+          "pure_bytes": 2472381,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 647930,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2612297,
+          "model_bytes": 50289,
+          "record_bytes": 0,
+          "payload_bytes": 787945,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 787945,
+          "validated_chapters": 1189,
+          "artifact_sha256": "faa195991b30a404641c74736fa39dcce23e59a6f6a2501f4fced6cbb1589759",
+          "hybrid_bytes": 2641868,
+          "pure_bytes": 2612297,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 783491,
+          "hybrid_delta_chapters": 1000
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2472381,
+      "copied_tokens": 598784,
+      "target_tokens": 961871
+    },
+    "NKJV->NIV": {
+      "independent_bytes": 2784749,
+      "shared_bytes": 2760289,
+      "shared_dictionary_bytes": 121900,
+      "local_map_bytes": 47450,
+      "union_terminals": 22785,
+      "candidates": {
+        "runs": {
+          "bytes": 2572169,
+          "model_bytes": 69747,
+          "record_bytes": 0,
+          "payload_bytes": 700681,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 700681,
+          "validated_chapters": 1189,
+          "artifact_sha256": "e0e6247d0fd126f39944486129091661b79ff5eaaf917e1605b530c2db3c295e",
+          "hybrid_bytes": 2613886,
+          "pure_bytes": 2572169,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 700681,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2708738,
+          "model_bytes": 69639,
+          "record_bytes": 0,
+          "payload_bytes": 837358,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 837358,
+          "validated_chapters": 1189,
+          "artifact_sha256": "954c6e740143b3a1a85a78e54b6649ec4c38ff40dffb7dfb14d8885b460ee50b",
+          "hybrid_bytes": 2742635,
+          "pure_bytes": 2708738,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 829538,
+          "hybrid_delta_chapters": 906
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2572169,
+      "copied_tokens": 577137,
+      "target_tokens": 948604
+    },
+    "NIV->NKJV": {
+      "independent_bytes": 2784749,
+      "shared_bytes": 2760289,
+      "shared_dictionary_bytes": 121900,
+      "local_map_bytes": 47450,
+      "union_terminals": 22785,
+      "candidates": {
+        "runs": {
+          "bytes": 2578834,
+          "model_bytes": 66730,
+          "record_bytes": 0,
+          "payload_bytes": 751805,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 751805,
+          "validated_chapters": 1189,
+          "artifact_sha256": "a55d5190366c8ae561ee87bb4c015ee38f1be289a91560e0a523a1ff03327e5d",
+          "hybrid_bytes": 2619438,
+          "pure_bytes": 2578834,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 751752,
+          "hybrid_delta_chapters": 1187
+        },
+        "varint": {
+          "bytes": 2713195,
+          "model_bytes": 66625,
+          "record_bytes": 0,
+          "payload_bytes": 886271,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 886271,
+          "validated_chapters": 1189,
+          "artifact_sha256": "9d2d1ce0ca078ac938ef8048f88dd5b0b3016ee46231ad528c0868b835e5a2d0",
+          "hybrid_bytes": 2744075,
+          "pure_bytes": 2713195,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 876494,
+          "hybrid_delta_chapters": 878
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2578834,
+      "copied_tokens": 577137,
+      "target_tokens": 1043394
+    },
+    "ESV->NIV": {
+      "independent_bytes": 2732848,
+      "shared_bytes": 2705249,
+      "shared_dictionary_bytes": 116250,
+      "local_map_bytes": 46914,
+      "union_terminals": 21846,
+      "candidates": {
+        "runs": {
+          "bytes": 2427811,
+          "model_bytes": 67600,
+          "record_bytes": 0,
+          "payload_bytes": 613510,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 613510,
+          "validated_chapters": 1189,
+          "artifact_sha256": "3ab9c787e3ed73682c4dc187a4089f876604ed3eb9ab76898dd7046d73913efb",
+          "hybrid_bytes": 2469528,
+          "pure_bytes": 2427811,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 613510,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2543948,
+          "model_bytes": 67483,
+          "record_bytes": 0,
+          "payload_bytes": 729764,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 729764,
+          "validated_chapters": 1189,
+          "artifact_sha256": "095c3021016d2f53c5e3605025573760ac1b11ba2908046f695144e6bd72ba9c",
+          "hybrid_bytes": 2585560,
+          "pure_bytes": 2543948,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 729659,
+          "hybrid_delta_chapters": 1180
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2427811,
+      "copied_tokens": 626566,
+      "target_tokens": 948604
+    },
+    "NIV->ESV": {
+      "independent_bytes": 2732848,
+      "shared_bytes": 2705249,
+      "shared_dictionary_bytes": 116250,
+      "local_map_bytes": 46914,
+      "union_terminals": 21846,
+      "candidates": {
+        "runs": {
+          "bytes": 2432960,
+          "model_bytes": 62196,
+          "record_bytes": 0,
+          "payload_bytes": 615960,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 615960,
+          "validated_chapters": 1189,
+          "artifact_sha256": "5ae38e0e445f1afee80ed816acb90507ae61dce75ef1519e155be29d77c2251b",
+          "hybrid_bytes": 2472811,
+          "pure_bytes": 2432960,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 615960,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2550046,
+          "model_bytes": 62094,
+          "record_bytes": 0,
+          "payload_bytes": 733148,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 733148,
+          "validated_chapters": 1189,
+          "artifact_sha256": "3b99cb4e3a4304e6a0accd45bb8532ee1197e890ef236955340e57593d405b4b",
+          "hybrid_bytes": 2589736,
+          "pure_bytes": 2550046,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 732987,
+          "hybrid_delta_chapters": 1177
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2432960,
+      "copied_tokens": 626566,
+      "target_tokens": 979355
+    },
+    "NIV->NASB": {
+      "independent_bytes": 2796625,
+      "shared_bytes": 2769528,
+      "shared_dictionary_bytes": 123115,
+      "local_map_bytes": 48798,
+      "union_terminals": 23052,
+      "candidates": {
+        "runs": {
+          "bytes": 2553319,
+          "model_bytes": 70043,
+          "record_bytes": 0,
+          "payload_bytes": 708811,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 708811,
+          "validated_chapters": 1189,
+          "artifact_sha256": "877d4c47aee2dfa1f9e6b41902d6bbbf2ffcb7bdbbb52257c80f7296a54b32e0",
+          "hybrid_bytes": 2595631,
+          "pure_bytes": 2553319,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 708804,
+          "hybrid_delta_chapters": 1188
+        },
+        "varint": {
+          "bytes": 2679834,
+          "model_bytes": 69941,
+          "record_bytes": 0,
+          "payload_bytes": 835428,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 835428,
+          "validated_chapters": 1189,
+          "artifact_sha256": "4cb4be37c1925725022df1c6dc39a73c53e5f28a438e80f7d24a3bff67d4165f",
+          "hybrid_bytes": 2720247,
+          "pure_bytes": 2679834,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 833522,
+          "hybrid_delta_chapters": 1091
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2553319,
+      "copied_tokens": 588460,
+      "target_tokens": 1016364
+    },
+    "NASB->NIV": {
+      "independent_bytes": 2796625,
+      "shared_bytes": 2769528,
+      "shared_dictionary_bytes": 123115,
+      "local_map_bytes": 48798,
+      "union_terminals": 23052,
+      "candidates": {
+        "runs": {
+          "bytes": 2548945,
+          "model_bytes": 69175,
+          "record_bytes": 0,
+          "payload_bytes": 668790,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 668790,
+          "validated_chapters": 1189,
+          "artifact_sha256": "b95de567cf7744557bf8e7dd60ef946946d2096d1b5b0ece34898b9ba825536e",
+          "hybrid_bytes": 2590662,
+          "pure_bytes": 2548945,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 668790,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2675119,
+          "model_bytes": 69064,
+          "record_bytes": 0,
+          "payload_bytes": 795075,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 795075,
+          "validated_chapters": 1189,
+          "artifact_sha256": "7c0bcd47a280fd54be0923a5ae61f7adfc774131e88674fdbadd1dd3083dcdd7",
+          "hybrid_bytes": 2715395,
+          "pure_bytes": 2675119,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 793634,
+          "hybrid_delta_chapters": 1111
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2548945,
+      "copied_tokens": 588460,
+      "target_tokens": 948604
+    },
+    "ESV->KJV": {
+      "independent_bytes": 2626546,
+      "shared_bytes": 2614832,
+      "shared_dictionary_bytes": 115991,
+      "local_map_bytes": 41587,
+      "union_terminals": 21886,
+      "candidates": {
+        "runs": {
+          "bytes": 2387685,
+          "model_bytes": 50559,
+          "record_bytes": 0,
+          "payload_bytes": 626640,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 626640,
+          "validated_chapters": 1189,
+          "artifact_sha256": "547dd6c732fbe85998eb69e1d88edbcf61a9b9bf1fde9bb2a1d521e5a43d62e5",
+          "hybrid_bytes": 2421700,
+          "pure_bytes": 2387685,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 626630,
+          "hybrid_delta_chapters": 1188
+        },
+        "varint": {
+          "bytes": 2520741,
+          "model_bytes": 50457,
+          "record_bytes": 0,
+          "payload_bytes": 759798,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 759798,
+          "validated_chapters": 1189,
+          "artifact_sha256": "41a6153542988868170fb82c7145bbfb3b01a10d1b0c2e93d5deb7309ba64181",
+          "hybrid_bytes": 2553359,
+          "pure_bytes": 2520741,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 758391,
+          "hybrid_delta_chapters": 1094
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2387685,
+      "copied_tokens": 607838,
+      "target_tokens": 961871
+    },
+    "KJV->CSB": {
+      "independent_bytes": 2670170,
+      "shared_bytes": 2662564,
+      "shared_dictionary_bytes": 130471,
+      "local_map_bytes": 44715,
+      "union_terminals": 24523,
+      "candidates": {
+        "runs": {
+          "bytes": 2584444,
+          "model_bytes": 78689,
+          "record_bytes": 0,
+          "payload_bytes": 802183,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 802183,
+          "validated_chapters": 1189,
+          "artifact_sha256": "ef893a9d80e304fcf627edeb8aa5d727ebe0293abdfa78bbdba994fa61868c80",
+          "hybrid_bytes": 2627831,
+          "pure_bytes": 2584444,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 801895,
+          "hybrid_delta_chapters": 1167
+        },
+        "varint": {
+          "bytes": 2727416,
+          "model_bytes": 78626,
+          "record_bytes": 0,
+          "payload_bytes": 945218,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 945218,
+          "validated_chapters": 1189,
+          "artifact_sha256": "5e653cc44cb0ba153692f6a6ecbfaf521305da78c0f0e679c3f8da4b450b8dcd",
+          "hybrid_bytes": 2728909,
+          "pure_bytes": 2727416,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 903036,
+          "hybrid_delta_chapters": 349
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2584444,
+      "copied_tokens": 471752,
+      "target_tokens": 948654
+    },
+    "CSB->KJV": {
+      "independent_bytes": 2670170,
+      "shared_bytes": 2662564,
+      "shared_dictionary_bytes": 130471,
+      "local_map_bytes": 44715,
+      "union_terminals": 24523,
+      "candidates": {
+        "runs": {
+          "bytes": 2590666,
+          "model_bytes": 54938,
+          "record_bytes": 0,
+          "payload_bytes": 777510,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 777510,
+          "validated_chapters": 1189,
+          "artifact_sha256": "962351bce0707614e944c7194a690297f994b5f15a3c2ecfef0790b90c3ee31f",
+          "hybrid_bytes": 2623682,
+          "pure_bytes": 2590666,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 776501,
+          "hybrid_delta_chapters": 1140
+        },
+        "varint": {
+          "bytes": 2709793,
+          "model_bytes": 54875,
+          "record_bytes": 149,
+          "payload_bytes": 862675,
+          "delta_chapters": 249,
+          "unhybrid_payload_bytes": 922114,
+          "validated_chapters": 1189,
+          "artifact_sha256": "aa047c1cdbce92e3ae62b9a47d0c2af8c6f325adb802061f86b6ac34407dc4ad",
+          "hybrid_bytes": 2709793,
+          "pure_bytes": 2735207,
+          "layout": "hybrid",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 862675,
+          "hybrid_delta_chapters": 249
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2590666,
+      "copied_tokens": 471752,
+      "target_tokens": 961871
+    },
+    "NKJV->NASB": {
+      "independent_bytes": 2820850,
+      "shared_bytes": 2791311,
+      "shared_dictionary_bytes": 119278,
+      "local_map_bytes": 48047,
+      "union_terminals": 22153,
+      "candidates": {
+        "runs": {
+          "bytes": 2380371,
+          "model_bytes": 64362,
+          "record_bytes": 0,
+          "payload_bytes": 519761,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 519761,
+          "validated_chapters": 1189,
+          "artifact_sha256": "e8295424db09dcf5383c5427efa52ecf3ff77868c84ebdfbf8b1d807e42c0df0",
+          "hybrid_bytes": 2422690,
+          "pure_bytes": 2380371,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 519761,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2496531,
+          "model_bytes": 64272,
+          "record_bytes": 0,
+          "payload_bytes": 636011,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 636011,
+          "validated_chapters": 1189,
+          "artifact_sha256": "a0aeb3855395408e33c0001753de730c8fc83161cc11b975a387734067761977",
+          "hybrid_bytes": 2538850,
+          "pure_bytes": 2496531,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 636011,
+          "hybrid_delta_chapters": 1189
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2380371,
+      "copied_tokens": 753815,
+      "target_tokens": 1016364
+    },
+    "NASB->NKJV": {
+      "independent_bytes": 2820850,
+      "shared_bytes": 2791311,
+      "shared_dictionary_bytes": 119278,
+      "local_map_bytes": 48047,
+      "union_terminals": 22153,
+      "candidates": {
+        "runs": {
+          "bytes": 2383112,
+          "model_bytes": 60934,
+          "record_bytes": 0,
+          "payload_bytes": 530857,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 530857,
+          "validated_chapters": 1189,
+          "artifact_sha256": "e0f28637fdc5c623fbcb53764bed3d8412fa3b89c07a94140bd88b0df8a0f26f",
+          "hybrid_bytes": 2423769,
+          "pure_bytes": 2383112,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 530857,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2495490,
+          "model_bytes": 60847,
+          "record_bytes": 0,
+          "payload_bytes": 643322,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 643322,
+          "validated_chapters": 1189,
+          "artifact_sha256": "717c30ff350e5d5768c61790837cab5b196f7ca00c550967985a80aea2c25987",
+          "hybrid_bytes": 2536147,
+          "pure_bytes": 2495490,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 643322,
+          "hybrid_delta_chapters": 1189
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2383112,
+      "copied_tokens": 753815,
+      "target_tokens": 1043394
+    },
+    "ESV->NASB": {
+      "independent_bytes": 2768949,
+      "shared_bytes": 2736178,
+      "shared_dictionary_bytes": 113534,
+      "local_map_bytes": 47512,
+      "union_terminals": 21188,
+      "candidates": {
+        "runs": {
+          "bytes": 2314489,
+          "model_bytes": 61807,
+          "record_bytes": 0,
+          "payload_bytes": 511567,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 511567,
+          "validated_chapters": 1189,
+          "artifact_sha256": "0c0c1fa4856177aec82d45454f3ffb19ec83466506d66bf9055dc9b3def07e91",
+          "hybrid_bytes": 2356808,
+          "pure_bytes": 2314489,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 511567,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2418385,
+          "model_bytes": 61717,
+          "record_bytes": 0,
+          "payload_bytes": 615553,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 615553,
+          "validated_chapters": 1189,
+          "artifact_sha256": "8cf268de96fd607baec454ade922c4d14f9f4aceb40dbfd13a93867e4d3e73d5",
+          "hybrid_bytes": 2460704,
+          "pure_bytes": 2418385,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 615553,
+          "hybrid_delta_chapters": 1189
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2314489,
+      "copied_tokens": 735727,
+      "target_tokens": 1016364
+    },
+    "NASB->ESV": {
+      "independent_bytes": 2768949,
+      "shared_bytes": 2736178,
+      "shared_dictionary_bytes": 113534,
+      "local_map_bytes": 47512,
+      "union_terminals": 21188,
+      "candidates": {
+        "runs": {
+          "bytes": 2319491,
+          "model_bytes": 56083,
+          "record_bytes": 0,
+          "payload_bytes": 477675,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 477675,
+          "validated_chapters": 1189,
+          "artifact_sha256": "3b585f2ca803eb2bcc481e720ebe8be96889df8143d12325370cc19349f90b9b",
+          "hybrid_bytes": 2359342,
+          "pure_bytes": 2319491,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 477675,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2425182,
+          "model_bytes": 55978,
+          "record_bytes": 0,
+          "payload_bytes": 583471,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 583471,
+          "validated_chapters": 1189,
+          "artifact_sha256": "3aec5cc21465b087fa70e2e71646c4d902b7521ae447ca11c97a83a26cc94679",
+          "hybrid_bytes": 2465023,
+          "pure_bytes": 2425182,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 583461,
+          "hybrid_delta_chapters": 1188
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2319491,
+      "copied_tokens": 735727,
+      "target_tokens": 979355
+    },
+    "NIV->CSB": {
+      "independent_bytes": 2776472,
+      "shared_bytes": 2744735,
+      "shared_dictionary_bytes": 122480,
+      "local_map_bytes": 50046,
+      "union_terminals": 22908,
+      "candidates": {
+        "runs": {
+          "bytes": 2443669,
+          "model_bytes": 71811,
+          "record_bytes": 0,
+          "payload_bytes": 586115,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 586115,
+          "validated_chapters": 1189,
+          "artifact_sha256": "aec65ecdcd43bc51d1e3cee94554435aad7290fa8526c496981d4e11c5b4b68e",
+          "hybrid_bytes": 2487344,
+          "pure_bytes": 2443669,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 586115,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2553002,
+          "model_bytes": 71712,
+          "record_bytes": 0,
+          "payload_bytes": 695547,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 695547,
+          "validated_chapters": 1189,
+          "artifact_sha256": "7f24a19c2fc725327f7424b369543a5f653db794269faa0dc6839b7971979366",
+          "hybrid_bytes": 2596637,
+          "pure_bytes": 2553002,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 695507,
+          "hybrid_delta_chapters": 1185
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2443669,
+      "copied_tokens": 629266,
+      "target_tokens": 948654
+    },
+    "CSB->NIV": {
+      "independent_bytes": 2776472,
+      "shared_bytes": 2744735,
+      "shared_dictionary_bytes": 122480,
+      "local_map_bytes": 50046,
+      "union_terminals": 22908,
+      "candidates": {
+        "runs": {
+          "bytes": 2439144,
+          "model_bytes": 66802,
+          "record_bytes": 0,
+          "payload_bytes": 586155,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 586155,
+          "validated_chapters": 1189,
+          "artifact_sha256": "1bf8d5247b9b7d8fa580abe71962be267111614480eb7df4a5cfb5da8c0f74d7",
+          "hybrid_bytes": 2480861,
+          "pure_bytes": 2439144,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 586155,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2548028,
+          "model_bytes": 66700,
+          "record_bytes": 0,
+          "payload_bytes": 695141,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 695141,
+          "validated_chapters": 1189,
+          "artifact_sha256": "784c38cc1a95685783b885f135a64cee47a676d7cf9f9bca9e283a00a6290111",
+          "hybrid_bytes": 2589716,
+          "pure_bytes": 2548028,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 695112,
+          "hybrid_delta_chapters": 1185
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2439144,
+      "copied_tokens": 629266,
+      "target_tokens": 948604
+    },
+    "KJV->NIV": {
+      "independent_bytes": 2654222,
+      "shared_bytes": 2648196,
+      "shared_dictionary_bytes": 125591,
+      "local_map_bytes": 42868,
+      "union_terminals": 23717,
+      "candidates": {
+        "runs": {
+          "bytes": 2591631,
+          "model_bytes": 75388,
+          "record_bytes": 0,
+          "payload_bytes": 826595,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 826595,
+          "validated_chapters": 1189,
+          "artifact_sha256": "7f00b42d22ab69ced9dbd6cfd4d51c0421c3f30d143aaefe3c8348f794acc26d",
+          "hybrid_bytes": 2632499,
+          "pure_bytes": 2591631,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 825746,
+          "hybrid_delta_chapters": 1136
+        },
+        "varint": {
+          "bytes": 2717913,
+          "model_bytes": 75313,
+          "record_bytes": 149,
+          "payload_bytes": 911235,
+          "delta_chapters": 194,
+          "unhybrid_payload_bytes": 969641,
+          "validated_chapters": 1189,
+          "artifact_sha256": "17e260225865e9f38b144149ca9e0a6eeb25b54be0a4b5833a5bf594a4fe9102",
+          "hybrid_bytes": 2717913,
+          "pure_bytes": 2734602,
+          "layout": "hybrid",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 911235,
+          "hybrid_delta_chapters": 194
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2591631,
+      "copied_tokens": 451868,
+      "target_tokens": 948604
+    },
+    "NIV->KJV": {
+      "independent_bytes": 2654222,
+      "shared_bytes": 2648196,
+      "shared_dictionary_bytes": 125591,
+      "local_map_bytes": 42868,
+      "union_terminals": 23717,
+      "candidates": {
+        "runs": {
+          "bytes": 2598965,
+          "model_bytes": 56196,
+          "record_bytes": 0,
+          "payload_bytes": 798919,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 798919,
+          "validated_chapters": 1189,
+          "artifact_sha256": "2686af7aafd87477a1648bb668760e03f75b9006872d62867bb0ad1ecda5137b",
+          "hybrid_bytes": 2631231,
+          "pure_bytes": 2598965,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 797160,
+          "hybrid_delta_chapters": 1088
+        },
+        "varint": {
+          "bytes": 2701026,
+          "model_bytes": 56121,
+          "record_bytes": 149,
+          "payload_bytes": 867030,
+          "delta_chapters": 139,
+          "unhybrid_payload_bytes": 944052,
+          "validated_chapters": 1189,
+          "artifact_sha256": "e23e06bf0fb6fb71c76c8bfdfa529311aad09bfe92d3cb035b0b7780bb974b71",
+          "hybrid_bytes": 2701026,
+          "pure_bytes": 2744023,
+          "layout": "hybrid",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 867030,
+          "hybrid_delta_chapters": 139
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2598965,
+      "copied_tokens": 451868,
+      "target_tokens": 961871
+    },
+    "NKJV->ESV": {
+      "independent_bytes": 2757073,
+      "shared_bytes": 2728874,
+      "shared_dictionary_bytes": 114254,
+      "local_map_bytes": 46164,
+      "union_terminals": 21343,
+      "candidates": {
+        "runs": {
+          "bytes": 2355968,
+          "model_bytes": 59064,
+          "record_bytes": 0,
+          "payload_bytes": 518475,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 518475,
+          "validated_chapters": 1189,
+          "artifact_sha256": "e34d0cbf0f9c2f619fada2b3472893796d01c691e546aec4f614a87c87ce4f79",
+          "hybrid_bytes": 2395819,
+          "pure_bytes": 2355968,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 518475,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2475452,
+          "model_bytes": 58962,
+          "record_bytes": 0,
+          "payload_bytes": 638061,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 638061,
+          "validated_chapters": 1189,
+          "artifact_sha256": "a5580665e257b9bf690707e6811e0c6f2a0cc6aa95d34bb7d1b4cef62fab7fb4",
+          "hybrid_bytes": 2515239,
+          "pure_bytes": 2475452,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 637997,
+          "hybrid_delta_chapters": 1185
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2355968,
+      "copied_tokens": 724395,
+      "target_tokens": 979355
+    },
+    "ESV->NKJV": {
+      "independent_bytes": 2757073,
+      "shared_bytes": 2728874,
+      "shared_dictionary_bytes": 114254,
+      "local_map_bytes": 46164,
+      "union_terminals": 21343,
+      "candidates": {
+        "runs": {
+          "bytes": 2353525,
+          "model_bytes": 61306,
+          "record_bytes": 0,
+          "payload_bytes": 563335,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 563335,
+          "validated_chapters": 1189,
+          "artifact_sha256": "5f8478d4f65ff78568a54a0ae237cbfa262538ae12206854a7af3e02aa6ebd2e",
+          "hybrid_bytes": 2394182,
+          "pure_bytes": 2353525,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 563335,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2467566,
+          "model_bytes": 61210,
+          "record_bytes": 0,
+          "payload_bytes": 677472,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 677472,
+          "validated_chapters": 1189,
+          "artifact_sha256": "136983d427fbc09606a576dd1f682bb0480a1e2bb3bbf3e21fbab5f3d706e9f7",
+          "hybrid_bytes": 2508101,
+          "pure_bytes": 2467566,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 677350,
+          "hybrid_delta_chapters": 1183
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2353525,
+      "copied_tokens": 724395,
+      "target_tokens": 1043394
+    },
+    "NKJV->CSB": {
+      "independent_bytes": 2800697,
+      "shared_bytes": 2773897,
+      "shared_dictionary_bytes": 126023,
+      "local_map_bytes": 49294,
+      "union_terminals": 23494,
+      "candidates": {
+        "runs": {
+          "bytes": 2561760,
+          "model_bytes": 73327,
+          "record_bytes": 0,
+          "payload_bytes": 673528,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 673528,
+          "validated_chapters": 1189,
+          "artifact_sha256": "deac71a8ebae256dad9c131ac47b2737626b206c92310d33e394b17a412999db",
+          "hybrid_bytes": 2605428,
+          "pure_bytes": 2561760,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 673521,
+          "hybrid_delta_chapters": 1187
+        },
+        "varint": {
+          "bytes": 2695557,
+          "model_bytes": 73219,
+          "record_bytes": 0,
+          "payload_bytes": 807433,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 807433,
+          "validated_chapters": 1189,
+          "artifact_sha256": "1a5259a4e6b0491ddba8a4682d4f6586e55cd43850b9795036ccfc3690a55a39",
+          "hybrid_bytes": 2732939,
+          "pure_bytes": 2695557,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 801140,
+          "hybrid_delta_chapters": 970
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2561760,
+      "copied_tokens": 590819,
+      "target_tokens": 948654
+    },
+    "CSB->NKJV": {
+      "independent_bytes": 2800697,
+      "shared_bytes": 2773897,
+      "shared_dictionary_bytes": 126023,
+      "local_map_bytes": 49294,
+      "union_terminals": 23494,
+      "candidates": {
+        "runs": {
+          "bytes": 2563732,
+          "model_bytes": 65592,
+          "record_bytes": 0,
+          "payload_bytes": 724233,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 724233,
+          "validated_chapters": 1189,
+          "artifact_sha256": "f75431f22a774b7219b793f260c265acacfd6e3f0b04fd15ccd181bc4a3336bc",
+          "hybrid_bytes": 2604248,
+          "pure_bytes": 2563732,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 724092,
+          "hybrid_delta_chapters": 1184
+        },
+        "varint": {
+          "bytes": 2695143,
+          "model_bytes": 65493,
+          "record_bytes": 0,
+          "payload_bytes": 855743,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 855743,
+          "validated_chapters": 1189,
+          "artifact_sha256": "cc67390f5bb75b987428b9aaff342dda7ae6fa20cf1e15c456af1538b746a0b5",
+          "hybrid_bytes": 2728792,
+          "pure_bytes": 2695143,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 848735,
+          "hybrid_delta_chapters": 966
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2563732,
+      "copied_tokens": 590819,
+      "target_tokens": 1043394
+    },
+    "ESV->CSB": {
+      "independent_bytes": 2748796,
+      "shared_bytes": 2718111,
+      "shared_dictionary_bytes": 119625,
+      "local_map_bytes": 48760,
+      "union_terminals": 22416,
+      "candidates": {
+        "runs": {
+          "bytes": 2424197,
+          "model_bytes": 70686,
+          "record_bytes": 0,
+          "payload_bytes": 594392,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 594392,
+          "validated_chapters": 1189,
+          "artifact_sha256": "740de8dfe3dde9a5f39c9aeba8b2afe0778eaac6e9468f291d5ad7101c5b9597",
+          "hybrid_bytes": 2467872,
+          "pure_bytes": 2424197,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 594392,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2539996,
+          "model_bytes": 70566,
+          "record_bytes": 0,
+          "payload_bytes": 710311,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 710311,
+          "validated_chapters": 1189,
+          "artifact_sha256": "290f949facbe621adf5c95646dc71802af0dc8673e0b596a2544aeb89daf1e2f",
+          "hybrid_bytes": 2583653,
+          "pure_bytes": 2539996,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 710293,
+          "hybrid_delta_chapters": 1185
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2424197,
+      "copied_tokens": 635874,
+      "target_tokens": 948654
+    },
+    "CSB->ESV": {
+      "independent_bytes": 2748796,
+      "shared_bytes": 2718111,
+      "shared_dictionary_bytes": 119625,
+      "local_map_bytes": 48760,
+      "union_terminals": 22416,
+      "candidates": {
+        "runs": {
+          "bytes": 2426521,
+          "model_bytes": 60799,
+          "record_bytes": 0,
+          "payload_bytes": 598056,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 598056,
+          "validated_chapters": 1189,
+          "artifact_sha256": "87685ac271325b96a1f653b9e60a0525b6ba53c891e97147092c61c49a198ae9",
+          "hybrid_bytes": 2466372,
+          "pure_bytes": 2426521,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 598056,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2543180,
+          "model_bytes": 60691,
+          "record_bytes": 0,
+          "payload_bytes": 714823,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 714823,
+          "validated_chapters": 1189,
+          "artifact_sha256": "c446a42ff622a5da1fb2dee679ec57b26ad40e8dde9b61612ab3cf258e8f2ea3",
+          "hybrid_bytes": 2582927,
+          "pure_bytes": 2543180,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 714719,
+          "hybrid_delta_chapters": 1182
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2426521,
+      "copied_tokens": 635874,
+      "target_tokens": 979355
+    },
+    "NASB->CSB": {
+      "independent_bytes": 2812573,
+      "shared_bytes": 2781219,
+      "shared_dictionary_bytes": 125322,
+      "local_map_bytes": 50641,
+      "union_terminals": 23367,
+      "candidates": {
+        "runs": {
+          "bytes": 2517997,
+          "model_bytes": 71462,
+          "record_bytes": 0,
+          "payload_bytes": 624308,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 624308,
+          "validated_chapters": 1189,
+          "artifact_sha256": "2cb2beafc147d0ed9770313bbe36c4c9dbd29d684b395ee61b013e9690fa2db1",
+          "hybrid_bytes": 2561672,
+          "pure_bytes": 2517997,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 624308,
+          "hybrid_delta_chapters": 1189
+        },
+        "varint": {
+          "bytes": 2643173,
+          "model_bytes": 71351,
+          "record_bytes": 0,
+          "payload_bytes": 749595,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 749595,
+          "validated_chapters": 1189,
+          "artifact_sha256": "f88c8bb222b758cd5645ec4880ab5040d43f24a44081736187a5368cd08c4a93",
+          "hybrid_bytes": 2686538,
+          "pure_bytes": 2643173,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 749285,
+          "hybrid_delta_chapters": 1163
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2517997,
+      "copied_tokens": 624689,
+      "target_tokens": 948654
+    },
+    "CSB->NASB": {
+      "independent_bytes": 2812573,
+      "shared_bytes": 2781219,
+      "shared_dictionary_bytes": 125322,
+      "local_map_bytes": 50641,
+      "union_terminals": 23367,
+      "candidates": {
+        "runs": {
+          "bytes": 2518954,
+          "model_bytes": 67252,
+          "record_bytes": 0,
+          "payload_bytes": 665546,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 665546,
+          "validated_chapters": 1189,
+          "artifact_sha256": "4c3cdc73884ffbcdcf15daac96942888ad5f88ecf1ada28f24fe01b26273532b",
+          "hybrid_bytes": 2561233,
+          "pure_bytes": 2518954,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 665506,
+          "hybrid_delta_chapters": 1187
+        },
+        "varint": {
+          "bytes": 2643742,
+          "model_bytes": 67159,
+          "record_bytes": 0,
+          "payload_bytes": 790427,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 790427,
+          "validated_chapters": 1189,
+          "artifact_sha256": "af41158869ead840c47b12cd6250bb3acd568acfff8b5875c55b762823c41ccb",
+          "hybrid_bytes": 2685393,
+          "pure_bytes": 2643742,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 789759,
+          "hybrid_delta_chapters": 1153
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2518954,
+      "copied_tokens": 624689,
+      "target_tokens": 1016364
+    }
+  },
+  "bundles": [
+    {
+      "versions": [
+        "KJV",
+        "NKJV"
+      ],
+      "base": "KJV",
+      "independent_bytes": 2678447,
+      "shared_bytes": 2664282,
+      "best_bytes": 2332093,
+      "union_terminals": 21776,
+      "base_bytes": {
+        "KJV": 2332093,
+        "NKJV": 2343872
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "ESV"
+      ],
+      "base": "KJV",
+      "independent_bytes": 2626546,
+      "shared_bytes": 2614832,
+      "best_bytes": 2384941,
+      "union_terminals": 21886,
+      "base_bytes": {
+        "KJV": 2384941,
+        "ESV": 2387685
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NIV"
+      ],
+      "base": "KJV",
+      "independent_bytes": 2654222,
+      "shared_bytes": 2648196,
+      "best_bytes": 2591631,
+      "union_terminals": 23717,
+      "base_bytes": {
+        "KJV": 2591631,
+        "NIV": 2598965
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NASB"
+      ],
+      "base": "KJV",
+      "independent_bytes": 2690323,
+      "shared_bytes": 2678409,
+      "best_bytes": 2464842,
+      "union_terminals": 22932,
+      "base_bytes": {
+        "KJV": 2464842,
+        "NASB": 2472381
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "CSB"
+      ],
+      "base": "KJV",
+      "independent_bytes": 2670170,
+      "shared_bytes": 2662564,
+      "best_bytes": 2584444,
+      "union_terminals": 24523,
+      "base_bytes": {
+        "KJV": 2584444,
+        "CSB": 2590666
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "ESV"
+      ],
+      "base": "ESV",
+      "independent_bytes": 2757073,
+      "shared_bytes": 2728874,
+      "best_bytes": 2353525,
+      "union_terminals": 21343,
+      "base_bytes": {
+        "NKJV": 2355968,
+        "ESV": 2353525
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "NIV"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 2784749,
+      "shared_bytes": 2760289,
+      "best_bytes": 2572169,
+      "union_terminals": 22785,
+      "base_bytes": {
+        "NKJV": 2572169,
+        "NIV": 2578834
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "NASB"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 2820850,
+      "shared_bytes": 2791311,
+      "best_bytes": 2380371,
+      "union_terminals": 22153,
+      "base_bytes": {
+        "NKJV": 2380371,
+        "NASB": 2383112
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "CSB"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 2800697,
+      "shared_bytes": 2773897,
+      "best_bytes": 2561760,
+      "union_terminals": 23494,
+      "base_bytes": {
+        "NKJV": 2561760,
+        "CSB": 2563732
+      }
+    },
+    {
+      "versions": [
+        "ESV",
+        "NIV"
+      ],
+      "base": "ESV",
+      "independent_bytes": 2732848,
+      "shared_bytes": 2705249,
+      "best_bytes": 2427811,
+      "union_terminals": 21846,
+      "base_bytes": {
+        "ESV": 2427811,
+        "NIV": 2432960
+      }
+    },
+    {
+      "versions": [
+        "ESV",
+        "NASB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 2768949,
+      "shared_bytes": 2736178,
+      "best_bytes": 2314489,
+      "union_terminals": 21188,
+      "base_bytes": {
+        "ESV": 2314489,
+        "NASB": 2319491
+      }
+    },
+    {
+      "versions": [
+        "ESV",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 2748796,
+      "shared_bytes": 2718111,
+      "best_bytes": 2424197,
+      "union_terminals": 22416,
+      "base_bytes": {
+        "ESV": 2424197,
+        "CSB": 2426521
+      }
+    },
+    {
+      "versions": [
+        "NIV",
+        "NASB"
+      ],
+      "base": "NASB",
+      "independent_bytes": 2796625,
+      "shared_bytes": 2769528,
+      "best_bytes": 2548945,
+      "union_terminals": 23052,
+      "base_bytes": {
+        "NIV": 2553319,
+        "NASB": 2548945
+      }
+    },
+    {
+      "versions": [
+        "NIV",
+        "CSB"
+      ],
+      "base": "CSB",
+      "independent_bytes": 2776472,
+      "shared_bytes": 2744735,
+      "best_bytes": 2439144,
+      "union_terminals": 22908,
+      "base_bytes": {
+        "NIV": 2443669,
+        "CSB": 2439144
+      }
+    },
+    {
+      "versions": [
+        "NASB",
+        "CSB"
+      ],
+      "base": "NASB",
+      "independent_bytes": 2812573,
+      "shared_bytes": 2781219,
+      "best_bytes": 2517997,
+      "union_terminals": 23367,
+      "base_bytes": {
+        "NASB": 2517997,
+        "CSB": 2518954
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "ESV"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 4031033,
+      "shared_bytes": 3963272,
+      "best_bytes": 3269956,
+      "union_terminals": 24928,
+      "base_bytes": {
+        "KJV": 3401192,
+        "NKJV": 3269956,
+        "ESV": 3360776
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "NIV"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 4058709,
+      "shared_bytes": 3995773,
+      "best_bytes": 3487243,
+      "union_terminals": 26643,
+      "base_bytes": {
+        "KJV": 3607019,
+        "NKJV": 3487243,
+        "NIV": 3765087
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "NASB"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 4094810,
+      "shared_bytes": 4025273,
+      "best_bytes": 3293923,
+      "union_terminals": 25708,
+      "base_bytes": {
+        "KJV": 3479517,
+        "NKJV": 3293923,
+        "NASB": 3411046
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "CSB"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 4074657,
+      "shared_bytes": 4008746,
+      "best_bytes": 3476199,
+      "union_terminals": 27206,
+      "base_bytes": {
+        "KJV": 3598437,
+        "NKJV": 3476199,
+        "CSB": 3726683
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "ESV",
+        "NIV"
+      ],
+      "base": "ESV",
+      "independent_bytes": 4006808,
+      "shared_bytes": 3943193,
+      "best_bytes": 3438608,
+      "union_terminals": 26104,
+      "base_bytes": {
+        "KJV": 3656737,
+        "ESV": 3438608,
+        "NIV": 3621673
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "ESV",
+        "NASB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 4042909,
+      "shared_bytes": 3972744,
+      "best_bytes": 3323908,
+      "union_terminals": 25201,
+      "base_bytes": {
+        "KJV": 3529286,
+        "ESV": 3323908,
+        "NASB": 3350029
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "ESV",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 4022756,
+      "shared_bytes": 3956136,
+      "best_bytes": 3435075,
+      "union_terminals": 26699,
+      "base_bytes": {
+        "KJV": 3648125,
+        "ESV": 3435075,
+        "CSB": 3592648
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NIV",
+        "NASB"
+      ],
+      "base": "NASB",
+      "independent_bytes": 4070585,
+      "shared_bytes": 4006490,
+      "best_bytes": 3579879,
+      "union_terminals": 27119,
+      "base_bytes": {
+        "KJV": 3736358,
+        "NIV": 3741050,
+        "NASB": 3579879
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NIV",
+        "CSB"
+      ],
+      "base": "CSB",
+      "independent_bytes": 4050432,
+      "shared_bytes": 3985012,
+      "best_bytes": 3607523,
+      "union_terminals": 27631,
+      "base_bytes": {
+        "KJV": 3850327,
+        "NIV": 3634715,
+        "CSB": 3607523
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "NASB",
+      "independent_bytes": 4086533,
+      "shared_bytes": 4018255,
+      "best_bytes": 3549005,
+      "union_terminals": 27502,
+      "base_bytes": {
+        "KJV": 3726568,
+        "NASB": 3549005,
+        "CSB": 3684092
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "ESV",
+        "NIV"
+      ],
+      "base": "ESV",
+      "independent_bytes": 4137335,
+      "shared_bytes": 4053081,
+      "best_bytes": 3400294,
+      "union_terminals": 24754,
+      "base_bytes": {
+        "NKJV": 3492055,
+        "ESV": 3400294,
+        "NIV": 3599337
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "ESV",
+        "NASB"
+      ],
+      "base": "NASB",
+      "independent_bytes": 4173436,
+      "shared_bytes": 4082752,
+      "best_bytes": 3257866,
+      "union_terminals": 23896,
+      "base_bytes": {
+        "NKJV": 3298906,
+        "ESV": 3285714,
+        "NASB": 3257866
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "ESV",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 4153283,
+      "shared_bytes": 4065147,
+      "best_bytes": 3395884,
+      "union_terminals": 25220,
+      "base_bytes": {
+        "NKJV": 3480104,
+        "ESV": 3395884,
+        "CSB": 3563392
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "NIV",
+        "NASB"
+      ],
+      "base": "NASB",
+      "independent_bytes": 4201112,
+      "shared_bytes": 4115218,
+      "best_bytes": 3486436,
+      "union_terminals": 25570,
+      "base_bytes": {
+        "NKJV": 3516158,
+        "NIV": 3717554,
+        "NASB": 3486436
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "NIV",
+        "CSB"
+      ],
+      "base": "CSB",
+      "independent_bytes": 4180959,
+      "shared_bytes": 4093495,
+      "best_bytes": 3577739,
+      "union_terminals": 26053,
+      "base_bytes": {
+        "NKJV": 3693238,
+        "NIV": 3610974,
+        "CSB": 3577739
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "NASB",
+      "independent_bytes": 4217060,
+      "shared_bytes": 4126500,
+      "best_bytes": 3455079,
+      "union_terminals": 25894,
+      "base_bytes": {
+        "NKJV": 3503423,
+        "NASB": 3455079,
+        "CSB": 3654070
+      }
+    },
+    {
+      "versions": [
+        "ESV",
+        "NIV",
+        "NASB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 4149211,
+      "shared_bytes": 4059967,
+      "best_bytes": 3360840,
+      "union_terminals": 24579,
+      "base_bytes": {
+        "ESV": 3360840,
+        "NIV": 3571469,
+        "NASB": 3422697
+      }
+    },
+    {
+      "versions": [
+        "ESV",
+        "NIV",
+        "CSB"
+      ],
+      "base": "CSB",
+      "independent_bytes": 4129058,
+      "shared_bytes": 4038082,
+      "best_bytes": 3440901,
+      "union_terminals": 25008,
+      "base_bytes": {
+        "ESV": 3466730,
+        "NIV": 3464727,
+        "CSB": 3440901
+      }
+    },
+    {
+      "versions": [
+        "ESV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 4165159,
+      "shared_bytes": 4071441,
+      "best_bytes": 3355838,
+      "union_terminals": 24907,
+      "base_bytes": {
+        "ESV": 3355838,
+        "NASB": 3391532,
+        "CSB": 3517586
+      }
+    },
+    {
+      "versions": [
+        "NIV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "CSB",
+      "independent_bytes": 4192835,
+      "shared_bytes": 4100763,
+      "best_bytes": 3532907,
+      "union_terminals": 25952,
+      "base_bytes": {
+        "NIV": 3583488,
+        "NASB": 3616958,
+        "CSB": 3532907
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "ESV",
+        "NIV"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 5411295,
+      "shared_bytes": 5286418,
+      "best_bytes": 4404982,
+      "union_terminals": 28205,
+      "base_bytes": {
+        "KJV": 4667773,
+        "NKJV": 4404982,
+        "ESV": 4406484,
+        "NIV": 4783443
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "ESV",
+        "NASB"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 5447396,
+      "shared_bytes": 5315923,
+      "best_bytes": 4211667,
+      "union_terminals": 27280,
+      "base_bytes": {
+        "KJV": 4540276,
+        "NKJV": 4211667,
+        "ESV": 4291738,
+        "NASB": 4285009
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "ESV",
+        "CSB"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 5427243,
+      "shared_bytes": 5298995,
+      "best_bytes": 4393542,
+      "union_terminals": 28678,
+      "base_bytes": {
+        "KJV": 4658795,
+        "NKJV": 4393542,
+        "ESV": 4402585,
+        "CSB": 4725342
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "NIV",
+        "NASB"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 5475072,
+      "shared_bytes": 5348400,
+      "best_bytes": 4428930,
+      "union_terminals": 28976,
+      "base_bytes": {
+        "KJV": 4746079,
+        "NKJV": 4428930,
+        "NIV": 4901505,
+        "NASB": 4513590
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "NIV",
+        "CSB"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 5454919,
+      "shared_bytes": 5327738,
+      "best_bytes": 4607071,
+      "union_terminals": 29633,
+      "base_bytes": {
+        "KJV": 4860864,
+        "NKJV": 4607071,
+        "NIV": 4795986,
+        "CSB": 4740084
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 5491020,
+      "shared_bytes": 5359989,
+      "best_bytes": 4416502,
+      "union_terminals": 29315,
+      "base_bytes": {
+        "KJV": 4736113,
+        "NKJV": 4416502,
+        "NASB": 4482540,
+        "CSB": 4815661
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "ESV",
+        "NIV",
+        "NASB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 5423171,
+      "shared_bytes": 5295508,
+      "best_bytes": 4369234,
+      "union_terminals": 28386,
+      "base_bytes": {
+        "KJV": 4795485,
+        "ESV": 4369234,
+        "NIV": 4757779,
+        "NASB": 4452210
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "ESV",
+        "NIV",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 5403018,
+      "shared_bytes": 5274853,
+      "best_bytes": 4476354,
+      "union_terminals": 29082,
+      "base_bytes": {
+        "KJV": 4910277,
+        "ESV": 4476354,
+        "NIV": 4652267,
+        "CSB": 4605774
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "ESV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 5439119,
+      "shared_bytes": 5307093,
+      "best_bytes": 4364343,
+      "union_terminals": 28745,
+      "base_bytes": {
+        "KJV": 4785515,
+        "ESV": 4364343,
+        "NASB": 4421156,
+        "CSB": 4681340
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NIV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "NASB",
+      "independent_bytes": 5466795,
+      "shared_bytes": 5336999,
+      "best_bytes": 4647166,
+      "union_terminals": 29881,
+      "base_bytes": {
+        "KJV": 4988747,
+        "NIV": 4770493,
+        "NASB": 4647166,
+        "CSB": 4697245
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "ESV",
+        "NIV",
+        "NASB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 5553698,
+      "shared_bytes": 5403183,
+      "best_bytes": 4328707,
+      "union_terminals": 26658,
+      "base_bytes": {
+        "NKJV": 4431217,
+        "ESV": 4328707,
+        "NIV": 4733230,
+        "NASB": 4357714
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "ESV",
+        "NIV",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 5533545,
+      "shared_bytes": 5382529,
+      "best_bytes": 4435828,
+      "union_terminals": 27310,
+      "base_bytes": {
+        "NKJV": 4609366,
+        "ESV": 4435828,
+        "NIV": 4627719,
+        "CSB": 4575183
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "ESV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 5569646,
+      "shared_bytes": 5414589,
+      "best_bytes": 4323637,
+      "union_terminals": 26985,
+      "base_bytes": {
+        "NKJV": 4418606,
+        "ESV": 4323637,
+        "NASB": 4326481,
+        "CSB": 4650569
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "NIV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "NASB",
+      "independent_bytes": 5597322,
+      "shared_bytes": 5443608,
+      "best_bytes": 4551604,
+      "union_terminals": 27984,
+      "base_bytes": {
+        "NKJV": 4632411,
+        "NIV": 4744878,
+        "NASB": 4551604,
+        "CSB": 4665587
+      }
+    },
+    {
+      "versions": [
+        "ESV",
+        "NIV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 5545421,
+      "shared_bytes": 5389070,
+      "best_bytes": 4396029,
+      "union_terminals": 27079,
+      "base_bytes": {
+        "ESV": 4396029,
+        "NIV": 4599506,
+        "NASB": 4488578,
+        "CSB": 4529624
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "ESV",
+        "NIV",
+        "NASB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 6827658,
+      "shared_bytes": 6636129,
+      "best_bytes": 5334506,
+      "union_terminals": 29947,
+      "base_bytes": {
+        "KJV": 5803917,
+        "NKJV": 5343753,
+        "ESV": 5334506,
+        "NIV": 5916945,
+        "NASB": 5384632
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "ESV",
+        "NIV",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 6807505,
+      "shared_bytes": 6615691,
+      "best_bytes": 5441843,
+      "union_terminals": 30689,
+      "base_bytes": {
+        "KJV": 5918926,
+        "NKJV": 5522118,
+        "ESV": 5441843,
+        "NIV": 5811650,
+        "CSB": 5736447
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "ESV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 6843606,
+      "shared_bytes": 6647478,
+      "best_bytes": 5329379,
+      "union_terminals": 30281,
+      "base_bytes": {
+        "KJV": 5793711,
+        "NKJV": 5331085,
+        "ESV": 5329379,
+        "NASB": 5353342,
+        "CSB": 5811560
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "NIV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "NKJV",
+      "independent_bytes": 6871282,
+      "shared_bytes": 6676919,
+      "best_bytes": 5545312,
+      "union_terminals": 31324,
+      "base_bytes": {
+        "KJV": 5996478,
+        "NKJV": 5545312,
+        "NIV": 5928958,
+        "NASB": 5578887,
+        "CSB": 5827000
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "ESV",
+        "NIV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 6819381,
+      "shared_bytes": 6624087,
+      "best_bytes": 5403899,
+      "union_terminals": 30792,
+      "base_bytes": {
+        "KJV": 6045944,
+        "ESV": 5403899,
+        "NIV": 5785292,
+        "NASB": 5517567,
+        "CSB": 5692743
+      }
+    },
+    {
+      "versions": [
+        "NKJV",
+        "ESV",
+        "NIV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 6949908,
+      "shared_bytes": 6730665,
+      "best_bytes": 5362275,
+      "union_terminals": 28823,
+      "base_bytes": {
+        "NKJV": 5546562,
+        "ESV": 5362275,
+        "NIV": 5759646,
+        "NASB": 5421974,
+        "CSB": 5661054
+      }
+    },
+    {
+      "versions": [
+        "KJV",
+        "NKJV",
+        "ESV",
+        "NIV",
+        "NASB",
+        "CSB"
+      ],
+      "base": "ESV",
+      "independent_bytes": 8223868,
+      "shared_bytes": 7963137,
+      "best_bytes": 6367600,
+      "union_terminals": 32060,
+      "base_bytes": {
+        "KJV": 7052805,
+        "NKJV": 6458624,
+        "ESV": 6367600,
+        "NIV": 6942887,
+        "NASB": 6448418,
+        "CSB": 6821628
+      }
+    }
+  ],
+  "verification": {
+    "independent_chapters": 7134,
+    "delta_chapter_roundtrips": 71340,
+    "artifact_hashes": 60,
+    "saved_model_chapter_checks": 240,
+    "bundle_ledgers": 57,
+    "passed": true
+  },
+  "chapter_alignment_pilot": {
+    "KJV->NKJV": {
+      "independent_bytes": 2678447,
+      "shared_bytes": 2664282,
+      "shared_dictionary_bytes": 116055,
+      "local_map_bytes": 42119,
+      "union_terminals": 21776,
+      "candidates": {
+        "runs": {
+          "bytes": 2338223,
+          "model_bytes": 63853,
+          "record_bytes": 0,
+          "payload_bytes": 610078,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 610078,
+          "validated_chapters": 1189,
+          "artifact_sha256": "ae9aede871fc30385b54b2ebb7459dbd331d55fdaf54f37c78d0a40570956338",
+          "hybrid_bytes": 2378764,
+          "pure_bytes": 2338223,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 609962,
+          "hybrid_delta_chapters": 1188
+        },
+        "varint": {
+          "bytes": 2469390,
+          "model_bytes": 63712,
+          "record_bytes": 0,
+          "payload_bytes": 741386,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 741386,
+          "validated_chapters": 1189,
+          "artifact_sha256": "83304e70f09cb6bfffc165b0a556801a6596c95304204d1734612194872b6a18",
+          "hybrid_bytes": 2509704,
+          "pure_bytes": 2469390,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 741043,
+          "hybrid_delta_chapters": 1181
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2338223,
+      "copied_tokens": 673928,
+      "target_tokens": 1043394
+    },
+    "NKJV->KJV": {
+      "independent_bytes": 2678447,
+      "shared_bytes": 2664282,
+      "shared_dictionary_bytes": 116055,
+      "local_map_bytes": 42119,
+      "union_terminals": 21776,
+      "candidates": {
+        "runs": {
+          "bytes": 2349290,
+          "model_bytes": 46190,
+          "record_bytes": 0,
+          "payload_bytes": 543164,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 543164,
+          "validated_chapters": 1189,
+          "artifact_sha256": "aba07850002895a78208f1403e1242998dac3c386f949bf373b82c8db3d28bfd",
+          "hybrid_bytes": 2383194,
+          "pure_bytes": 2349290,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 543043,
+          "hybrid_delta_chapters": 1187
+        },
+        "varint": {
+          "bytes": 2481773,
+          "model_bytes": 46055,
+          "record_bytes": 0,
+          "payload_bytes": 675782,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 675782,
+          "validated_chapters": 1189,
+          "artifact_sha256": "f878f7ff2fc41da3edb9fad2606340d87dce0207bd24ad8d5d83f07609e837e7",
+          "hybrid_bytes": 2515361,
+          "pure_bytes": 2481773,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 675345,
+          "hybrid_delta_chapters": 1176
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2349290,
+      "copied_tokens": 673928,
+      "target_tokens": 961871
+    },
+    "KJV->ESV": {
+      "independent_bytes": 2626546,
+      "shared_bytes": 2614832,
+      "shared_dictionary_bytes": 115991,
+      "local_map_bytes": 41587,
+      "union_terminals": 21886,
+      "candidates": {
+        "runs": {
+          "bytes": 2392999,
+          "model_bytes": 67259,
+          "record_bytes": 0,
+          "payload_bytes": 661353,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 661353,
+          "validated_chapters": 1189,
+          "artifact_sha256": "8b3468819776daea32734416cada008e232c090b6656d3a83a2338c4878a7b42",
+          "hybrid_bytes": 2432823,
+          "pure_bytes": 2392999,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 661326,
+          "hybrid_delta_chapters": 1188
+        },
+        "varint": {
+          "bytes": 2523403,
+          "model_bytes": 67133,
+          "record_bytes": 0,
+          "payload_bytes": 791883,
+          "delta_chapters": 1189,
+          "unhybrid_payload_bytes": 791883,
+          "validated_chapters": 1189,
+          "artifact_sha256": "e4be8d4d69b691c71ca7eb4fda577ffd9832a45593aaa4a6190bd5458979151b",
+          "hybrid_bytes": 2562502,
+          "pure_bytes": 2523403,
+          "layout": "pure",
+          "hybrid_mode_bytes": 149,
+          "hybrid_payload_bytes": 791131,
+          "hybrid_delta_chapters": 1128
+        }
+      },
+      "best_delta": "runs",
+      "best_bytes": 2392999,
+      "copied_tokens": 598170,
+      "target_tokens": 979355
+    }
+  },
+  "compact_schema": 1
+}
