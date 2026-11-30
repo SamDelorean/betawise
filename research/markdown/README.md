@@ -6,6 +6,10 @@ Research into Markdown and basic rich-text editing on the Neo: native text
 formatting, AlphaWord integration, fonts, standalone editor options and export.
 CoWriter is one investigated integration mechanism, not the scope of the project.
 
+The first applet implementation is [CoWriter BetaWise](../../applets/CoWriterBetaWise/README.md):
+an explicit A101 replacement with visible Markdown, list assistance, smart
+punctuation and selection replacement, with native navigation unchanged. Experimental undo/redo prototypes are compared in [UNDO-OPTIMIZATION.md](UNDO-OPTIMIZATION.md). The research prototypes and historical captures below remain separate experiments.
+
 **Current interactive prototype:** [Markdown while typing](LIVE-MARKDOWN.md)
 adds asterisk/underscore emphasis, literal list markers and continuation,
 code-literal spans/fences, simple headings and quotes, cached typing and
@@ -57,6 +61,13 @@ not literal applet ID A001/A002/A101. The installed table index is cached at
 AlphaWord A5+016A. A5+0172 holds the companion control record. CoWriter's actual
 header ID is A101; A001 is AlphaQuiz, A002 Calculator, A100 Inspiration Outliner.
 This is a specific integration, not an established arbitrary companion setting.
+
+The dictionary/topic package labels do not collide with that prefix: the retained
+manufacturer headers name ID 9000 `CW_MainDictionary` and ID 9001 `CW_Topics`;
+only ID A101 is named `CoWriter`. This was checked directly in the three original
+OS3KApp headers. The Neo lookup at 439B58 compares the requested prefix against
+header names and returns the first matching table index; it does not select a
+CoWriter executable by ID or distinguish the dictionary by semantic role.
 
 On focus gain (message 19), AlphaWord's code at offset 0920 loads the literal
 `CoWriter` at 14BC6, passes start index zero to AppletFindByName, and caches the
@@ -346,3 +357,19 @@ references, logs and archive hashes are retained in workspace
 `.research-work/cowriter-integration/live-editor/`. Temporary path references in
 copied result files describe the original run; the archived files remain alongside
 those results.
+
+Current undo performance work: [local metadata and replay experiments](UNDO-LOCAL-EDITS.md).
+
+Latest undo implementation: [viewport-local replay and faster Markdown](UNDO-VIEWPORT.md).
+
+Gap-sentinel fix: [0.2b native gap sentinel preservation](BACKSPACE-GAP-FIX.md).
+
+Recorded editing regression: [real traces and Chromium buffer oracle](EDITING-CORPUS.md).
+
+Latest inline fix: [0.2c insertion cursor restoration](INLINE-CARET-FIX.md).
+
+Native [Find and Find/Replace safety](FIND-REPLACE.md): 0.2d preserves ordinary Find and blocks the unrecorded replacement command in both history builds, pending a firmware-independent wrapper.
+
+[Selected journal method, ROM breakdown and fixed-trailer hybrid experiment](HYBRID-HISTORY.md). Version 0.2e additionally guards spell-check and thesaurus entry points.
+
+[Research retention and cleanup](RESEARCH-RETENTION.md) indexes the attempts, archived prototypes and regeneration commands. Old `.research-work` locations are historical run labels; generated evidence is recreated by the maintained tests.

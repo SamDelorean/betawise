@@ -1,0 +1,175 @@
+{
+  "date": "2026-11-30",
+  "scope": "Static image identity and selected ownership anchors; no runtime/hardware acceptance",
+  "result": "PASS static checks",
+  "images": [
+    {
+      "path": "Ghidra/Alphasmart Neo/SmartApplets/alphawordplus.os3kapp",
+      "bytes": 106684,
+      "sha256": "a8ae516734a0e0b2e19d51ffb7dff3893074ca733fa40207cbff7ead1433f29e"
+    },
+    {
+      "path": "Ghidra/NEOManager3_9_3USPC-extracted/payload/Program Files/AlphaSmart/AlphaSmart Manager 2/SmartApplets/AlphaWordPlus.OS3KApp",
+      "bytes": 106684,
+      "sha256": "a8ae516734a0e0b2e19d51ffb7dff3893074ca733fa40207cbff7ead1433f29e"
+    },
+    {
+      "path": "Ghidra/Alphasmart Neo/SmartApplets/os3kneorom.os3kos",
+      "bytes": 395264,
+      "sha256": "32fe55bb50c1b58326bd303f14973b8402ddf8bf6662b210e4d5e9f931c7e6c0"
+    }
+  ],
+  "retained_equals_manager_package": true,
+  "applet_calls": [
+    {
+      "applet_call_offset": "0x1e2",
+      "stub_offset": "0x12eee",
+      "opcode": "0xa2f8",
+      "role": "form transfer initialization"
+    },
+    {
+      "applet_call_offset": "0x1fc",
+      "stub_offset": "0x12ee4",
+      "opcode": "0xa2e4",
+      "role": "editor transfer initialization"
+    },
+    {
+      "applet_call_offset": "0x232",
+      "stub_offset": "0x12ef0",
+      "opcode": "0xa2fc",
+      "role": "form transfer message handling"
+    },
+    {
+      "applet_call_offset": "0x258",
+      "stub_offset": "0x12ee6",
+      "opcode": "0xa2e8",
+      "role": "editor transfer message handling"
+    },
+    {
+      "applet_call_offset": "0xa5e",
+      "stub_offset": "0x12ed0",
+      "opcode": "0xa2bc",
+      "role": "owned editor initialization"
+    },
+    {
+      "applet_call_offset": "0xd32",
+      "stub_offset": "0x12ed2",
+      "opcode": "0xa2c0",
+      "role": "native editor messages"
+    },
+    {
+      "applet_call_offset": "0x14ee",
+      "stub_offset": "0x12e64",
+      "opcode": "0xa1e4",
+      "role": "file change-password dialog"
+    },
+    {
+      "applet_call_offset": "0x18a4",
+      "stub_offset": "0x12eea",
+      "opcode": "0xa2f0",
+      "role": "linked-form initialization"
+    },
+    {
+      "applet_call_offset": "0x18cc",
+      "stub_offset": "0x12eec",
+      "opcode": "0xa2f4",
+      "role": "linked-form messages"
+    },
+    {
+      "applet_call_offset": "0x1f72",
+      "stub_offset": "0x12f90",
+      "opcode": "0xa46c",
+      "role": "speech controls"
+    },
+    {
+      "applet_call_offset": "0x2d32",
+      "stub_offset": "0x12e4e",
+      "opcode": "0xa1b8",
+      "role": "recovery through file length"
+    },
+    {
+      "applet_call_offset": "0x5ab6",
+      "stub_offset": "0x12ee2",
+      "opcode": "0xa2e0",
+      "role": "save editor before Beamer receive"
+    }
+  ],
+  "neo_printer_driver_table": [
+    {
+      "row_address": "0x44a20e",
+      "open": "0x416a44",
+      "write": "0x416ec6",
+      "close": "0x416f40"
+    },
+    {
+      "row_address": "0x44a236",
+      "open": "0x416a44",
+      "write": "0x416ec6",
+      "close": "0x416f40"
+    },
+    {
+      "row_address": "0x44a25e",
+      "open": "0x416a44",
+      "write": "0x416ec6",
+      "close": "0x416f40"
+    },
+    {
+      "row_address": "0x44a286",
+      "open": "0x416a44",
+      "write": "0x416ec6",
+      "close": "0x416f40"
+    },
+    {
+      "row_address": "0x44a2ae",
+      "open": "0x416a44",
+      "write": "0x416ec6",
+      "close": "0x416f40"
+    }
+  ],
+  "native_editor_speech_calls": [
+    {
+      "rom_call_address": "0x428f5a",
+      "target": "0x434fb8"
+    },
+    {
+      "rom_call_address": "0x428fca",
+      "target": "0x434b14"
+    },
+    {
+      "rom_call_address": "0x428fe0",
+      "target": "0x434f70"
+    }
+  ],
+  "manual": "Ghidra/Alphasmart Neo/User_Guide/neo2usermanual.pdf",
+  "manual_printed_page_to_pdf_page_add": 14,
+  "fresh_ghidra_dump_roots": {
+    "applet_file_offsets": [
+      "94",
+      "8844",
+      "904c",
+      "5a26"
+    ],
+    "rom_addresses": [
+      "416040",
+      "416156",
+      "416302",
+      "416dbe",
+      "43d218",
+      "43d51e",
+      "43db1c",
+      "43dbe8",
+      "418794",
+      "416a44",
+      "416ec6",
+      "416f40",
+      "43cd1c",
+      "43d828",
+      "418272",
+      "42882c"
+    ],
+    "script": "betawise/research/markdown/Dump.java",
+    "applet_base": "0",
+    "rom_base": "0x410000",
+    "language": "68000:BE:32:default"
+  }
+}
