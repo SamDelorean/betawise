@@ -21,7 +21,7 @@ CoWriter; this applet reuses it specifically to replace that integration.
 From the repository root:
 
 ```sh
-make -C applets/CoWriterBetaWise HISTORY=journal OS3K_FIXUPS=0
+make -C applets/CoWriterBetaWise HISTORY=journal
 # Control build: HISTORY=none; historical comparisons use research sources
 make -C fonts READER_FAMILY=Sans READER_LINES=5 OS3K_FIXUPS=0
 ```

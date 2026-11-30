@@ -4,6 +4,10 @@
 selected journal). No applet editing or history code changed during this
 packaging investigation. The replacement applet has not been started.
 
+Current implementation: the table is bounded by `__os3k_fixups_end`, accepts
+RAM offset zero, and needs no sentinel or RAM reservation. CoWriter now uses
+the default optimizer. The investigation below records the earlier workaround.
+
 ## Failure and ownership
 
 The default optimizer eliminated the entire GOT. The first initialized-data

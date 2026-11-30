@@ -146,7 +146,7 @@ can restore all original GOT sequences.
 
 Initialized-data relocation count is taken from the discovery ELF. The selected
 final link reserves that exact count. Packaging then recomputes the final RAM
-offsets, verifies the count, writes the big-endian zero-terminated table, and
+offsets, verifies the count, writes the big-endian table bounded by `__os3k_fixups_end`, and
 extracts the flat image. A changed count uses the established sizing retry.
 Successful modeled builds use two linker calls total; fallback can use more.
 
@@ -156,7 +156,7 @@ record choices, validation, and actual linker-call counts.
 Fonts use the common script and packaging. Their direct C entry bypasses CRT;
 `-mpcrel` compilation and linker assertions forbid GOT/implicit initialization.
 Descriptors are filled on demand, including before MSG_INIT. Descriptor RAM is
-16 or 80 bytes. The common format retains a four-byte unused table terminator.
+16 or 80 bytes. An empty fixup table occupies no bytes.
 
 ## Validation
 

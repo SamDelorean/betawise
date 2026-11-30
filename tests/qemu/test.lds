@@ -21,7 +21,7 @@ SECTIONS
     .data.reloc : {
         __reloc_table_offset = ABSOLUTE(.);
         . += __reloc_size__;
-        LONG(0)
+        __reloc_table_end = ABSOLUTE(.);
     } :flash
 
     .got 0x80000000 : {

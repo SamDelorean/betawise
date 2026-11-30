@@ -43,7 +43,7 @@ def fixups(image):
         if HEADER_FIELDS.get(address) == symbol.name or symbol.section == "SHN_ABS":
             continue
         offset = address - RAM_BASE
-        if not got_size <= offset <= image_size - 4 or not offset or offset % 2:
+        if not got_size <= offset <= image_size - 4 or offset % 2:
             raise ValueError(f"absolute relocation outside initialized data: {description}")
         target = rel.target
         if not (0 <= target <= rom_size or RAM_BASE <= target <= RAM_BASE + ram_size):
@@ -63,7 +63,7 @@ def main():
         offsets = fixups(args.image)
     except (KeyError, ValueError) as error:
         parser.exit(1, f"{args.image}: {error}\n")
-    args.table.write_bytes(b"".join(struct.pack(">I", offset) for offset in [*offsets, 0]))
+    args.table.write_bytes(b"".join(struct.pack(">I", offset) for offset in offsets))
     print(len(offsets))
 
 

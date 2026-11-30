@@ -1,10 +1,4 @@
 FUZZ_TEST ?= 0
-# The checkpoint's linker cannot encode an initialized pointer at RAM offset
-# zero when optimization removes the entire GOT. Keep this reference buildable
-# until the separately maintained optimizer/linker reservation fix lands.
-# Ordinary assignment also overrides the parent make's exported default of 1;
-# an explicit command-line OS3K_FIXUPS=1 still selects optimizer experiments.
-OS3K_FIXUPS = 0
 CPPFLAGS += -DBW_FUZZ=$(FUZZ_TEST)
 PLAIN ?= 0
 CPPFLAGS += -DBW_PLAIN=$(PLAIN)
