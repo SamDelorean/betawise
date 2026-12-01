@@ -39,7 +39,7 @@ int32_t SYS_A1D4(uint16_t file_id, uint32_t state_mask);
  * Use emulator/disposable state for regression. This is not a safe hardware
  * discovery probe.
  */
-uint32_t SYS_A1D8(void);
+int32_t SYS_A1D8(void); /* betawise: FileResetPasswords; count, 0 on cancel, -1/-7 */
 
 /*
  * Bidirectional file-password access. Direct source-first revalidation of the

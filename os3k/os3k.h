@@ -261,20 +261,20 @@ int32_t FileWriteBuffer(uint16_t file_id, const uint8_t* buffer,
 int32_t FileReadBuffer(uint16_t file_id, uint8_t* buffer, uint32_t count);
 
 // Irreversibly zero-fills the active file and clears current/recoverable size
-// and cursor. Returns the active file's canonical 16-bit token, or 0 if no
-// active descriptor resolves. Destructive: do not use on data that must survive.
-uint16_t FileSmashFile(void);
+// and cursor. Returns the active file's canonical 16-bit token (zero-extended), or the
+// negative resolver status -1/-7 if no active descriptor resolves. Destructive: do not use on data that must survive.
+int32_t FileSmashFile(void); /* betawise: FileEraseCurrent; token or -1/-7 */
 
 // Deletes up to delete_count bytes from the active file beginning at the current
 // cursor. The cursor is not moved. Deletion is clamped at EOF; previous/recoverable
-// size is preserved. Returns the actual number of bytes deleted, or 0 if no active
-// descriptor resolves or nothing can be deleted.
-uint32_t FileDeleteChars(uint32_t delete_count);
+// size is preserved. Returns the actual number of bytes deleted (0 if nothing can be
+// deleted), or the negative resolver status -1/-7 if no active descriptor resolves.
+int32_t FileDeleteChars(uint32_t delete_count); /* betawise: FileDeleteAtPosition; count or -1/-7 */
 
-// Returns the canonical 16-bit token of the active file descriptor, or 0 when
-// no active descriptor resolves. Modern OS3K tokens are wider than the early
+// Returns the canonical 16-bit token of the active file descriptor, or the
+// negative resolver status -1/-7 when no active descriptor resolves. Modern OS3K tokens are wider than the early
 // AS3000 sequential UInt8 file-number convention.
-uint16_t FileGetCurrentFile(void);
+int32_t FileGetCurrentFile(void); /* betawise: FileGetCurrentId; token or -1/-7 */
 
 // File namespace selection. applet_index is a runtime SmartApplet index (0..31).
 // applet_flags_out may be NULL. Returns the previous folder index on success;
@@ -292,10 +292,10 @@ uint8_t* FileGetFileInfo(uint16_t file_id,
     uint32_t* cursor_out);
 
 // Resolves file_id in the current file namespace and makes that descriptor the
-// active file context. Returns its canonical 16-bit token, or 0 on resolution
-// failure. reset_position is byte-sized: exactly 1 rewinds the cursor to zero;
+// active file context. Returns its canonical 16-bit token, or the negative resolver
+// status -1/-7 on resolution failure. reset_position is byte-sized: exactly 1 rewinds the cursor to zero;
 // other values preserve the cursor. A failed open preserves the current context.
-uint16_t FileOpen(uint16_t file_id, uint8_t reset_position);
+int32_t FileOpen(uint16_t file_id, uint8_t reset_position); /* token or -1/-7 (betawise#15) */
 
 // Detaches the active file context. This does not itself erase, flush, commit,
 // rewind, or otherwise mutate the descriptor's file metadata.
