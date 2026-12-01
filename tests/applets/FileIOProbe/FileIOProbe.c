@@ -133,7 +133,9 @@ static void run_probe(void) {
 
     /* --- A1C8 failure preserves active context ------------------------- */
     SYS_A190(tok, 6, 0);
-    check(FileOpen(FILE_ID_INVALID, 1) == 0);                    /* 41 */
+    /* os3k.h still declares FileOpen as uint16_t; the firmware returns a signed
+     * resolver status (-1/-7, betawise/betawise#15), so test the low word as signed. */
+    check((int16_t)FileOpen(FILE_ID_INVALID, 1) < 0);            /* 41 */
     check(SYS_A194(FILE_ID_ACTIVE) == 6);                        /* 42 */
 
     /* --- unresolved token never returns a byte count ------------------- */

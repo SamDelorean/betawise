@@ -1,11 +1,15 @@
 # A1A0 / index104 — FileSmashFile
 
+## Correction 2026-12-01 (reconciled with betawise/betawise#15 audit (isotherm, 2026-11-20: three-ROM static paths plus 301 directed MAME cases on AS3000 3.01 and Neo 3.21; evidence in `research/syscalls/file/issue-15.md` of that repository))
+
+The resolver returns a descriptor pointer in D0 but also writes a 32-bit status through an output argument; on failure the public handler returns that status, not the cleared pointer/token. Live results: missing token/current → **-1**, empty folder → **-7**. The zero-on-failure statement and the 16-bit/unsigned return type below are therefore superseded: the result is a signed 32-bit value (success values zero-extended, e.g. token `0x8001` → `0x00008001`). This closure followed the resolver's D0 pointer and missed the status local.
+
 Status: **MECHANICALLY CLOSED / SOURCE-FIRST / STATIC REGRESSION EXECUTED**
 
 ## Recovered ABI
 
 ```c
-uint16_t FileSmashFile(void);
+int32_t FileSmashFile(void); /* corrected 2026-12-01: token or -1/-7 */
 ```
 
 The modern System 3 handler takes no caller arguments. It resolves token `0`, the already-established special identifier for the currently active file descriptor.

@@ -1,11 +1,15 @@
 # A1C8 / FileOpen — source-first closure
 
+## Correction 2026-12-01 (reconciled with betawise/betawise#15 audit (isotherm, 2026-11-20: three-ROM static paths plus 301 directed MAME cases on AS3000 3.01 and Neo 3.21; evidence in `research/syscalls/file/issue-15.md` of that repository))
+
+The resolver returns a descriptor pointer in D0 but also writes a 32-bit status through an output argument; on failure the public handler returns that status, not the cleared pointer/token. Live results: missing token/current → **-1**, empty folder → **-7**. The zero-on-failure statement and the 16-bit/unsigned return type below are therefore superseded: the result is a signed 32-bit value (success values zero-extended, e.g. token `0x8001` → `0x00008001`). This closure followed the resolver's D0 pointer and missed the status local.
+
 Status: mechanically and semantically closed against the three canonical System 3 firmware generations. `FileOpen` is retained as the inherited BetaWise name; an independent original vendor symbol has not been recovered.
 
 ## Contract
 
 ```c
-uint16_t FileOpen(uint16_t file_id, uint8_t reset_position);
+int32_t FileOpen(uint16_t file_id, uint8_t reset_position); /* corrected 2026-12-01: token or -1/-7 */
 ```
 
 Only the low word of the first ABI slot and the low byte of the second are consumed. The normal return is the descriptor's canonical 16-bit token, zero-extended; unresolved input returns 0.
@@ -13,7 +17,7 @@ Only the low word of the first ABI slot and the low byte of the second are consu
 ## Confirmed behavior
 
 1. Resolve `file_id` through the common File API resolver.
-2. If resolution fails, return 0 before invoking A1CC. The previously active context is therefore preserved.
+2. If resolution fails, return the resolver status (-1/-7; corrected 2026-12-01) before invoking A1CC. The previously active context is therefore preserved.
 3. On success, invoke A1CC to detach the prior active File API context.
 4. Prepare/synchronize the resolved descriptor and install it as the active descriptor.
 5. Obtain the canonical token associated with descriptor offset `+0x44` for the returned value.

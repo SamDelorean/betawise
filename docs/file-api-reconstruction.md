@@ -146,7 +146,7 @@ The handler recognizes several negative values before the common resize path:
 | `-3` | copy current size `+0x04` into previous/recoverable size `+0x08`, keep the effective requested size equal to current size, then run the common path |
 | `-4` | global snapshot path: when the active-descriptor global is clear, iterate the full descriptor table and copy each `+0x04` current size into `+0x08`; this path returns zero |
 | `-5` | set `+0x10 = max(current_size, 0x200)` and keep the effective requested size equal to current size |
-| `-6` | choose `max(previous_size, current_size + 40)` as the requested size, then run the common clamp/update path |
+| `-6` | choose `min(previous_size, current_size + 40)` (corrected 2026-12-01, betawise#15) as the requested size, then run the common clamp/update path |
 
 `-1` has no dedicated branch. Under the ordinary unsigned maximum-size clamp it becomes `max_size`; this is mechanically equivalent to exposing the entire allocated file capacity, but it is not yet published as a named SDK command.
 
