@@ -18,7 +18,7 @@ uint32_t SYS_A1AC(void);
 
 /*
  * Resolves file_id in the current namespace and returns max_size-current_size.
- * Resolution failure returns 0. The operation is read-only.
+ * Resolution failure returns the negative resolver status (-1/-7). Read-only.
  */
 uint32_t SYS_A1B0(uint16_t file_id);
 
@@ -28,18 +28,18 @@ uint32_t SYS_A1B0(uint16_t file_id);
  * Ordinary-token and 0xFC resolution failures preserve the resolver-provided
  * auxiliary result; callers must not assume that every failure returns zero.
  */
-uint32_t SYS_A1B4(uint16_t file_id_or_selector);
+int32_t SYS_A1B4(uint16_t file_id_or_selector); /* betawise: FileQuerySize */
 
 /*
  * Operates on the active descriptor. Non-negative values request a new size;
  * negative values select confirmed state-management commands.
  */
-uint32_t SYS_A1B8(int32_t size_or_command);
+int32_t SYS_A1B8(int32_t size_or_command); /* betawise: FileSetCurrentLength */
 
 /*
  * Resolves file_id in the current namespace and returns descriptor max_size.
- * Resolution failure returns 0. The operation is read-only.
+ * Resolution failure returns the negative resolver status (-1/-7). Read-only.
  */
-uint32_t SYS_A1BC(uint16_t file_id);
+int32_t SYS_A1BC(uint16_t file_id); /* betawise: FileGetCapacity */
 
 #endif
