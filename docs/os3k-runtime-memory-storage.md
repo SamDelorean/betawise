@@ -227,7 +227,7 @@ A1AC combines three components:
 Consequently the metric depends on active context and is not a plain sum of
 unused capacities or necessarily itself a multiple of 512. A1B4 selectors
 `0xFC/FD/FE/FF` respectively expose active previous size, current-group size sum,
-current-group `min(current_size,min_size)` sum and table-wide equivalent sum.
+current-group `max(current_size,min_size) (corrected 2026-12-01, see A1B4 closure)` sum and table-wide equivalent sum.
 **U:** a total file-storage arena size, all fragmentation/growth policies, and a
 physical capacity/retention map per device are not closed by these formulas.
 

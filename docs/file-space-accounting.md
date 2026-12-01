@@ -158,7 +158,7 @@ The result is therefore a **global allocator/reclaimable-space metric**.
 
 The same `min_size` field appears in neighboring accounting/state operations:
 
-- A1B4 selector `0xFE`: sum `min(current_size, min_size)` over the current group;
+- A1B4 selector `0xFE`: sum `max(current_size, min_size) (corrected 2026-12-01, see A1B4 closure)` over the current group;
 - A1B4 selector `0xFF`: same sum over the full descriptor table;
 - A1B8 command `-5`: set `min_size = max(current_size, 0x200)` while retaining
   current logical size.
