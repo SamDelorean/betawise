@@ -205,7 +205,7 @@ Ordinary token -> `current_size`.
 | ---: | --- |
 | `0xFC` | active `previous/recoverable_size` |
 | `0xFD` | sum current sizes in current file group |
-| `0xFE` | sum `min(current_size, min_size)` in current group |
+| `0xFE` | sum `max(current_size, min_size) (corrected 2026-12-01, see A1B4 closure)` in current group |
 | `0xFF` | same `min(...)` sum across full descriptor table |
 
 The selector namespace is not a set of ordinary sequential file numbers.

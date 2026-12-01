@@ -2,6 +2,22 @@
 
 Status: mechanically and semantically closed from the three canonical System 3 generations. No reliable modern vendor symbol was recovered, so the neutral `SYS_A1B4` name is retained.
 
+## Correction 2026-12-01: `0xFE` / `0xFF` sum the maximum, not the minimum
+
+Earlier versions of this closure stated `min(current_size, min_size)` for `0xFE` and `0xFF`. That was a misreading of the branch direction, and the 96/96 static regression encoded the same misreading as its expected result. Re-disassembly of the same handler bytes (raw handler SHA-256 unchanged: AS3000 `d48f8ef3…`, NEO 2005 `568c7242…`, NEO 2013 `a650bbf6…`; ROMs `732dca63…`, `5f550e48…`, `32fe55bb…`) shows the identical per-descriptor loop body in all three generations:
+
+```text
+move.l  (4,a4),d0      ; d0 = current_size (+0x04)
+cmp.l   (16,a4),d0     ; compare with min_size (+0x10)
+bls.s   +4             ; current_size <= min_size (unsigned) -> take min_size
+add.l   d0,(a6)        ;   accumulate current_size
+bra.s   +6
+move.l  (16,a4),d0
+add.l   d0,(a6)        ;   accumulate min_size
+```
+
+So each descriptor contributes `max(current_size, min_size)`: the space it actually occupies, including the reserved floor. This agrees with isotherm/betawise `FILE_SIZE_FOLDER_WITH_RESERVATIONS` / `FILE_SIZE_ALL_WITH_RESERVATIONS`.
+
 ## Contract
 
 ```c
@@ -14,8 +30,8 @@ Four reserved selector values bypass the ordinary query path:
 
 - `0x00FC`: resolve the active descriptor and return its recoverable/previous-size state.
 - `0x00FD`: sum current sizes for the descriptors in the current group.
-- `0x00FE`: sum `min(current_size, min_size)` for the descriptors in the current group.
-- `0x00FF`: sum `min(current_size, min_size)` over the complete descriptor table.
+- `0x00FE`: sum `max(current_size, min_size)` for the descriptors in the current group.
+- `0x00FF`: sum `max(current_size, min_size)` over the complete descriptor table.
 
 The `min_size` interpretation is the corrected descriptor model established independently by later File API reconstruction; older notes that called this field an accounting threshold are superseded.
 
