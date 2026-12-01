@@ -18,10 +18,14 @@ add.l   d0,(a6)        ;   accumulate min_size
 
 So each descriptor contributes `max(current_size, min_size)`: the space it actually occupies, including the reserved floor. This agrees with isotherm/betawise `FILE_SIZE_FOLDER_WITH_RESERVATIONS` / `FILE_SIZE_ALL_WITH_RESERVATIONS`.
 
+## Correction 2026-12-01 (reconciled with betawise/betawise#15 audit (isotherm, 2026-11-20: three-ROM static paths plus 301 directed MAME cases on AS3000 3.01 and Neo 3.21; evidence in `research/syscalls/file/issue-15.md` of that repository))
+
+Ordinary-path failures return the resolver status, confirmed live as **-1/-7**, so the result must be declared signed (`int32_t`); `uint32_t` hides the error meaning.
+
 ## Contract
 
 ```c
-uint32_t SYS_A1B4(uint16_t file_id_or_selector);
+int32_t SYS_A1B4(uint16_t file_id_or_selector); /* corrected 2026-12-01 */
 ```
 
 For an ordinary resolvable file token, including the reserved clipboard token handled by the common File API resolver, the call returns the descriptor's current file size. The call is read-only.

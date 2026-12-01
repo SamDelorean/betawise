@@ -43,7 +43,7 @@ locally in the probe because `os3k.h` does not declare them yet.
 | 31–34 | A190 −100 cur / 100 start / −3 end / +2 cur | 0 / 8 / 5 / 7 | A190 clamps and origins |
 | 35 | A194(token 0) | 7 | A194 active token |
 | 36–40 | seek 4; A1CC; open(tok,0); open(tok,1) | cursor 4 kept; then 0 | A1C8 reset_position |
-| 41–42 | open(invalid,1) | 0; active cursor still 6 | A1C8 failure preserves context |
+| 41–42 | open(invalid,1) | negative resolver status (−1/−7, low word); active cursor still 6 | A1C8 failure preserves context (corrected 2026-12-01, betawise#15) |
 | 43 | A19C invalid token | ≤ 0 (no byte count) | resolver status (sign not asserted) |
 | 44 | A1CC; A194(tok) | 6 | A1CC only detaches |
 | 45 | A1EC | 0 | A1EC closure |

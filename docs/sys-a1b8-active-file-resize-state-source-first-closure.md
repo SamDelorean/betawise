@@ -1,11 +1,17 @@
 # SYS_A1B8 / A1B8 — active-file resize/state operation
 
+## Correction 2026-12-01 (reconciled with betawise/betawise#15 audit (isotherm, 2026-11-20: three-ROM static paths plus 301 directed MAME cases on AS3000 3.01 and Neo 3.21; evidence in `research/syscalls/file/issue-15.md` of that repository))
+
+- `-6` selects the **minimum**, not the maximum: D0 = current+40, `CMP.L saved,D0; BLS` keeps current+40 when it is not above saved, otherwise loads saved (AS `004E195E–004E1972`, re-read here from the canonical AS3000 bytes). Live: (6,100)→46, (6,20)→20, (6,46)→46.
+- `-4` is conditioned on the cached-open pointer being zero (not on whether a fallback current file resolves); with a cached pointer it returns the resolver status (e.g. -7 in an empty folder).
+- Lookup failures return the resolver status (-1/-7), so the result is signed.
+
 Status: mechanically and semantically closed from the three canonical System 3 generations. No reliable modern vendor symbol or original command names were recovered, so the neutral `SYS_A1B8` name and numeric command values are retained.
 
 ## Contract
 
 ```c
-uint32_t SYS_A1B8(int32_t size_or_command);
+int32_t SYS_A1B8(int32_t size_or_command); /* corrected 2026-12-01 */
 ```
 
 The operation works on the currently active File API descriptor (token `0`). For an ordinary non-negative size it clamps the requested size to `max_size`, stores the effective value as `current_size`, clamps the cursor to the resulting EOF when necessary, synchronizes registered live mirrors, and raises `previous/recoverable_size` when the new current size exceeds it. The returned value is the effective size.
@@ -26,7 +32,7 @@ The firmware contains dedicated branches for the following signed values:
 - `-3`: copy `current_size` to `previous/recoverable_size`, retain the current size as the requested size, then follow the common path.
 - `-4`: snapshot path. When no active descriptor exists, iterate the descriptor table and copy each descriptor's `current_size` to `previous/recoverable_size`, then return `0`. If an active descriptor already exists, the global snapshot is skipped and the resolver-derived auxiliary result is preserved; no higher-level meaning is assigned to that case.
 - `-5`: set `min_size = max(current_size, 0x200)`, retain current size as the requested size, then follow the common path.
-- `-6`: use `max(previous/recoverable_size, current_size + 40)` as the requested size before the common clamp.
+- `-6`: use `min(previous/recoverable_size, current_size + 40)` as the requested size before the common clamp (corrected 2026-12-01; was `max`).
 
 There is no dedicated `-1` branch. Because the common maximum-size comparison is unsigned, `-1` reaches the common path as a large unsigned value and is therefore clamped to `max_size`. Other unrecognized negative values have the same mechanical property; this is not promoted to a named command family.
 

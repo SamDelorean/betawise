@@ -193,7 +193,7 @@ All mechanical rows below are **M**.
 A1B8 numeric commands remain neutral: `-2` requests previous size; `-3`
 snapshots current into previous; `-4` snapshots all descriptors only with no
 active descriptor; `-5` sets `min_size=max(current_size,0x200)`; `-6` requests
-`max(previous_size,current_size+40)` before clamping. There is no special `-1`
+`min(previous_size,current_size+40)` (corrected 2026-12-01) before clamping. There is no special `-1`
 branch: unsigned clamping makes it select maximum size. The active-descriptor
 `-4` path skips the global snapshot and retains an auxiliary resolver result.
 None of these size snapshots copies old file contents; **I:** high-water state

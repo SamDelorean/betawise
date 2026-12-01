@@ -1,9 +1,13 @@
 # A1A8 / FileGetCurrentFile — source-first re-audit
 
+## Correction 2026-12-01 (reconciled with betawise/betawise#15 audit (isotherm, 2026-11-20: three-ROM static paths plus 301 directed MAME cases on AS3000 3.01 and Neo 3.21; evidence in `research/syscalls/file/issue-15.md` of that repository))
+
+The resolver returns a descriptor pointer in D0 but also writes a 32-bit status through an output argument; on failure the public handler returns that status, not the cleared pointer/token. Live results: missing token/current → **-1**, empty folder → **-7**. The zero-on-failure statement and the 16-bit/unsigned return type below are therefore superseded: the result is a signed 32-bit value (success values zero-extended, e.g. token `0x8001` → `0x00008001`). This closure followed the resolver's D0 pointer and missed the status local.
+
 Status: **closed A / source-first**.
 
 ```c
-uint16_t FileGetCurrentFile(void);
+int32_t FileGetCurrentFile(void); /* corrected 2026-12-01: token or -1/-7 */
 ```
 
 ## Source correlation

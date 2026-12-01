@@ -224,7 +224,7 @@ and the resulting size is returned.
 | `-3` | snapshot current into previous/recoverable |
 | `-4` | global snapshot current -> previous when no active descriptor |
 | `-5` | set **`min_size = max(current_size, 0x200)`** |
-| `-6` | request `max(previous_size, current_size + 40)` then common clamp |
+| `-6` | request `min(previous_size, current_size + 40)` (corrected 2026-12-01, betawise#15) then common clamp |
 
 `-2` has strong continuity with historical `FileRestoreOldFile`; other command
 names remain unpublished.

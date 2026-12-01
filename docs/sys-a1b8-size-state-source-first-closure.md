@@ -17,7 +17,7 @@ The firmware also recognizes negative command values in the same 32-bit slot:
 - `-3`: snapshot `current_size` into `recoverable_size`, preserve the current size, then follow the common path.
 - `-4`: snapshot path. When no active descriptor exists, iterate the descriptor table and copy each descriptor's `current_size` to `recoverable_size`, then return `0`. If an active descriptor already exists, the global snapshot is skipped and the resolver-derived auxiliary result is preserved; no higher-level meaning is assigned to that case.
 - `-5`: set `min_size = max(current_size, 0x200)` while preserving `current_size`, then follow the common synchronization path.
-- `-6`: request `max(recoverable_size, current_size + 40)` before the common upper clamp.
+- `-6`: request `min(recoverable_size, current_size + 40)` (corrected 2026-12-01, betawise#15) before the common upper clamp.
 
 The `+0x10` descriptor field is `min_size`; older provisional “accounting threshold” terminology is superseded by the independently reconstructed A1E8 contract.
 

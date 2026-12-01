@@ -2,10 +2,14 @@
 
 Status: mechanically and semantically closed from the three canonical System 3 generations. The original vendor symbol was not recovered, so the neutral `SYS_A1BC` name is retained.
 
+## Correction 2026-12-01 (reconciled with betawise/betawise#15 audit (isotherm, 2026-11-20: three-ROM static paths plus 301 directed MAME cases on AS3000 3.01 and Neo 3.21; evidence in `research/syscalls/file/issue-15.md` of that repository))
+
+Ordinary-path failures return the resolver status, confirmed live as **-1/-7**, so the result must be declared signed (`int32_t`); `uint32_t` hides the error meaning.
+
 ## Contract
 
 ```c
-uint32_t SYS_A1BC(uint16_t file_id);
+int32_t SYS_A1BC(uint16_t file_id); /* corrected 2026-12-01 */
 ```
 
 The call resolves `file_id` through the common File API descriptor resolver. If a descriptor resolves, the return value is that descriptor's `max_size`. If resolution does not produce a descriptor, the handler preserves the resolver-provided auxiliary result/status rather than fabricating a maximum size. The complete resolver error catalog remains intentionally unspecified.
