@@ -58,3 +58,18 @@ writes (A198), live-mirror updates, clipboard token `0x00CB`, and NEO hardware.
 Build with `make` from this directory. Observer for the AS3000 MAME temporary
 applet test: `as3k-observer.lua`. Not claimed as
 passed until a run is recorded.
+
+## Recorded run
+
+2026-12-02, AlphaSmart 3000 System 3.01 in MAME (`SamDelorean/mame-as3k`
+`as3k-mame0289-dev` @29043a1, machine `asma3ksb`, minimal boot Flash
+SHA-1 `c2936532…`), temporary applet test with `as3k-observer.lua`, fresh NVRAM:
+
+```text
+FILEIO 0/45 fail
+ids
+tok 00000001
+```
+
+All 45 checks pass. Built on aarch64 with `m68k-elf-gcc` 16.1.0 and pyelftools
+0.29 (`CROSS_COMPILE=m68k-elf-`); image 3580 bytes.
