@@ -9,6 +9,8 @@
 /* Exclusive foreground session. Call before cable attachment; do not pump the
  * native external-link workflow between Start and Stop. AS3000 3.01 / Neo 3.15 (ISP1763). */
 uint8_t UsbPacketSize(void);
+/* Reconcile retained software/files with current hardware on focus entry. */
+bool UsbRecover(void);
 bool UsbStart(bool ptp, bool writable);
 void UsbPoll(void);
 void UsbStop(void);

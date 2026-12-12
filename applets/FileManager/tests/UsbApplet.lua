@@ -33,6 +33,11 @@ end
 local function Next(name)
     phase, since = name, frame
 end
+local plain=dofile(plain_module){memory=memory,cpu=cpu,out=out,neo=false,SafePoint=function() return cpu.state.CURPC.value==0x4ce402 and cpu.state.SR.value&0x700==0 end}
+local recovery=dofile(recovery_module){memory=memory,cpu=cpu,out=out,neo=false,symbols=symbols,
+ Address=Address,Base=function() return base end,Flash=function() return memory:read_u32(0xd86) end,
+ SafePoint=function() return cpu.state.CURPC.value==0x4ce402 and cpu.state.SR.value&0x700==0 end,
+ Ready=function() saved.usb=memory:read_u32(Address('g_savedImr'))&0x100000 end}
 local escape
 for _, input in pairs(machine.ioport.ports[':COL.4'].fields) do
     if input.mask == 0x80 then escape = input end
@@ -46,6 +51,7 @@ emu.register_frame_done(function()
         if phase ~= 'running' then
             assert(frame-since < 3600, phase..' deadline\n'..screen)
         end
+        if recovery.Restore() then return end
         if phase == 'boot' and stable >= 3 and machine.natkeyboard.empty then
             if screen:find('MTP file transfer', 1, true) then
                 base = cpu.state.A5.value
@@ -100,6 +106,8 @@ emu.register_frame_done(function()
                screen:find('raw export ON', 1, true) then
             Next('starting')
         elseif phase == 'running' then
+            if plain() then return end
+            if recovery.Poll() then return end
             assert(frame-since < 60*300, 'host deadline')
             if Exists('codec-fixture-request') and not Exists('codec-fixture-ready') then
                 -- Only the uploaded document in our disposable second folder.
@@ -113,7 +121,8 @@ emu.register_frame_done(function()
                     string.char(0xB1,1,0xB1)..'HIDDEN'..string.char(0xB2,1,0xB2)..
                     string.char(0xBF,8)..'UNDO'..string.char(8,0xBF)..'\r'
                 assert(#encoded <= capacity and memory:read_u32(record+0x20)&4 ~= 0)
-                for i=1,#encoded do memory:write_u8(address+i-1,encoded:byte(i)) end
+                memory:write_u32(record+0x20,4)
+    for i=1,#encoded do memory:write_u8(address+i-1,encoded:byte(i)) end
                 memory:write_u32(record+4,#encoded)
                 memory:write_u32(record+8,#encoded)
                 Save('codec-fixture-ready', 'disposable encoded source installed\n')
@@ -134,7 +143,7 @@ emu.register_frame_done(function()
                screen:find('File Manager: applets', 1, true) then
             assert(memory:read_u32(0xfffff304) & 0x100000 == saved.usb,
                    'USB IRQ mask restoration')
-            assert(memory:read_u8(0xF4E) == saved.count, 'upload cleanup')
+            assert(memory:read_u8(0xF4E) == saved.count, 'no private journal created')
             assert(memory:read_u32(Address('g_stats')+4) == 0, 'I2C NACK')
             Save('passed', 'PASS installed FileManager USB lifecycle\n')
             print('PASS installed FileManager USB lifecycle'); machine:exit()

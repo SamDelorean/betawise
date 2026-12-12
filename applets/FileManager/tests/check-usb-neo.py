@@ -105,6 +105,8 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
     lua += f'local personality, access = "{personality}", "{access}"\nlocal symbols = {{\n'
     lua += ''.join(f'  {name} = 0x{value:x},\n' for name, value in symbols.items())+'}\n'
     lua += 'local lcd_module = '+repr(str(ROOT/'tests/mame/asneo/NeoLCD.lua'))+'\n'
+    lua += 'local plain_module = '+repr(str(HERE/'UsbPlain.lua'))+'\n'
+    lua += 'local recovery_module = '+repr(str(HERE/'UsbReopen.lua'))+'\n'
     lua += (HERE/'UsbNeoApplet.lua').read_text()
     script = run/'check.lua'
     script.write_text(lua)
@@ -194,7 +196,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
                     removed = await host.Packet(5, 2)
                     assert struct.unpack('<IHHII', removed) == (16, 4, 0x4003, tid, handle)
                     await Op(0x1008, [handle], want=0x2009)
-                source = '## Heading\r\n'+'a'*118+' **bold** café “quote” € – ° §\rfinal\n'
+                source = '## Heading\r\n'+'a'*630+' **bold** café “quote” € – °\rfinal\n'
                 payload = b'\xef\xbb\xbf'+source.encode()
                 canonical = source.replace('\r\n', '\n').replace('\r', '\n').encode()
                 dataset = bytearray(52)
@@ -214,17 +216,28 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
                 assert info[53:53+2*(info[52]-1)].decode('utf-16le') == 'SOURCE.raw'
                 assert struct.unpack_from('<H', info, 6)[0] == 1
                 raw_bytes = (await Op(0x1009, [text_handle+1]))[0][0]
-                assert len(raw_bytes) > len(canonical)
-                assert b'\xb0\xb0\xb0' in raw_bytes  # Native escaped degree sign.
+                assert raw_bytes == source.replace('\r\n', '\r').replace('\n', '\r').encode('cp1252')
                 await Op(0x100b, [text_handle+1], want=0x200f)
+                assert (await Op(0x1009, [text_handle]))[0][0] == canonical
+                # Open the completed plain upload through the real native
+                # editable initializer, then verify converted export again.
+                (run/'plain-init-request').touch()
+                await WaitFile(run/'plain-init-ready', proc, 60)
+                await Op(0x1003)
+                await Op(0x1002, [10])
+                text_handle = 1
+                info = (await Op(0x1008, [text_handle]))[0][0]
+                assert struct.unpack_from('<I', info, 8)[0] == len(canonical), (info.hex(), len(canonical))
                 assert (await Op(0x1009, [text_handle]))[0][0] == canonical
                 invalid = 'bad 😀'.encode()
                 dataset = bytearray(52)
                 struct.pack_into('<IHHI', dataset, 0, 0x10001, 0x3004, 0, len(invalid))
                 dataset += b'\10'+'BAD.txt'.encode('utf-16le')+b'\0\0\0\0\0'
-                await Op(0x100c, [0x10001, 0x10002], dataset)
+                bad_response = (await Op(0x100c, [0x10001, 0x10002], dataset))[1]
+                bad_handle = struct.unpack('<III', bad_response)[2]
                 await Op(0x100d, payload=invalid, want=0xa806)
-                # Cancellation must remove a native editable staging file too.
+                assert (await Op(0x1009, [bad_handle]))[0][0] == b''
+                # Cancellation leaves an empty native plain file.
                 struct.pack_into('<I', dataset, 8, 4096)
                 await Op(0x100c, [0x10001, 0x10002], dataset)
                 tid += 1
@@ -254,10 +267,40 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
                 assert (await Op(0x1009, [2]))[0][0] == raw_before
             else:
                 await Op(0x100b, [1], want=0x2005)
+            if access == 'w':
+                for recovery_case in range(1, 3+1):
+                    if recovery_case == 3:
+                        # Leave most of a raw download queued in the device.
+                        tid += 1
+                        await host.BulkOut(struct.pack('<IHHII', 16, 1, 0x1009, tid, 2))
+                        first = await host.Packet(5, 1)
+                        assert len(first) == 64 and struct.unpack_from('<I', first)[0] > 64
+                    else:
+                        dataset = bytearray(52)
+                        struct.pack_into('<IHHI', dataset, 0, 0x10001, 0x3004, 0, 4096)
+                        name = 'LOST.txt'
+                        dataset += bytes([len(name)+1])+name.encode('utf-16le')+b'\0\0\0\0\0'
+                        await Op(0x100c, [0x10001, 0x10002], dataset)
+                        tid += 1
+                        await host.BulkOut(struct.pack('<IHHI', 12, 1, 0x100d, tid))
+                        await host.BulkOut(struct.pack('<IHHI', 4108, 2, 0x100d, tid)+b'x'*256)
+                    (run/f'reopen-request{recovery_case}').touch()
+                    await WaitFile(run/f'reopen-ready{recovery_case}', proc, 60)
+                    await host.Request(2)
+                    async with asyncio.timeout(15):
+                        while not (await host.Request(0))[1][1]:
+                            await asyncio.sleep(.002)
+                    await host.Control(0x80, 6, 0x100, n=18)
+                    await host.Control(0, 5, 7)
+                    await host.Control(0, 9, 1)
+                    # No old session survives; opening a fresh one rebuilds IDs.
+                    await Op(0x1007, [0xffffffff, 0, 0], want=0x2003)
+                    await Op(0x1002, [3+recovery_case])
+                    assert (await Op(0x1009, [1]))[0][0] == native_text
             await Op(0x1003)
             # Keep VBUS attached while Esc releases callback/controller ownership.
             (run/'stop').touch()
-            await WaitFile(run/'passed', proc, 20)
+            await WaitFile(run/'passed', proc, 60)
             await asyncio.to_thread(proc.wait, timeout=10)
             rom = (roms/'os3kneorom.os3kos').read_bytes()
             usb_title = ('PTP' if personality == 'p' else 'MTP')+' file transfer '+('(read/write)' if access == 'w' else '(read only)')
@@ -274,7 +317,8 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
             if access == 'w':
                 info = json.loads((run/'file-state.json').read_text())
                 assert info['tag'] == 255
-                rows = [f"SOURCE  {info['size']}B ID:{info['id']:04X} Tag:00FF"]
+                rows = [f"SOURCE  {info['size']}B ID:{info['id']:04X} Tag:00FF",
+                        f"LOST  0B ID:{info['lost_id']:04X} Tag:00FF"]
                 selected = 0
             else:
                 rows, selected = ['No files'], None
@@ -285,7 +329,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
                 reference.save(expected)
                 compare([run/(name+'.lcd.json')], expected, run/(name+'-bitmap'))
             print(f'PASS Neo {personality.upper()} access={access} owner={owner_id:04X}: '
-                  'native codecs, raw isolation, 64-byte packets, Esc and callback restoration')
+                  'plain uploads, native codecs, raw isolation, 64-byte packets, interrupted-transfer recovery, Esc and callback restoration')
         finally:
             server.close()
             await server.wait_closed()
@@ -315,7 +359,7 @@ async def Main():
     for line in subprocess.check_output([str(nm), '-P', str(HERE.parent/'build/FileManager.elf')],
                                         text=True).splitlines():
         fields = line.split()
-        if fields[0] in ('g_state', 'g_active', 'g_stats', 'g_startError', 'g_savedCallback', 'g_savedMask', 'g_irqEntry', 'g_irqCount', 'g_irqSr', 'g_events', 'g_irqFlags', 'UsbNeoStart', 'ProcessMessage', 'g_ptp', 'g_writable', 'g_raw'):
+        if fields[0] in ('g_state', 'g_owned', 'g_ownershipCookie', 'ProcessMessage', 'g_active', 'g_stats', 'g_startError', 'g_savedCallback', 'g_savedMask', 'g_irqEntry', 'g_irqCount', 'g_irqSr', 'g_events', 'g_irqFlags', 'UsbStart', 'UsbStop', 'UsbNeoStart', 'UsbNeoStop', 'UsbNeoRecover', 'ProcessMessage', 'g_ptp', 'g_writable', 'g_raw'):
             symbols[fields[0]] = int(fields[2], 16)
     with (contextlib.nullcontext(str(args.output.resolve())) if args.output else
           tempfile.TemporaryDirectory(prefix='file-manager-usb-neo-')) as tmp:

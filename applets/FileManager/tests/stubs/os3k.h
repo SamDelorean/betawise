@@ -12,6 +12,14 @@ typedef struct { TextEditor_t* editor; uint32_t offset; uint8_t flags; } TextSca
 #define TEXT_POSITION_START 0
 #define TEXT_BYTES_PLAIN 1
 #define FILE_OPEN_KEEP_POSITION 0
+#define FILE_SEEK_START 0
+#define FILE_WRITE_APPEND 1
+#define FILE_WRITE_OVERWRITE 3
+uint32_t AppletFindById(uint16_t);
+int32_t FileSeek(uint16_t, int32_t, unsigned);
+int32_t FileReadBuffer(uint16_t, void*, uint32_t);
+char* FileAccessName(uint16_t, char*, uint8_t);
+int32_t FileAccessPassword(uint16_t, char*, uint8_t);
 int32_t TextEditorInit(TextEditor_t*, uint16_t, unsigned, uint32_t,
                        uint16_t, uint16_t, uint16_t, uint16_t);
 int32_t TextScanInit(TextEditor_t*, TextScan_t*, unsigned);
@@ -28,5 +36,9 @@ int32_t FileCreate(uint8_t, const char*, uint32_t, uint32_t);
 int32_t FileDelete(uint16_t);
 int32_t FileWriteBuffer(uint16_t, const void*, uint32_t, uint32_t);
 uint32_t FileGetFreeSpace(void);
+uint32_t FileGetUnusedCapacity(uint16_t);
 int32_t FileTestFlags(uint16_t, uint32_t);
+void* FileBindState(uint16_t, void**, uint32_t*, uint32_t*, uint32_t*);
+int32_t FileSetCurrentLength(int32_t);
+int32_t FileUpdateFlags(uint16_t, uint32_t, uint8_t);
 #endif

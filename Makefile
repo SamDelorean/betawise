@@ -32,6 +32,8 @@ check: os3k
 	python3 -m unittest discover -s tests/fonts -p 'test_*.py'
 	python3 -m unittest discover -s tests/mame/asneo -p 'test_*.py'
 	python3 tests/ui/check-small-list.py
+	python3 applets/FileManager/tests/check-usb.py
+	FILE_MANAGER_PACKET_SIZE=64 python3 applets/FileManager/tests/check-usb.py
 	+$(MAKE) all
 	CROSS_COMPILE="$(CROSS_COMPILE)" python3 tests/fonts/check_minimal_fonts.py
 	python3 tests/toolchain/check-images.py
