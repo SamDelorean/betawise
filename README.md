@@ -19,6 +19,7 @@ Start here when using or auditing the reconstructed ABI:
 * [SYS_A248 consolidation](docs/sys-a248-closure.md) — A248 developer-facing SDK contract: read-only global file-password-protection state getter, byte-only return contract, neutral-name policy, direct A-line exposure and regression guidance.
 * [Dialog API closure](docs/dialog-api-closure.md) — consolidated A0F0–A110 menu/dialog contract: item metadata, marker/shortcut/file-size behavior, layout, navigation, exit ordering and getter invariants.
 * [Battery API closure](docs/battery-api-closure.md) — A138 / `ShowBatteryPercentage`, including zero-vs-timed modes, units, cross-ROM evidence and historical ABI evolution.
+* [OS3K Dana SD services](docs/dana-sd-services.md) — Dana-only SD card services (`os3k/dana.h`, `trap #8`). Designed for OS3K Dana, not reconstructed; kept outside the System 3 A-line table, with a hardware guard that returns `DANA_E_NOT_DANA` on AS3000/NEO/NEO2.
 
 Detailed evidence and closure notes:
 

@@ -203,3 +203,14 @@ Evidence is normally assembled from several independent layers:
 Destructive operations are documented explicitly. File/clipboard/password
 experiments should use disposable emulator state before hardware. No ROM image,
 proprietary binary, password or user data belongs in this repository.
+
+## OS3K Dana extensions (not System 3)
+
+These interfaces are designed for OS3K Dana (System 3 adapted to the
+AlphaSmart Dana) rather than reconstructed from firmware, so the evidence
+levels above do not apply. They use `trap #8`, never A-line numbers, and their
+public wrappers refuse to run on machines without the OS3K Dana signature.
+
+| Trap / service | Identity | Status | Documentation |
+| --- | --- | --- | --- |
+| `trap #8`, `d0` = 0..4 | `DanaApiVersion`, `DanaSdMount`, `DanaSdUnmount`, `DanaSdList`, `DanaSdRead` (`os3k/dana.h`) | DEFINED, interface version 1 | [`dana-sd-services.md`](dana-sd-services.md) |
