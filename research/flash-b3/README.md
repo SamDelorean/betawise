@@ -128,3 +128,12 @@ self-update uncertainty and independent manual-updater entry.
 [First-slot installation and scanner checks](first-slot-installation.md) corrects
 the AS3000 start offset, sizes the protected extent by chip geometry, and records
 native validation rules and host-tool placement/upgrade limitations.
+
+## Native caller discovery and physical chip check
+
+The [syscall/boot caller audit](native-callers.md) traces private program and
+erase/query services from identified public entries and boot callers on all
+three original ROMs. The [cached chip reader](chip-info/README.md) supplies an
+eight-byte Neo13 DebugTool routine that reads existing RAM identification data,
+with a source build and disposable CPU test. Neither follow-up invokes a native
+flash-writing service or qualifies a production backend.

@@ -150,3 +150,17 @@ records successful cold-boot trampolines through the NEO13 SmallROM candidate,
 and normal-firmware entry jumps on AS3000 and NEO05. These are control-flow
 experiments on prepatched disposable images, not physical programming or a
 recovery implementation. Raw traces, hashes and a reproducer are included.
+
+## Syscall/boot caller follow-up
+
+The [hash-pinned caller audit](native-callers.md) now roots the programmer in
+public A134/BatteryDiagnostic on all three ROMs, and additionally in
+A2B8/CallSysInt's contrast-initialization branch on Neo13. It also traces each
+erase/query wrapper from boot. These are code-discovery anchors, not permission
+to invoke calibration/initialization for arbitrary flash work. The SR mask and
+restore helper instructions are now decoded and checked; full worker ABI,
+status/error and physical-chip qualification remain outstanding.
+
+For Neo13 System 3.15, the [eight-byte cached chip reader](chip-info/README.md)
+reads boot's identification word without issuing any flash commands. This is
+version-specific cached information, not a live manufacturer/CFI query.
