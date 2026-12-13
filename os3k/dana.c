@@ -20,20 +20,29 @@ DEFINE_DANACALL(1, _Dana_SdMount);
 DEFINE_DANACALL(2, _Dana_SdUnmount);
 DEFINE_DANACALL(3, _Dana_SdList);
 DEFINE_DANACALL(4, _Dana_SdRead);
+DEFINE_DANACALL(5, _Dana_SdMakeDir);
+DEFINE_DANACALL(6, _Dana_SdDelete);
+DEFINE_DANACALL(7, _Dana_SdCreate);
+DEFINE_DANACALL(8, _Dana_SdWrite);
+DEFINE_DANACALL(9, _Dana_SdClose);
 
 #define DANA_TRAP_VECTOR    ((const uint32_t * const *)0xA0)  /* trap #8 */
 #define DANA_SIGNATURE      0x44414E41UL                       /* 'DANA' */
 
 /* OS3K Dana places { 'DANA', interface version } just before its handler.
  * A NEO leaves trap #8 at its default exception handler, which never has it. */
-bool DanaIsPresent(void) {
+static uint32_t DanaInterfaceVersion(void) {
     const uint32_t *handler = *DANA_TRAP_VECTOR;
     uint32_t address = (uint32_t)handler;
 
-    if((address & 1) || address < 0x400) {
-        return false;
+    if((address & 1) || address < 0x400 || handler[-2] != DANA_SIGNATURE) {
+        return 0;
     }
-    return handler[-2] == DANA_SIGNATURE && handler[-1] >= 1;
+    return handler[-1];
+}
+
+bool DanaIsPresent(void) {
+    return DanaInterfaceVersion() >= 1;
 }
 
 int32_t DanaApiVersion(void) {
@@ -54,4 +63,25 @@ int32_t DanaSdList(const char *folder, DanaFileInfo_t *entries, uint16_t max) {
 
 int32_t DanaSdRead(const DanaFileInfo_t *file, uint32_t offset, void *buffer, uint32_t len) {
     return DanaIsPresent() ? _Dana_SdRead(file, offset, buffer, len) : DANA_E_NOT_DANA;
+}
+
+/* Version 2 services: also refused (without trapping) by a version 1 layer. */
+int32_t DanaSdMakeDir(const char *name) {
+    return DanaInterfaceVersion() >= 2 ? _Dana_SdMakeDir(name) : DANA_E_NOT_DANA;
+}
+
+int32_t DanaSdDelete(const char *folder, const char *name) {
+    return DanaInterfaceVersion() >= 2 ? _Dana_SdDelete(folder, name) : DANA_E_NOT_DANA;
+}
+
+int32_t DanaSdCreate(const char *folder, const char *name) {
+    return DanaInterfaceVersion() >= 2 ? _Dana_SdCreate(folder, name) : DANA_E_NOT_DANA;
+}
+
+int32_t DanaSdWrite(int32_t handle, const void *buffer, uint32_t len) {
+    return DanaInterfaceVersion() >= 2 ? _Dana_SdWrite(handle, buffer, len) : DANA_E_NOT_DANA;
+}
+
+int32_t DanaSdClose(int32_t handle) {
+    return DanaInterfaceVersion() >= 2 ? _Dana_SdClose(handle) : DANA_E_NOT_DANA;
 }

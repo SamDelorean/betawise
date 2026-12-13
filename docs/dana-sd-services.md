@@ -2,7 +2,7 @@
 
 ## Status
 
-**DEFINED — OS3K Dana extension, interface version 1.** This is not a
+**DEFINED — OS3K Dana extension, interface version 2** (1 = read, 2 adds writing). This is not a
 reconstructed System 3 interface: it was designed for OS3K Dana (System 3
 adapted to the AlphaSmart Dana), so the reconstruction confidence levels used
 elsewhere in `docs/` do not apply. The contract below is the specification;
@@ -28,7 +28,7 @@ OS3K Dana places two long words immediately before its trap #8 handler:
 | Offset from handler | Value |
 | ---: | --- |
 | `-8` | `0x44414E41` (`'DANA'`) |
-| `-4` | interface version (`1`) |
+| `-4` | interface version (`2`) |
 
 `DanaIsPresent()` reads vector `0xA0`, rejects odd addresses and addresses
 below `0x400`, and checks both words. It calls nothing. Every public wrapper
@@ -54,9 +54,15 @@ in `d0`. Registers follow the usual C rules (`d0-d1/a0-a1` scratch).
 | 2 | `_Dana_SdUnmount` | `int32_t DanaSdUnmount(void)` |
 | 3 | `_Dana_SdList` | `int32_t DanaSdList(const char *folder, DanaFileInfo_t *entries, uint16_t max)` |
 | 4 | `_Dana_SdRead` | `int32_t DanaSdRead(const DanaFileInfo_t *file, uint32_t offset, void *buffer, uint32_t len)` |
+| 5 | `_Dana_SdMakeDir` | `int32_t DanaSdMakeDir(const char *name)` (v2) |
+| 6 | `_Dana_SdDelete` | `int32_t DanaSdDelete(const char *folder, const char *name)` (v2) |
+| 7 | `_Dana_SdCreate` | `int32_t DanaSdCreate(const char *folder, const char *name)` (v2) |
+| 8 | `_Dana_SdWrite` | `int32_t DanaSdWrite(int32_t handle, const void *buffer, uint32_t len)` (v2) |
+| 9 | `_Dana_SdClose` | `int32_t DanaSdClose(int32_t handle)` (v2) |
 
-Numbers from 5 upwards are reserved for OS3K Dana system tools and are not
-part of the public SDK. An unknown number returns `-1`.
+Numbers `0x40` and up are reserved for OS3K Dana system tools and are not
+part of the public SDK. Any other unknown number returns `-1`. Version 2
+wrappers check that the layer reports version 2 or later before trapping.
 
 ## Errors
 
@@ -67,6 +73,8 @@ part of the public SDK. An unknown number returns `-1`.
 | `-3` | `DANA_E_NOT_FOUND` | folder not found |
 | `-4` | `DANA_E_ARG` | invalid argument (NULL pointer, `max == 0`) |
 | `-5` | `DANA_E_SD` | no card, no FAT16/FAT32 file system, or I/O error |
+| `-7` | `DANA_E_FULL` | card full, or no free 8.3 alias for the name |
+| `-8` | `DANA_E_BUSY` | another file is already open for writing |
 
 ## Services
 
@@ -95,7 +103,21 @@ typedef struct _DanaFileInfo_t {
 
 **`DanaSdRead`** reads up to `len` bytes starting at `offset` of a file
 returned by `DanaSdList`, and returns the number of bytes read (`0` at end of
-file). It is read-only; there is no write service in version 1.
+file).
+
+**`DanaSdMakeDir`** (v2) creates a folder in the root, or does nothing if it
+exists.
+
+**`DanaSdDelete`** (v2) deletes a file of a root folder: its long-name
+entries, its 8.3 entry and its cluster chain. Folders are never deleted.
+
+**`DanaSdCreate` / `DanaSdWrite` / `DanaSdClose`** (v2) write one file at a
+time, in pieces of any size. An existing file with the same name is replaced
+when `DanaSdCreate` is called. Names longer than 8.3, or with lowercase
+letters, are stored as a long name plus an alias `BASIS~N.EXT`. Clusters are
+linked as they fill; the directory entry is written by `DanaSdClose`, so an
+interrupted write never leaves a half-written entry. A failed write, or
+`DanaSdUnmount` before closing, frees what was allocated.
 
 ## Validation status
 
@@ -103,10 +125,12 @@ file). It is read-only; there is no write service in version 1.
 | --- | --- | --- |
 | Library and probe build | `make -C os3k clean all`, `DanaSdProbe` | see commit |
 | Mount, list, read on OS3K Dana | DANA-emu | pending |
+| Write/replace/delete (FAT12/16/32) | host build of the OS3K Dana FAT code + `fsck.fat`/mtools | pass (layer side) |
+| Write services on OS3K Dana | DANA-emu | pending |
 | Guard on NEO (`Not OS3K Dana`, no trap) | NEO emulator | pending |
 | Physical Dana | — | not run (no hardware yet) |
 
 ## Not covered yet
 
-Second SD slot, writing files, touch screen, Wi-Fi (Dana Wireless). Each will
+Second SD slot, subfolders below the root, touch screen, Wi-Fi (Dana Wireless). Each will
 get its own service numbers and documentation when it is designed.

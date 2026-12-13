@@ -213,4 +213,4 @@ public wrappers refuse to run on machines without the OS3K Dana signature.
 
 | Trap / service | Identity | Status | Documentation |
 | --- | --- | --- | --- |
-| `trap #8`, `d0` = 0..4 | `DanaApiVersion`, `DanaSdMount`, `DanaSdUnmount`, `DanaSdList`, `DanaSdRead` (`os3k/dana.h`) | DEFINED, interface version 1 | [`dana-sd-services.md`](dana-sd-services.md) |
+| `trap #8`, `d0` = 0..9 | `DanaApiVersion`, `DanaSdMount`, `DanaSdUnmount`, `DanaSdList`, `DanaSdRead`; v2: `DanaSdMakeDir`, `DanaSdDelete`, `DanaSdCreate`, `DanaSdWrite`, `DanaSdClose` (`os3k/dana.h`) | DEFINED, interface version 2 | [`dana-sd-services.md`](dana-sd-services.md) |

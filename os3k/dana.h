@@ -19,7 +19,8 @@
  * called and they return DANA_E_NOT_DANA. Applets should only use the public
  * wrappers.
  *
- * Status: DEFINED (OS3K Dana extension, interface version 1).
+ * Status: DEFINED (OS3K Dana extension, interface version 2:
+ * version 1 = read services, version 2 adds the write services).
  * See docs/dana-sd-services.md.
  */
 
@@ -29,6 +30,8 @@
 #define DANA_E_NOT_FOUND    (-3)    /* folder not found */
 #define DANA_E_ARG          (-4)    /* invalid argument */
 #define DANA_E_SD           (-5)    /* no card, no FAT file system, or I/O error */
+#define DANA_E_FULL         (-7)    /* card full, or no free 8.3 alias for the name */
+#define DANA_E_BUSY         (-8)    /* another file is already open for writing */
 
 #define DANA_ATTR_DIR       0x10    /* FAT directory attribute */
 
@@ -49,6 +52,11 @@ int32_t _Dana_SdMount(void);
 int32_t _Dana_SdUnmount(void);
 int32_t _Dana_SdList(const char *folder, DanaFileInfo_t *entries, uint32_t max);
 int32_t _Dana_SdRead(const DanaFileInfo_t *file, uint32_t offset, void *buffer, uint32_t len);
+int32_t _Dana_SdMakeDir(const char *name);
+int32_t _Dana_SdDelete(const char *folder, const char *name);
+int32_t _Dana_SdCreate(const char *folder, const char *name);
+int32_t _Dana_SdWrite(int32_t handle, const void *buffer, uint32_t len);
+int32_t _Dana_SdClose(int32_t handle);
 
 /* true only on OS3K Dana. Reads the trap #8 vector; calls nothing. */
 bool DanaIsPresent(void);
@@ -70,5 +78,27 @@ int32_t DanaSdList(const char *folder, DanaFileInfo_t *entries, uint16_t max);
 /* Reads up to `len` bytes from `offset` of a file listed by DanaSdList.
  * Returns the bytes read (0 at end of file) or a negative error. */
 int32_t DanaSdRead(const DanaFileInfo_t *file, uint32_t offset, void *buffer, uint32_t len);
+
+/* ---- Interface version 2: writing ---- */
+
+/* Creates a folder in the card root; does nothing if it already exists.
+ * Returns 0 or a negative error. */
+int32_t DanaSdMakeDir(const char *name);
+
+/* Deletes a file (never a folder) from a root folder ("" = root). */
+int32_t DanaSdDelete(const char *folder, const char *name);
+
+/* Starts writing a file in a root folder. One file at a time. An existing
+ * file with that name is replaced. Long names are kept (with an 8.3 alias).
+ * Returns a handle (> 0) or a negative error. The file appears on the card
+ * only after DanaSdClose(); DanaSdUnmount() before closing discards it. */
+int32_t DanaSdCreate(const char *folder, const char *name);
+
+/* Appends `len` bytes. Returns `len` or a negative error (the file is then
+ * discarded). */
+int32_t DanaSdWrite(int32_t handle, const void *buffer, uint32_t len);
+
+/* Finishes the file and writes its directory entry. */
+int32_t DanaSdClose(int32_t handle);
 
 #endif
