@@ -1,5 +1,5 @@
 INT = version.h
-OBJ = os3k.o syscall.o
+OBJ = os3k.o syscall.o dana.o
 TARGET = libos3k.a
 
 include ../Makefile.common
