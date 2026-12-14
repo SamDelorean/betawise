@@ -25,6 +25,9 @@ DEFINE_DANACALL(6, _Dana_SdDelete);
 DEFINE_DANACALL(7, _Dana_SdCreate);
 DEFINE_DANACALL(8, _Dana_SdWrite);
 DEFINE_DANACALL(9, _Dana_SdClose);
+DEFINE_DANACALL(10, _Dana_LcdSize);
+DEFINE_DANACALL(11, _Dana_LcdScroll);
+DEFINE_DANACALL(12, _Dana_LcdInvert);
 
 #define DANA_TRAP_VECTOR    ((const uint32_t * const *)0xA0)  /* trap #8 */
 #define DANA_SIGNATURE      0x44414E41UL                       /* 'DANA' */
@@ -84,4 +87,28 @@ int32_t DanaSdWrite(int32_t handle, const void *buffer, uint32_t len) {
 
 int32_t DanaSdClose(int32_t handle) {
     return DanaInterfaceVersion() >= 2 ? _Dana_SdClose(handle) : DANA_E_NOT_DANA;
+}
+
+/* Version 3 services. */
+int32_t DanaLcdGetSize(uint16_t *width, uint16_t *height) {
+    int32_t size;
+
+    if(DanaInterfaceVersion() < 3) {
+        return DANA_E_NOT_DANA;
+    }
+    if(!width || !height) {
+        return DANA_E_ARG;
+    }
+    size = _Dana_LcdSize();
+    *width = (uint16_t)((uint32_t)size >> 16);
+    *height = (uint16_t)size;
+    return 0;
+}
+
+int32_t DanaLcdScroll(int16_t rows) {
+    return DanaInterfaceVersion() >= 3 ? _Dana_LcdScroll(rows) : DANA_E_NOT_DANA;
+}
+
+int32_t DanaLcdInvert(bool on) {
+    return DanaInterfaceVersion() >= 3 ? _Dana_LcdInvert(on ? 1 : 0) : DANA_E_NOT_DANA;
 }

@@ -9,6 +9,7 @@ uint8_t g_CurRow;
 uint8_t g_CurCol;
 uint8_t g_MaxRow;
 uint8_t g_MaxCol;
+bool g_DanaLcd;
 
 void _OS3K_ClearScreen(void);
 void _OS3K_SetCursor(uint8_t row, uint8_t col, CursorMode_e cursor_mode);
@@ -30,11 +31,21 @@ struct Cursor_t {
 
 #define CURSOR_STRUCT ((struct Cursor_t*)0x5C68)
 
+// OS3K Dana has no ST7565 controllers: the terminal scrolls the frame buffer
+// (DanaLcdScroll, see SetCursor) and keeps the roll at 0, and the bell
+// inverts the panel (DanaLcdInvert). See docs/dana-sd-services.md.
 void _LCD_SetScreenRoll(uint16_t roll) {
+    if(g_DanaLcd) {
+        return;
+    }
     LCD_CMD_REG_LEFT = LCD_CMD_REG_RIGHT = LCD_CMD_START_LINE(roll);
 }
 
 void _LCD_AllPixOn(bool enable) {
+    if(g_DanaLcd) {
+        DanaLcdInvert(enable);
+        return;
+    }
     LCD_CMD_REG_LEFT = LCD_CMD_REG_RIGHT = LCD_CMD_ALL_PIX_ON(true);
 }
 
@@ -46,17 +57,25 @@ void BwProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
     switch(message) {
         case MSG_INIT:
             g_pCurFont = NULL;
-            // OS3K Dana: the extended-font terminal drives the NEO LCD
-            // controller directly (LCD_CMD_REG_LEFT/RIGHT), which the Dana
-            // does not have. There, text output stays with System 3.
-            if(DanaIsPresent()) {
-                break;
-            }
+            g_DanaLcd = false;
             _OS3K_CallSysInt(0, SYS_INT_GET_SYSTEM_FONT_PTR, &g_pCurFont);
             _OS3K_CallSysInt(0, SYS_INT_GET_LCD_WIDTH, &scratch);
             g_LcdWidth = scratch;
             _OS3K_CallSysInt(0, SYS_INT_GET_LCD_HEIGHT, &scratch);
             g_LcdHeight = scratch & ~1;
+            if(DanaIsPresent()) {
+                uint16_t width, height;
+                // OS3K Dana: whole logical screen, frame buffer scrolling.
+                // Without the display services (interface < 3) the terminal
+                // cannot scroll there, so text output stays with System 3.
+                if(DanaLcdGetSize(&width, &height) == 0) {
+                    g_DanaLcd = true;
+                    g_LcdWidth = width;
+                    g_LcdHeight = height & ~1;
+                } else {
+                    g_pCurFont = NULL;
+                }
+            }
             break;
 
         case MSG_SETFOCUS:
@@ -108,15 +127,23 @@ void SetCursor(uint8_t row, uint8_t col, CursorMode_e cursor_mode) {
     if(row < 1 || row > g_MaxRow) {
         if(row < 1) {
             row = 1;
-            g_CurLcdRoll -= g_pCurFont->height;
-            if(g_CurLcdRoll < 0) {
-                g_CurLcdRoll += g_LcdHeight;
+            if(g_DanaLcd) {
+                DanaLcdScroll(-(int16_t)g_pCurFont->height);
+            } else {
+                g_CurLcdRoll -= g_pCurFont->height;
+                if(g_CurLcdRoll < 0) {
+                    g_CurLcdRoll += g_LcdHeight;
+                }
             }
         } else {
             row = g_MaxRow;
-            g_CurLcdRoll += g_pCurFont->height;
-            if(g_CurLcdRoll >= g_LcdHeight) {
-                g_CurLcdRoll -= g_LcdHeight;
+            if(g_DanaLcd) {
+                DanaLcdScroll(g_pCurFont->height);
+            } else {
+                g_CurLcdRoll += g_pCurFont->height;
+                if(g_CurLcdRoll >= g_LcdHeight) {
+                    g_CurLcdRoll -= g_LcdHeight;
+                }
             }
         }
         _LCD_SetScreenRoll(g_CurLcdRoll);

@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 /*
- * OS3K Dana hardware services (SD card) for SmartApplets.
+ * OS3K Dana hardware services (SD card, display) for SmartApplets.
  *
  * This is NOT a reconstructed System 3 interface. The AlphaSmart Dana has
  * hardware that the AlphaSmart 3000 / NEO / NEO2 do not (SD slots, touch
@@ -19,8 +19,9 @@
  * called and they return DANA_E_NOT_DANA. Applets should only use the public
  * wrappers.
  *
- * Status: DEFINED (OS3K Dana extension, interface version 2:
- * version 1 = read services, version 2 adds the write services).
+ * Status: DEFINED (OS3K Dana extension, interface version 3:
+ * version 1 = SD read services, version 2 adds the SD write services,
+ * version 3 adds the display services).
  * See docs/dana-sd-services.md.
  */
 
@@ -57,6 +58,9 @@ int32_t _Dana_SdDelete(const char *folder, const char *name);
 int32_t _Dana_SdCreate(const char *folder, const char *name);
 int32_t _Dana_SdWrite(int32_t handle, const void *buffer, uint32_t len);
 int32_t _Dana_SdClose(int32_t handle);
+int32_t _Dana_LcdSize(void);
+int32_t _Dana_LcdScroll(int32_t rows);
+int32_t _Dana_LcdInvert(uint32_t on);
 
 /* true only on OS3K Dana. Reads the trap #8 vector; calls nothing. */
 bool DanaIsPresent(void);
@@ -100,5 +104,25 @@ int32_t DanaSdWrite(int32_t handle, const void *buffer, uint32_t len);
 
 /* Finishes the file and writes its directory entry. */
 int32_t DanaSdClose(int32_t handle);
+
+/* ---- Interface version 3: display ----
+ *
+ * The Dana panel is driven by the VZ LCD controller from a frame buffer; it
+ * has no NEO ST7565 controllers (LCD_CMD_REG_LEFT/RIGHT), so applets must not
+ * write those registers there. System 3 drawing calls (DrawBitmap, RasterOp,
+ * ...) work on the whole logical screen these services describe. */
+
+/* Logical screen size in pixels (560x160 on OS3K Dana). Returns 0 or a
+ * negative error. */
+int32_t DanaLcdGetSize(uint16_t *width, uint16_t *height);
+
+/* Moves the screen contents up (`rows` > 0) or down (`rows` < 0) by that many
+ * pixel rows; the rows left free are cleared. This replaces the NEO start-line
+ * roll. Returns 0 or a negative error. */
+int32_t DanaLcdScroll(int16_t rows);
+
+/* Shows the screen inverted (true) or normal (false). The frame buffer is not
+ * changed. Used for the visual bell. */
+int32_t DanaLcdInvert(bool on);
 
 #endif

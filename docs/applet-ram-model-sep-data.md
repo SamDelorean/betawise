@@ -55,8 +55,8 @@ listed), the second places it; `objcopy --update-section .data.reloc` fills it.
   and does not link yet.
 * OS3K Dana: the library's extended-font terminal drives the NEO LCD controller
   directly (`LCD_CMD_REG_LEFT/RIGHT`, 0x01000000/0x01008000), which the Dana
-  does not have; on the Dana (`DanaIsPresent()`) `MSG_INIT` leaves it off and
-  text output stays with System 3.
+  does not have; there it uses the display services instead (see
+  `docs/dana-sd-services.md`, "Display (v3)").
 
 ## Validation
 
@@ -64,4 +64,5 @@ listed), the second places it; `objcopy --update-section .data.reloc` fills it.
 | --- | --- |
 | DanaSdProbe, HelloWorld, SD Manager, Restore Palm build | PASS |
 | SD Manager in DANA-emu (OS3K Dana in RAM): init, menus, AlphaWord file list, copy to SD | PASS |
+| DanaTerminalProbe in DANA-emu: 10 rows of 16 px, scrolls to `Line 6`..`END`, no NEO LCD writes | PASS |
 | Same applets with the old -mpcrel model | FAIL: fault at 0x00427B16 during "Initializing Applet" |

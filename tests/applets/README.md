@@ -15,3 +15,5 @@ Current probes:
 - `DialogProbe` — A0F4 / dialog item indexing, IDs, and shortcut behavior.
 - `BatteryProbe` — A138 / baseline interactive battery display.
 - `FileIOProbe` — A190/A194/A198/A19C/A1C8/A1CC dynamic File API regression.
+- `DanaSdProbe` — OS3K Dana SD services (`dana.h`, trap #8).
+- `DanaTerminalProbe` — extended-font terminal on OS3K Dana (display services, `dana.h` v3).

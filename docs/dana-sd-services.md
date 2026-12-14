@@ -2,14 +2,14 @@
 
 ## Status
 
-**DEFINED — OS3K Dana extension, interface version 2** (1 = read, 2 adds writing). This is not a
+**DEFINED — OS3K Dana extension, interface version 3** (1 = SD read, 2 adds SD writing, 3 adds the display services). This is not a
 reconstructed System 3 interface: it was designed for OS3K Dana (System 3
 adapted to the AlphaSmart Dana), so the reconstruction confidence levels used
 elsewhere in `docs/` do not apply. The contract below is the specification;
 the OS3K Dana hardware layer implements it.
 
 Public declarations: `os3k/dana.h`. Library code: `os3k/dana.c`.
-Regression probe: `tests/applets/DanaSdProbe/`.
+Regression probes: `tests/applets/DanaSdProbe/` (SD), `tests/applets/DanaTerminalProbe/` (display, terminal).
 
 ## Why `trap #8` and not new A-line numbers
 
@@ -28,7 +28,7 @@ OS3K Dana places two long words immediately before its trap #8 handler:
 | Offset from handler | Value |
 | ---: | --- |
 | `-8` | `0x44414E41` (`'DANA'`) |
-| `-4` | interface version (`2`) |
+| `-4` | interface version (`3`) |
 
 `DanaIsPresent()` reads vector `0xA0`, rejects odd addresses and addresses
 below `0x400`, and checks both words. It calls nothing. Every public wrapper
@@ -59,6 +59,9 @@ in `d0`. Registers follow the usual C rules (`d0-d1/a0-a1` scratch).
 | 7 | `_Dana_SdCreate` | `int32_t DanaSdCreate(const char *folder, const char *name)` (v2) |
 | 8 | `_Dana_SdWrite` | `int32_t DanaSdWrite(int32_t handle, const void *buffer, uint32_t len)` (v2) |
 | 9 | `_Dana_SdClose` | `int32_t DanaSdClose(int32_t handle)` (v2) |
+| 10 | `_Dana_LcdSize` | `int32_t DanaLcdGetSize(uint16_t *width, uint16_t *height)` (v3) |
+| 11 | `_Dana_LcdScroll` | `int32_t DanaLcdScroll(int16_t rows)` (v3) |
+| 12 | `_Dana_LcdInvert` | `int32_t DanaLcdInvert(bool on)` (v3) |
 
 Numbers `0x40` and up are reserved for OS3K Dana system tools and are not
 part of the public SDK. Any other unknown number returns `-1`. Version 2
@@ -118,6 +121,30 @@ letters, are stored as a long name plus an alias `BASIS~N.EXT`. Clusters are
 linked as they fill; the directory entry is written by `DanaSdClose`, so an
 interrupted write never leaves a half-written entry. A failed write, or
 `DanaSdUnmount` before closing, frees what was allocated.
+
+### Display (v3)
+
+The Dana panel is driven by the MC68VZ328 LCD controller from a frame buffer.
+It has none of the NEO's two ST7565 controllers, so the registers in `os3k.h`
+(`LCD_CMD_REG_LEFT/RIGHT`, `LCD_DATA_REG_LEFT/RIGHT`) must not be written
+there. System 3's drawing calls work on the whole logical screen.
+
+**`DanaLcdGetSize`** returns the logical screen size: 560×160 on OS3K Dana.
+The raw entry returns `width << 16 | height`.
+
+**`DanaLcdScroll`** moves the screen contents up (`rows` > 0) or down
+(`rows` < 0) by that many pixel rows and clears the rows left free. It takes
+the place of the NEO start-line roll; returns `-4` for `0` or a full screen.
+
+**`DanaLcdInvert`** shows the screen inverted or normal without touching the
+frame buffer (LCD controller pixel polarity).
+
+The library's extended-font terminal (`putchar`/`puts` on `stdout`, see
+`os3k.c`) uses these services on OS3K Dana: it takes the size from
+`DanaLcdGetSize` (93×10 cells with the 6×16 system font), scrolls with
+`DanaLcdScroll` instead of the start-line roll, and the bell (`\a`) flashes
+the screen with `DanaLcdInvert`. Below interface 3 it leaves text output to
+System 3.
 
 ## Validation status
 
