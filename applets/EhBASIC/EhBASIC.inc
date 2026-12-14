@@ -3,6 +3,7 @@
 
 		.section .bss		| start of RAM
 
+		.globl	ram_base
 ram_base:
 LAB_WARM:	ds.w	1			| BASIC warm start entry point
 Wrmjpv:	ds.l	1			| BASIC warm start jump vector
