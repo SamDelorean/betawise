@@ -7,8 +7,11 @@ AS = $(CROSS_COMPILE)as
 LD = $(CROSS_COMPILE)ld
 AR = $(CROSS_COMPILE)ar
 OBJCOPY = $(CROSS_COMPILE)objcopy
+READELF = $(CROSS_COMPILE)readelf
 ASFLAGS = --pcrel
-CFLAGS = -mpcrel -fomit-frame-pointer -ffixed-a5 -fshort-enums
+# Stock-toolchain ABI (betawise commit 27f0ef9): -msep-data makes A5 the GOT
+# base; os3k/crt0.S fills the GOT and .data in the applet's A5 RAM block.
+CFLAGS = -msep-data -fomit-frame-pointer -ffixed-a5 -fshort-enums
 CFLAGS += -Os -I"$(TOP)/os3k" -ffunction-sections -fdata-sections
 LDFLAGS = -static -T "$(TOP)/os3k/os3k.lds" -L"$(TOP)/os3k" -los3k
 LDFLAGS += --gc-sections
@@ -23,9 +26,18 @@ ARFLAGS = rcs
 %.a : $(OBJ)
 	$(AR) $(ARFLAGS) $@ $^
 
+# R_68K_32 fields in the RAM sections (link address >= 0x80000000) form the
+# relocation list that crt0.S applies; ROM fields (e.g. the header) are not
+# listed. Two passes, as in m68k-elf/tests/build.sh: size, then contents.
+OS3K_RELOCS = $(READELF) -rW $(1) | awk '$$3 == "R_68K_32" && $$1 ~ /^8/ {print $$1}'
+
 %.OS3KApp : $(OBJ)
-	$(LD) $^ $(LDFLAGS) -o $@
-	$(OBJCOPY) -O binary $@ $@
+	$(LD) $^ $(LDFLAGS) --emit-relocs --defsym __reloc_size__=0 -o $@.elf
+	$(LD) $^ $(LDFLAGS) --emit-relocs --defsym __reloc_size__=$$(( $$($(call OS3K_RELOCS,$@.elf) | wc -l) * 4 )) -o $@.elf
+	{ $(call OS3K_RELOCS,$@.elf); echo 00000000; } | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read().replace("\n", "")))' > $@.reloc
+	$(OBJCOPY) --update-section .data.reloc=$@.reloc $@.elf
+	$(OBJCOPY) -O binary $@.elf $@
+	rm -f $@.elf $@.reloc
 
 .PHONY: all clean $(SUBDIRS)
 

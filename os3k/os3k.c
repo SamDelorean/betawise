@@ -1,4 +1,5 @@
 #include "os3k.h"
+#include "dana.h"
 
 FontHeader_t* g_pCurFont;
 uint16_t g_LcdWidth;
@@ -45,6 +46,12 @@ void BwProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
     switch(message) {
         case MSG_INIT:
             g_pCurFont = NULL;
+            // OS3K Dana: the extended-font terminal drives the NEO LCD
+            // controller directly (LCD_CMD_REG_LEFT/RIGHT), which the Dana
+            // does not have. There, text output stays with System 3.
+            if(DanaIsPresent()) {
+                break;
+            }
             _OS3K_CallSysInt(0, SYS_INT_GET_SYSTEM_FONT_PTR, &g_pCurFont);
             _OS3K_CallSysInt(0, SYS_INT_GET_LCD_WIDTH, &scratch);
             g_LcdWidth = scratch;
