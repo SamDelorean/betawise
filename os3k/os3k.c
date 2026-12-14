@@ -1,13 +1,26 @@
 #include "os3k.h"
 
-FontHeader_t* g_pCurFont;
-uint16_t g_LcdWidth;
-uint16_t g_LcdHeight;
-int16_t g_CurLcdRoll;
-uint8_t g_CurRow;
-uint8_t g_CurCol;
-uint8_t g_MaxRow;
-uint8_t g_MaxCol;
+// Library state lives in the applet's A5 RAM block (see OS3K_GLOBAL).
+struct BwRuntime_t {
+    FontHeader_t* pCurFont;
+    uint16_t lcdWidth;
+    uint16_t lcdHeight;
+    int16_t curLcdRoll;
+    uint8_t curRow;
+    uint8_t curCol;
+    uint8_t maxRow;
+    uint8_t maxCol;
+};
+static struct BwRuntime_t g_bw;
+#define BW OS3K_GLOBAL(g_bw)
+#define g_pCurFont (BW.pCurFont)
+#define g_LcdWidth (BW.lcdWidth)
+#define g_LcdHeight (BW.lcdHeight)
+#define g_CurLcdRoll (BW.curLcdRoll)
+#define g_CurRow (BW.curRow)
+#define g_CurCol (BW.curCol)
+#define g_MaxRow (BW.maxRow)
+#define g_MaxCol (BW.maxCol)
 
 void _OS3K_ClearScreen(void);
 void _OS3K_SetCursor(uint8_t row, uint8_t col, CursorMode_e cursor_mode);

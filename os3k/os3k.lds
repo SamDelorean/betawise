@@ -7,6 +7,7 @@ OUTPUT_FORMAT(elf32-m68k)
 SECTIONS
 {
     . = 0x0;
+    __os3k_image_base = .;
     .text : {
         KEEP(*(os3k_header))
         KEEP(*(.text.BwProcessMessage))
