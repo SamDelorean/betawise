@@ -466,20 +466,6 @@ typedef struct _FontHeader_t {
 extern char __os3k_rom_size;
 extern char __os3k_bss_size;
 
-// Applet globals (.bss) are linked at offset 0 of the RAM block that System 3
-// allocates from the header's ramUsage and installs in A5 before each message.
-// The stock -mpcrel toolchain addresses them PC-relative, i.e. inside the
-// applet image (on top of its own header). OS3K_A5_DATA() turns such an address
-// into the runtime address in the A5 block; OS3K_GLOBAL(var) is the lvalue.
-// Use it for every global or static variable with storage in .bss.
-extern char __os3k_image_base;
-static inline void* OS3K_A5_DATA(const void* pcrel_addr) {
-    char* a5;
-    __asm__ ("move.l %%a5,%0" : "=r"(a5));
-    return a5 + ((const char*)pcrel_addr - &__os3k_image_base);
-}
-#define OS3K_GLOBAL(var) (*(__typeof__(&(var)))OS3K_A5_DATA(&(var)))
-
 #define APPLET_HEADER_BEGIN \
     const AppletHeader_t __header __attribute__ ((section("os3k_header"))) = { \
         .signature = 0xC0FFEEAD, \
