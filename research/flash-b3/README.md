@@ -128,8 +128,7 @@ tests](../../applets/FileManager/tests/native-flash/README.md) and
 their limitations. These earlier experiments use disposable MAME images.
 
 [Self-contained SmallROM placement](smallrom-recovery.md) records bit-clear
-candidate targets for all three available SmallROM images, unconfirmed physical
-tail space, and the firmware-update hazard of a SmallROM-to-full-ROM hook.
+candidate targets for all three available SmallROM images, [blank tails observed on two units](archive-layout-alternatives.md), and the firmware-update hazard of a SmallROM-to-full-ROM hook.
 
 [Bus width and USB repair boundaries](usb-repair-and-width.md) distinguishes
 byte/word part capabilities, firmware-mediated segment uploads, SmallROM

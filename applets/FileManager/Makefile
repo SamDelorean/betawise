@@ -1,5 +1,5 @@
 OBJ = build/FileManager.o build/Flash.o build/FlashWorker.o \
-      build/FlashEngine.o \
+      build/FlashEngine.o build/FlashCatalog.o build/FirmwareDiscovery.o build/BootstrapInstall.o build/AppletWalk.o \
       build/Usb.o build/UsbNeo.o build/UsbUpload.o build/Mtp.o build/UsbFiles.o build/UsbText.o
 TARGET = build/FileManager.OS3KApp
 
@@ -17,3 +17,13 @@ build/FlashBlob.h: build-flash-worker.py FlashEngineWorker.c FlashEngine.h $(OS3
 
 build/FlashEngine.o: FlashEngine.c FlashEngine.h build/FlashBlob.h
 build/FlashEngine.o: CFLAGS += -Ibuild
+
+build/AppletWalk.o: AppletWalk.h
+
+build/BootstrapBlob.h: build-bootstrap.py RecoveryBootstrap.c RecoveryBootstrap.S RecoveryBootstrap.h Recovery.c Recovery.h $(OS3K_COMPILER_STAMP)
+	python3 build-bootstrap.py build
+
+build/BootstrapInstall.o: BootstrapInstall.c BootstrapInstall.h build/BootstrapBlob.h
+build/BootstrapInstall.o: CFLAGS += -Ibuild
+build/FlashCatalog.o: FlashCatalog.h FlashEngine.h
+build/FirmwareDiscovery.o: FirmwareDiscovery.h BootstrapInstall.h AppletWalk.h

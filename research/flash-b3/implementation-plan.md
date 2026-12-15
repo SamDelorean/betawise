@@ -43,7 +43,7 @@ cover the first step. Hardware programming remains unqualified.
    copied to the stack. Audit relocations and helper dependencies. Verify odd
    writes, unchanged data, preflight failure, geometry transitions, status errors,
    late/stuck polling, read-array restoration and SR/CSA preservation.
-2. **[Recovery contract](recovery-contract.md) and compaction prototype.** Prove journal commit/retry,
+2. **[Recovery contract and compaction prototype](recovery-contract.md).** Prove journal commit/retry,
    scratch reuse, multi-sector movement, FileManager-copy availability, catalog
    repair, prior-startup restoration and final INIT before freezing bootstrap.
    Find recovery state without depending on an intact applet chain. Keep a
@@ -52,7 +52,7 @@ cover the first step. Hardware programming remains unqualified.
    Restore the complete catalog before applet-wide INIT. Preserve full-init
    magic and file RAM. Qualify real SmallROM handoff, vendor updater and both
    retained/lost-RAM cases before introducing an installer.
-3. **Installer.** Discover unique structural patterns and derive addresses
+3. **[Installer](bootstrap-installer.md).** Discover unique structural patterns and derive addresses
    from the current ROM; no per-version address tables. Cross-check bounds,
    writable bit transitions, blank tail and existing installation state.
    Program/verify code before enabling the hook. Treat partial activation as

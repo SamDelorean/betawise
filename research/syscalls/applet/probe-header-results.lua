@@ -20,6 +20,7 @@ local function initialize()
   cases[#cases+1]={op=0xa23c,args={ids[i+1]},d0=i,a0=0x39000+256*i,kind='find_id',flags=flags[i+1]}
   cases[#cases+1]={op=0xa240,args={i,output},d0=1,a0=0x39000+256*i+24+#names[i+1],kind='get_name',name=names[i+1],header=0x39000+256*i,flags=flags[i+1]}
  end
+ cases[#cases+1]={op=0xa23c,args={0},d0=0,a0=0x39000,kind='system_id',flags=0}
  cases[#cases+1]={op=0xa23c,args={0xffff},d0=0,kind='missing_id'}
  cases[#cases+1]={op=0xa240,args={31,output},d0=0,kind='missing_name'}
  for i,v in ipairs(SDK_BLOB) do m:write_u8(0x70400+i-1,v)end

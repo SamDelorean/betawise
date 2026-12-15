@@ -39,8 +39,25 @@ taps[#taps + 1] = mem:install_write_tap(
             fault = "unmasked command"
         end
         local inside = address >= target and address < target + length
-        if not inside and address ~= 0x400000 and address ~= 0x400aaa and address ~= 0x400554 then
-            fault = "unauthorized flash address"
+        local allowed = false
+        for _, command in ipairs({
+            0x400000,
+            0x400aaa,
+            0x400554,
+            0x400555,
+            0x4002aa,
+            0x400055,
+            0x4000aa,
+            0x400154,
+        }) do
+            -- The 68k address-space tap reports the containing bus word even for
+            -- byte-wide command cycles; both byte lanes belong to that command slot.
+            if address == (command & 0xfffffe) then
+                allowed = true
+            end
+        end
+        if not inside and not allowed then
+            fault = string.format("unauthorized flash address %08x", address)
         end
     end
 )

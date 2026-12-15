@@ -1,4 +1,12 @@
 #include "FlashEngine.h"
+#include "FlashCatalog.h"
+#include "FirmwareDiscovery.h"
+#include "os3k_applet_internal.h"
+
+uint8_t UsbFilesMemoryByte(uint32_t address) {
+    return *(volatile uint8_t*)(uintptr_t)address;
+}
+
 #include <stddef.h>
 
 void* memcpy(void* output, const void* input, size_t length) {
@@ -32,6 +40,19 @@ void* memset(void* output, int value, size_t length) {
 #define SOURCE 0x8000u
 #define RAMEND 0x40000u
 #endif
+#ifdef NEO
+#define LOW_STACK "0x7da00"
+#else
+#define LOW_STACK "0x3da00"
+#endif
+int32_t DeepStack(const FlashDevice*, FlashCommand*);
+__asm__(".section .text.DeepStack,\"ax\"\n.balign 2\n.globl DeepStack\n.type "
+        "DeepStack,@function\nDeepStack:\n"
+        "move.w #0x2700,%sr\nmove.l %a2,-(%sp)\nmovea.l %sp,%a2\n"
+        "movea.l 8(%a2),%a0\nmovea.l 12(%a2),%a1\nmovea.l #" LOW_STACK ",%sp\n"
+        "move.l %a1,-(%sp)\nmove.l %a0,-(%sp)\nbsr.w FlashEngineRun\n"
+        "movea.l %a2,%sp\nmovea.l (%sp)+,%a2\nrts\n.text\n");
+
 static int Run(const FlashDevice* d, unsigned op, uint32_t address, uint32_t source,
                uint32_t length, uint32_t polls) {
     FlashCommand* c = (FlashCommand*)0x1f200;
@@ -40,6 +61,7 @@ static int Run(const FlashDevice* d, unsigned op, uint32_t address, uint32_t sou
     c->source = source;
     c->length = length;
     c->polls = polls;
+    c->reserved = 0;
     return FlashEngineRun(d, c);
 }
 
@@ -83,6 +105,31 @@ __attribute__((section(".entry"))) void Driver(void) {
     MAIL[1] = 0;
     MAIL[0] = 1;
     CHECK(!FlashEngineValidate(&d), 1);
+    FlashIdentity identity;
+    CHECK(!FlashCatalogProbe(d.width == 1 ? 1 : 2, &identity), 20);
+    CHECK(identity.device.capacity == d.capacity && identity.device.family == d.family &&
+              identity.device.width == d.width &&
+              identity.device.ownedBegin == identity.device.ownedEnd,
+          21);
+    for(uint32_t a = d.base; a < d.base + d.capacity;) {
+        FlashSector x, y;
+        CHECK(!FlashEngineSector(&d, a, &x) && !FlashEngineSector(&identity.device, a, &y) &&
+                  x.begin == y.begin && x.end == y.end,
+              22);
+        a = x.end;
+    }
+    FirmwareLayout firmware;
+    CHECK(FirmwareDiscover(&identity.device, (uintptr_t)_OS3K_AppletDirectory(), &firmware), 23);
+    CHECK(firmware.applets.begin ==
+#ifdef NEO
+                  0x470000 &&
+              firmware.ramInit == 0x35f8 && firmware.hookOperand == 0x401440
+#else
+                  0x408000 &&
+              firmware.ramInit == 0x3568 && firmware.hookOperand == 0x400bda
+#endif
+          ,
+          24);
     CHECK(!Run(&d, FLASH_ENGINE_IDENTIFY, 0, 0, 0, 100000), 2);
 #ifdef NEO
     CHECK(command->manufacturer == 0x20 && command->device == 0x2257, 3);
@@ -114,6 +161,15 @@ __attribute__((section(".entry"))) void Driver(void) {
     CHECK(command->completed == LENGTH, 16);
     for(uint32_t i = 0; i < LENGTH; ++i) {
         CHECK(BYTE(TARGET + i) == 255, 17);
+    }
+    /* Enter with only a small stack margin. The outer guard must refuse
+     * before allocating/copying the worker into native file RAM. */
+    command->operation = FLASH_ENGINE_IDENTIFY;
+    command->reserved = 0;
+    {
+        int32_t result = DeepStack(&d, command);
+        __asm__ volatile("move.w %0,%%sr" ::"d"(sr) : "cc", "memory");
+        CHECK(result == FLASH_ENGINE_RANGE, 25);
     }
     CHECK(WORD(0xfffff110u) == csa, 18);
     {

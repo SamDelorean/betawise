@@ -13,6 +13,13 @@ int sdk_flags_probe(void) {
     if(AppletGetFlags(0) || AppletGetFlags(31) || AppletGetFlags(32) || AppletGetFlags(UINT32_MAX)) return 8;
     if(!AppletIsFont(1) || AppletIsFont(2) || !AppletIsFont(3)) return 9;
     if(AppletGetId(1)!=0xafee || AppletGetId(2)!=0xa123 || AppletGetId(3)!=0xafef || AppletGetId(31)) return 10;
+    const AppletHeader_t* header = NULL;
+    uint32_t index = 99;
+    if(!_OS3K_AppletLookupById(0, &header, &index) ||
+       header != (const AppletHeader_t*)0x39000 || index != 0) return 11;
+    if(!_OS3K_AppletLookupById(0xafee, &header, &index) ||
+       header != (const AppletHeader_t*)0x39100 || index != 1) return 12;
+    if(_OS3K_AppletLookupById(0xffff, &header, &index) || header || index) return 13;
     result[0] = 0x70617373;
     return 0;
 }

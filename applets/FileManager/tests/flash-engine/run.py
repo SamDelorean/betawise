@@ -22,13 +22,19 @@ def Import(name, path):
     return module
 
 
+bootstrap = Import("bootstrap_builder", APP / "build-bootstrap.py")
 fixture = Import("envelopes", HERE / "NativeFixture.py")
 builder = Import("worker_builder", APP / "build-flash-worker.py")
 
 
-def Build(out, model):
+def Build(out, model, driver=None):
     binary = builder.Build(out / "build")
+    bootstrap.Build(out / "build")
+    prefix = str(ROOT / "toolchain/build/install/bin/m68k-elf-")
     flags = [
+        "-mno-os3k-relax",
+        "-mno-sep-data",
+        "-mpcrel",
         "-m68000",
         "-Os",
         "-ffreestanding",
@@ -36,6 +42,9 @@ def Build(out, model):
         "-fno-pic",
         "-fno-pie",
         "-fomit-frame-pointer",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-I" + str(ROOT / "os3k"),
         "-fno-asynchronous-unwind-tables",
         "-Wall",
         "-Wextra",
@@ -46,36 +55,49 @@ def Build(out, model):
     if model == "neo":
         flags += ["-DNEO"]
     objects = []
-    for name, source in [("Driver", HERE / "Driver.c"), ("Engine", APP / "FlashEngine.c")]:
+    for name, source in [
+        ("Driver", driver or HERE / "Driver.c"),
+        ("Engine", APP / "FlashEngine.c"),
+        ("Catalog", APP / "FlashCatalog.c"),
+        ("Discovery", APP / "FirmwareDiscovery.c"),
+        ("Install", APP / "BootstrapInstall.c"),
+        ("Walk", APP / "AppletWalk.c"),
+        ("Adapter", ROOT / "os3k/os3k_applet.c"),
+        ("Syscall", ROOT / "os3k/syscall.c"),
+    ]:
         obj = out / (name + ".o")
         objects.append(str(obj))
-        subprocess.run(
-            ["m68k-linux-gnu-gcc", *flags, "-c", str(source), "-o", str(obj)], check=True
-        )
+        subprocess.run([prefix + "gcc", *flags, "-c", str(source), "-o", str(obj)], check=True)
+        if name == "Syscall":
+            subprocess.run(
+                [
+                    prefix + "objcopy",
+                    "--remove-section=.text.memcpy",
+                    "--remove-section=.text.memset",
+                    str(obj),
+                ],
+                check=True,
+            )
     (out / "driver.lds").write_text(
-        "SECTIONS { .text 0x24000 : SUBALIGN(2) { *(.entry) *(.text*) *(.rodata*) } /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) } }"
+        "SECTIONS { .text 0x24000 : SUBALIGN(2) { *(.entry) *(.text*) *(.rodata*) } /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) *(.os3k.groups) } }"
     )
     subprocess.run(
         [
-            "m68k-linux-gnu-ld",
+            prefix + "ld",
+            "--gc-sections",
             "-T",
             str(out / "driver.lds"),
             "-e",
             "Driver",
             *objects,
+            subprocess.check_output([prefix + "gcc", "-print-libgcc-file-name"], text=True).strip(),
             "-o",
             str(out / "driver.elf"),
         ],
         check=True,
     )
     subprocess.run(
-        [
-            "m68k-linux-gnu-objcopy",
-            "-O",
-            "binary",
-            str(out / "driver.elf"),
-            str(out / "driver.bin"),
-        ],
+        [prefix + "objcopy", "-O", "binary", str(out / "driver.elf"), str(out / "driver.bin")],
         check=True,
     )
     assert (out / "driver.bin").stat().st_size < 0x8000

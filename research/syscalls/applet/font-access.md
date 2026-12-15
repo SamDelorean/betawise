@@ -232,3 +232,19 @@ m68k-linux-gnu-objdump -D -b binary -m m68k --adjust-vma=4259840 --start-address
 
 Fresh static inspection confirms the same bit test and separate mask check.
 No font provider or target execution behavior was changed by this clarification.
+
+## System lookup with an explicit success result (2026-12-14)
+
+The private `_OS3K_AppletLookupById` adapter now accepts ID zero and returns
+success separately from the installed index. D0 zero can mean System or failure;
+A1 retains the directory base in all three reviewed lookup bodies. The adapter
+captures A0/A1 immediately, verifies A0 equals the header at the returned slot,
+then checks signature and ID. This avoids dereferencing a poisoned failure A0.
+Optional header/index outputs are cleared on failure. Existing pointer-only
+ID and index adapters retain their zero exclusions for compatibility.
+
+The QEMU fixture checks System/index resolution, missing IDs, an empty directory,
+invalid signatures and preserved compatibility behavior. The updated original
+Neo MAME fixture has ten cases, including raw System lookup and compiled SDK
+System/header/index assertions. For the resulting read-only scanner discovery
+and FileManager use, see [the walker](../../../applets/FileManager/AppletWalk.c).

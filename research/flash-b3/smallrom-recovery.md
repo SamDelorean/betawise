@@ -95,3 +95,36 @@ firmware or capsule on which completion depends.
 
 The known main-ROM FF region on NEO13 remains an alternative for experiments,
 but its verified byte values do not resolve this update-lifetime problem.
+
+## Physical blank-tail observations (2026-12-14)
+
+The user ran the read-only 32-byte DebugTool scratch routine on their AS3000
+and Neo System 3.15. Both calls returned zero, meaning all bytes in the requested
+range read FF:
+
+| Unit | Start | Byte count | Inclusive end | Reported result |
+| --- | --- | --- | --- | --- |
+| AS3000 | 403A96 | 056A | 403FFF | 0: all FF |
+| Neo 3.15 | 40581A | 07E6 | 405FFF | 0: all FF |
+
+The routine reads bytes, returns the first non-FF address or zero, and issues
+no flash commands. Its bytes were assembled and checked in a 68000 QEMU fixture
+for all-FF data, a non-FF byte and a zero-length range before being supplied.
+These observations establish current physical contents on the two units;
+they do not establish future firmware non-use, integrity-check exclusion or
+power-interruption safety when installing the hook. The user did not separately
+report the hook-instruction bytes or chip identification. A follow-up read-only
+reference/use audit remains appropriate before a bootstrap is installed.
+
+Logical removal only changes the applet's live flag; its body can remain usable
+by a bootstrap that locates and validates it independently of registration.
+The body ceases to be available when later erasure or compaction reclaims its
+storage. Thus absence from the registered list does not imply physical absence
+or erase-all. A removed image also lacks normal registered A5/initialization;
+use a dedicated independent recovery entry, not its ordinary applet callback.
+
+The [tail/update audit and archive comparison](archive-layout-alternatives.md)
+checks the measured ranges against the main-system update segment maps and
+reviews raw references in both full and SmallROM packages. It found no genuine
+direct tail reference; computed accesses and complete SmallROM replacement
+remain separate qualification work.

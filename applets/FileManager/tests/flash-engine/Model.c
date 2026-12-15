@@ -7,6 +7,7 @@
 #include <sys/mman.h>
 uint16_t FlashTestSR;
 static unsigned mode, stage, busy, reads, pulses, error, stuck, corrupt;
+static unsigned actualFamily;
 static uint32_t target;
 static uint16_t expected;
 #define BYTE(address) (*(uint8_t*)(uintptr_t)(address))
@@ -20,7 +21,12 @@ static uint16_t ArrayRead(const FlashCommand* request, uint32_t address) {
 uint16_t FlashTestRead(const FlashCommand* request, uint32_t address) {
     assert((FlashTestSR & 0x700) == 0x700 && (request->width == 1 || !(address & 1)));
     if(mode == 1) {
-        return address == request->base ? (request->family == 1 ? 0x89 : 0x20) : 0x99;
+        return address == request->base ? (actualFamily == 1 ? 0x89 : 0x20) : 0x99;
+    }
+    if(mode == 3) {
+        unsigned index = (address - request->base) >> request->reserved;
+        unsigned value = index == 0x10 ? 'Q' : index == 0x11 ? 'R' : index == 0x12 ? 'Y' : 0;
+        return request->commandMask == 0xffff ? value * 257 : value;
     }
     if(mode == 2) {
         ++reads;
@@ -31,7 +37,7 @@ uint16_t FlashTestRead(const FlashCommand* request, uint32_t address) {
         if(busy) {
             --busy;
         }
-        if(request->family == 1) {
+        if(actualFamily == 1) {
             return waiting ? 0 : (request->commandMask & 0x8080) | (error ? 0x10 : 0);
         }
         if(waiting || error) {
@@ -70,14 +76,24 @@ void FlashTestWrite(const FlashCommand* request, uint32_t address, uint16_t valu
         return;
     }
     uint16_t command = value & 255;
-    if(request->width == 2) {
-        assert(value == (request->commandMask == 0xffff ? command * 257 : command));
-    }
-    if((request->family == 1 && command == 0xff) || (request->family == 2 && command == 0xf0)) {
+    if(value == (request->width == 1 ? 0xff : 0xffff) ||
+       value == (request->width == 1 ? 0xf0 : 0xf0f0)) {
         mode = stage = 0;
         return;
     }
-    if(request->family == 1) {
+    if(request->width == 2) {
+        assert(value == (request->commandMask == 0xffff ? command * 257 : command));
+    }
+    if((actualFamily == 1 && command == 0xff) || (actualFamily == 2 && command == 0xf0)) {
+        mode = stage = 0;
+        return;
+    }
+    if(command == 0x98 && address == request->base + (0x55u << request->reserved)) {
+        mode = 3;
+        stage = 0;
+        return;
+    }
+    if(actualFamily == 1) {
         if(command == 0x90) {
             mode = 1;
         } else if(command == 0x40) {
@@ -87,12 +103,15 @@ void FlashTestWrite(const FlashCommand* request, uint32_t address, uint16_t valu
             StartOperation(request, address, request->width == 1 ? 255 : 65535);
         } else if(command == 0x20) {
             assert(address == 0x401000);
-        } else {
+        } else if(request->family == actualFamily) {
             assert(command == 0x50 || command == 0x70);
         }
         return;
     }
     if(!stage) {
+        if(request->family != actualFamily && command == 0x90) {
+            return;
+        }
         assert(address == request->base + request->unlock1 && command == 0xaa);
         stage = 1;
     } else if(stage == 1) {
@@ -139,6 +158,7 @@ int main(int argc, char** argv) {
             FlashCommand request = {0};
             request.base = 0x400000;
             request.family = family;
+            actualFamily = family;
             request.width = variant ? 2 : 1;
             request.commandMask = variant == 2 ? 0xffff : 0xff;
             request.unlock1 = request.width == 2 ? 0xaaa : 0x555;
@@ -149,6 +169,17 @@ int main(int argc, char** argv) {
             WORD(0xfffff110) = 0x8007;
             request.operation = 0;
             assert(!FlashWorker(&request) && request.manufacturer == (family == 1 ? 0x89 : 0x20));
+            request.family = family ^ 3;
+            assert(!FlashWorker(&request) && mode == 0 && pulses == 0);
+            request.family = family;
+            request.operation = FLASH_ENGINE_QUERY;
+            request.reserved = request.width == 2 ? 1 : 0;
+            request.source = 0x100000;
+            request.length = 128;
+            assert(!FlashWorker(&request) && mode == 0 && request.status == request.commandMask);
+            assert(BYTE(request.source + 0x21) == 'Q' && BYTE(request.source + 0x23) == 'R' &&
+                   BYTE(request.source + 0x25) == 'Y');
+            request.reserved = 0;
             for(unsigned i = 0; i < 260; ++i) {
                 BYTE(0x100000 + i) = (i * 13) & 127;
             }

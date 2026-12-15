@@ -85,12 +85,12 @@ def main():
         (probe/'run.lua').write_text(preamble+(HERE/'probe-header-results.lua').read_text())
         command=[str(WORKSPACE/'mame/mame'),'asneo','-rompath',str(probe/'roms'),
             '-nvram_directory',str(probe/'nvram'),'-cfg_directory',str(probe/'cfg'),
-            '-video','none','-sound','none','-nothrottle','-seconds_to_run','12',
+            '-noreadconfig','-video','none','-sound','none','-nothrottle','-seconds_to_run','12',
             '-autoboot_delay','0','-autoboot_script',str(probe/'run.lua')]
         with(probe/'mame.log').open('w')as log:
             subprocess.run(command,stdout=log,stderr=subprocess.STDOUT,check=True,
-                env=dict(os.environ,SDL_VIDEODRIVER='dummy'),timeout=120)
-        assert 'PASS header result registers 9 cases' in (probe/'mame.log').read_text()
+                env=dict(os.environ,SDL_VIDEODRIVER='dummy'),cwd=probe,timeout=120)
+        assert 'PASS header result registers 10 cases' in (probe/'mame.log').read_text()
     print('PASS pinned tables; lookup/name bodies match across three ROMs after table-base normalization')
     print('Neo 3.15:',reports[-1]['populated'],'populated entries;',reports[-1]['unnamed_populated'],'unnamed')
     print('Evidence:',out)

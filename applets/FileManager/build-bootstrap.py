@@ -87,6 +87,13 @@ def Build(out):
     assert binary.stat().st_size <= 0x56A and not binary.stat().st_size & 1
     assert binary.read_bytes()[0x502:0x508] == b"\xff" * 6
     (out / "Offsets.json").write_text(json.dumps(offsets))
+    (out / "BootstrapBlob.h").write_text(
+        "#ifndef FILE_MANAGER_BOOTSTRAP_BLOB_H\n#define FILE_MANAGER_BOOTSTRAP_BLOB_H\n"
+        + "static const unsigned char BootstrapBlob[] = {"
+        + ",".join("0x%02x" % b for b in binary.read_bytes())
+        + "};\n"
+        + "enum {BootstrapConfigOffset = %d};\n#endif\n" % offsets["RecoveryBootstrapConfiguration"]
+    )
     print(
         "Immutable bootstrap:",
         binary.stat().st_size,

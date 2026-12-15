@@ -66,12 +66,43 @@ int32_t FlashEngineSector(const FlashDevice* device, uint32_t address, FlashSect
 #ifdef FLASH_ENGINE_HOST
 extern int32_t FlashEngineHostRun(FlashCommand* command);
 #endif
-int32_t FlashEngineRun(const FlashDevice* device, FlashCommand* command) {
-    if(FlashEngineValidate(device) || !command || command->operation > FLASH_ENGINE_ERASE) {
+#ifndef FLASH_ENGINE_HOST
+static __attribute__((noinline)) int32_t RunCopied(const FlashDevice* device,
+                                                   FlashCommand* command) {
+    volatile uint16_t worker[(sizeof FlashBlob + 1) / 2];
+    if(!IsRangeWithin(device->ramEnd - 0x2800 + 512, device->ramEnd, (uintptr_t)worker,
+                      sizeof worker) ||
+       !IsRangeWithin(0x400, device->ramEnd, (uintptr_t)command, sizeof *command)) {
         return FLASH_ENGINE_RANGE;
     }
-    if(command->operation != FLASH_ENGINE_IDENTIFY &&
+    uint32_t sourceLength =
+        command->operation == FLASH_ENGINE_QUERY ? command->length * 2 : command->length;
+    if((command->operation == FLASH_ENGINE_PROGRAM || command->operation == FLASH_ENGINE_QUERY) &&
+       ((command->source < (uintptr_t)worker + sizeof worker &&
+         (uintptr_t)worker < command->source + sourceLength) ||
+        (command->source < (uintptr_t)command + sizeof *command &&
+         (uintptr_t)command < command->source + sourceLength))) {
+        return FLASH_ENGINE_RANGE;
+    }
+    for(unsigned i = 0; i < sizeof FlashBlob; ++i) {
+        ((volatile uint8_t*)worker)[i] = FlashBlob[i];
+    }
+    return ((int32_t(*)(FlashCommand*))(uintptr_t)worker)(command);
+}
+#endif
+int32_t FlashEngineRun(const FlashDevice* device, FlashCommand* command) {
+    if(FlashEngineValidate(device) || !command || command->operation > FLASH_ENGINE_QUERY) {
+        return FLASH_ENGINE_RANGE;
+    }
+    if(command->operation != FLASH_ENGINE_IDENTIFY && command->operation != FLASH_ENGINE_QUERY &&
        !IsRangeWithin(device->ownedBegin, device->ownedEnd, command->address, command->length)) {
+        return FLASH_ENGINE_RANGE;
+    }
+    if((command->operation == FLASH_ENGINE_IDENTIFY && command->reserved > 1) ||
+       (command->operation == FLASH_ENGINE_QUERY &&
+        (command->reserved > 2 || command->length < 0x50 || command->length > 256 ||
+         (device->width == 2 && !command->reserved) ||
+         !IsRangeWithin(0x400, device->ramEnd, command->source, command->length * 2)))) {
         return FLASH_ENGINE_RANGE;
     }
     if(command->operation == FLASH_ENGINE_ERASE) {
@@ -108,23 +139,27 @@ int32_t FlashEngineRun(const FlashDevice* device, FlashCommand* command) {
 #ifdef FLASH_ENGINE_HOST
     return FlashEngineHostRun(command);
 #else
-    volatile uint16_t worker[(sizeof FlashBlob + 1) / 2];
-    if(!IsRangeWithin(0x400, device->ramEnd, (uintptr_t)worker, sizeof worker) ||
-       !IsRangeWithin(0x400, device->ramEnd, (uintptr_t)command, sizeof *command)) {
+    uint32_t stackMarker;
+    if((uintptr_t)&stackMarker > device->ramEnd ||
+       (uintptr_t)&stackMarker < device->ramEnd - 0x2800 + sizeof FlashBlob + 768) {
         return FLASH_ENGINE_RANGE;
     }
-    if(command->operation == FLASH_ENGINE_PROGRAM &&
-       ((command->source < (uintptr_t)worker + sizeof worker &&
-         (uintptr_t)worker < command->source + command->length) ||
-        (command->source < (uintptr_t)command + sizeof *command &&
-         (uintptr_t)command < command->source + command->length))) {
-        return FLASH_ENGINE_RANGE;
-    }
-    for(unsigned i = 0; i < sizeof FlashBlob; ++i) {
-        ((volatile uint8_t*)worker)[i] = FlashBlob[i];
-    }
-    return ((int32_t(*)(FlashCommand*))(uintptr_t)worker)(command);
+    return RunCopied(device, command);
 #endif
+}
+
+int32_t FlashEngineQuery(const FlashDevice* device, uint8_t shift, void* words, uint32_t count,
+                         uint16_t* lanes) {
+    FlashCommand command = {0};
+    command.operation = FLASH_ENGINE_QUERY;
+    command.reserved = shift;
+    command.source = (uintptr_t)words;
+    command.length = count;
+    int32_t result = FlashEngineRun(device, &command);
+    if(!result && lanes) {
+        *lanes = command.status;
+    }
+    return result;
 }
 
 int32_t FlashEngineIdentify(const FlashDevice* device, uint16_t* manufacturer, uint16_t* part) {

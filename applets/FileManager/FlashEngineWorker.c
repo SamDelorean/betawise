@@ -40,6 +40,11 @@ static __attribute__((noinline)) void RestoreReadArray(const FlashCommand* comma
     SendCommand(command, command->base, command->family == FLASH_ENGINE_INTEL ? 0xff : 0xf0);
 }
 
+static __attribute__((noinline)) void ResetBoth(const FlashCommand* command) {
+    WriteBus(command, command->base, command->width == 1 ? 0xf0 : 0xf0f0);
+    WriteBus(command, command->base, command->width == 1 ? 0xff : 0xffff);
+}
+
 static __attribute__((noinline)) void UnlockAmd(const FlashCommand* command) {
     SendCommand(command, command->base + command->unlock1, 0xaa);
     SendCommand(command, command->base + command->unlock2, 0x55);
@@ -94,7 +99,7 @@ __attribute__((section(".entry"))) int32_t FlashWorker(FlashCommand* command) {
     command->late = 0;
     int32_t result = 0;
     if(command->operation == FLASH_ENGINE_IDENTIFY) {
-        RestoreReadArray(command);
+        ResetBoth(command);
         if(command->family == FLASH_ENGINE_AMD) {
             UnlockAmd(command);
             SendCommand(command, command->base + command->unlock1, 0x90);
@@ -102,7 +107,33 @@ __attribute__((section(".entry"))) int32_t FlashWorker(FlashCommand* command) {
             SendCommand(command, command->base, 0x90);
         }
         command->manufacturer = ReadBus(command, command->base);
-        command->device = ReadBus(command, command->base + command->width);
+        command->device = ReadBus(command, command->base + (command->width << command->reserved));
+    } else if(command->operation == FLASH_ENGINE_QUERY) {
+        ResetBoth(command);
+        uint32_t a = command->base + (0x10u << command->reserved);
+        int original = (ReadBus(command, a) & 255) == 'Q' &&
+                       (ReadBus(command, a + (1u << command->reserved)) & 255) == 'R' &&
+                       (ReadBus(command, a + (2u << command->reserved)) & 255) == 'Y';
+        SendCommand(command, command->base + (0x55u << command->reserved), 0x98);
+        for(uint32_t i = 0; i < command->length; ++i) {
+            uint16_t value = ReadBus(command, command->base + (i << command->reserved));
+            BYTE(command->source + i * 2) = value >> 8;
+            BYTE(command->source + i * 2 + 1) = value;
+        }
+        uint8_t q = BYTE(command->source + 0x21), r = BYTE(command->source + 0x23),
+                y = BYTE(command->source + 0x25);
+        uint8_t hq = BYTE(command->source + 0x20), hr = BYTE(command->source + 0x22),
+                hy = BYTE(command->source + 0x24);
+        if(original || q != 'Q' || r != 'R' || y != 'Y') {
+            result = FLASH_ENGINE_DEVICE;
+        } else if(command->width == 1 || (!hq && !hr && !hy)) {
+            command->status = 0xff;
+        } else if(hq == 'Q' && hr == 'R' && hy == 'Y') {
+            command->status = 0xffff;
+        } else {
+            result = FLASH_ENGINE_DEVICE;
+        }
+        command->completed = command->length;
     } else if(command->operation == FLASH_ENGINE_ERASE) {
         if(command->family == FLASH_ENGINE_INTEL) {
             SendCommand(command, command->base, 0x50);
@@ -174,7 +205,11 @@ __attribute__((section(".entry"))) int32_t FlashWorker(FlashCommand* command) {
     } else {
         result = FLASH_ENGINE_RANGE;
     }
-    RestoreReadArray(command);
+    if(command->operation == FLASH_ENGINE_IDENTIFY || command->operation == FLASH_ENGINE_QUERY) {
+        ResetBoth(command);
+    } else {
+        RestoreReadArray(command);
+    }
     WORD(0xfffff110u) = chipSelect;
 #ifdef FLASH_ENGINE_TEST
     FlashTestSR = savedStatus;
