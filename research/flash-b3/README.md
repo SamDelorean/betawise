@@ -10,6 +10,13 @@ record identifiers, USB streaming, snapshots and deltas. The earlier
 [layout analysis](layout-and-compaction.md) explains sector alignment and
 workspace costs.
 
+FileManager writes flash for recovery setup and archive operations.
+See [FileManager](../../applets/FileManager/README.md) for controls and limits.
+The [archive format](archive-record-v0.md) defines the on-flash records.
+The earlier [scanner experiments](archive-envelopes-and-scanner-gate.md)
+test removed applets and footer repair. The [warm-start trace](startup-header-reads/README.md)
+shows when firmware consults cached applet addresses.
+
 ## Hardware and firmware investigations
 
 See [archive options, geometry, endurance and latency](archive-options.md) for
@@ -109,6 +116,8 @@ VPP/WP#/reset wiring, interrupt/NMI/watchdog safety, hardware USB, or successful
 programming/persistence on a physical AS3000. The driver rejects NEO rather
 than extrapolating the AS3000 chip/layout to it.
 
+## Device geometry and recovery
+
 The [updater chip geometry cross-check](updater-chip-geometries.md) verifies
 all supplied updater families and distinguishes Micron B3 128-KiB main blocks
 from Intel B3 64-KiB main blocks.
@@ -128,7 +137,10 @@ tests](../../applets/FileManager/tests/native-flash/README.md) and
 their limitations. These earlier experiments use disposable MAME images.
 
 [Self-contained SmallROM placement](smallrom-recovery.md) records bit-clear
-candidate targets for all three available SmallROM images, [blank tails observed on two units](archive-layout-alternatives.md), and the firmware-update hazard of a SmallROM-to-full-ROM hook.
+candidate targets for all three available SmallROM images and
+[blank tails observed on two units](smallrom-recovery.md#physical-blank-tail-observations-2026-12-14).
+The [layout and update audit](archive-layout-alternatives.md) checks which
+firmware segments overlap those ranges and explains the limits of that check.
 
 [Bus width and USB repair boundaries](usb-repair-and-width.md) distinguishes
 byte/word part capabilities, firmware-mediated segment uploads, SmallROM

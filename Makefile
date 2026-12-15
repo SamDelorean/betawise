@@ -35,6 +35,8 @@ check: os3k
 	python3 applets/FileManager/tests/flash-engine/check.py
 	python3 applets/FileManager/tests/recovery/check.py
 	python3 applets/FileManager/tests/installer/check-discovery.py
+	python3 applets/FileManager/tests/archive/check.py
+	python3 applets/FileManager/tests/check-space.py
 	python3 applets/FileManager/tests/check-applet-walk.py
 	python3 applets/FileManager/tests/check-usb.py
 	FILE_MANAGER_PACKET_SIZE=64 python3 applets/FileManager/tests/check-usb.py

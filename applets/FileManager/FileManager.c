@@ -1,5 +1,8 @@
 #include "os3k.h"
 #include "Usb.h"
+#include "Space.h"
+#include "ArchiveUI.h"
+static SpaceInfo g_space;
 
 APPLET_HEADER_BEGIN
     APPLET_ID(FILE_MANAGER_ID)
@@ -96,7 +99,7 @@ static void PaintListRow(const FontHeader_t* font, SmallListItem item,
 
 static void DrawSmallBrowser(void) {
     char title[38] __attribute__((aligned(2)));
-    const char* footer = "Up/Down Enter:files U:USB";
+    const char* footer = "Enter:files U:USB V:archive I:space";
     strcpy(title, "File Manager: applets");
     unsigned count = g_state.appletCount;
     const SmallListState* state = &g_state.appletList;
@@ -105,10 +108,20 @@ static void DrawSmallBrowser(void) {
         title[36] = 0;
         count = g_state.count ? g_state.count : 1;
         state = &g_state.fileList;
-        footer = "R:rename M:move D:delete Esc:back";
+        footer = "R:name M:move D:del A:arc B:backup V:stored";
     }
     SmallListView view = { title, footer, PaintListRow, NULL, NULL, count };
     SmallListDraw(&view, state);
+}
+
+/* Four help rows at the right leave the last content row available. */
+static void DrawBrowserHelp(void) {
+    const char* const applets[] = {"Enter:files", "U:USB V:arc", "I:space", "Esc:back"};
+    const char* const files[] = {"R:name B:bk", "M:move A:arc", "D:del V:arc", "I:space Esc"};
+    for(unsigned row = 0; row < 4; ++row) {
+        SetCursor(row + 1, 29, CURSOR_MODE_HIDE);
+        PutString(g_state.files ? files[row] : applets[row]);
+    }
 }
 
 static void RedrawScreen(void) {
@@ -122,14 +135,14 @@ static void RedrawScreen(void) {
         DrawRow(1, "File Manager: applets");
         if(g_state.appletCount) {
             AppletGetName(g_state.applets[g_state.appletList.choice], name);
-            name[32] = 0;
+            name[27] = 0;
             DrawRow(2, name);
         } else DrawRow(2, "No installed applets");
-        DrawRow(4, "Up/Down Enter:files U:USB");
+        DrawBrowserHelp();
         return;
     }
     AppletGetName(g_state.folder, name);
-    name[32] = 0;
+    name[27] = 0;
     DrawRow(1, name);
     if(g_state.count) {
         uint16_t id = g_state.ids[g_state.fileList.choice], tag = 0;
@@ -145,7 +158,7 @@ static void RedrawScreen(void) {
         if(FormatInt32(FileQuerySize(id), 10, number)) PutString(number);
         PutString("B");
     } else DrawRow(2, g_state.scanCursor <= 65535 ? "Scanning..." : "No files");
-    DrawRow(4, "R:rename M:move D:delete Esc:back");
+    DrawBrowserHelp();
 }
 
 static void RefreshFiles(void) {
@@ -245,32 +258,87 @@ static void ScanFiles(void) {
     if(oldCount != g_state.count || g_state.scanCursor == 65536) RedrawScreen();
 }
 
+static void SpaceLine(char* line, const char* label, uint32_t available, uint32_t total,
+                      bool known) {
+    strcpy(line, label);
+    if(!known) {
+        strcat(line, "?");
+        return;
+    }
+    char number[12] __attribute__((aligned(2)));
+    FormatInt32(available, 10, number);
+    strcat(line, number);
+    strcat(line, " / ");
+    FormatInt32(total, 10, number);
+    strcat(line, number);
+}
+
+static void ShowSpace(void) {
+    SpaceRead(&g_space);
+    char archive[64] __attribute__((aligned(2)));
+    uint32_t available, total;
+    ArchiveUIInfo(archive, &available, &total);
+    if(available != UINT32_MAX && total != UINT32_MAX) {
+        g_space.romFree = available;
+        g_space.romTotal = total;
+        g_space.romKnown = true;
+    }
+
+    char ram[64] __attribute__((aligned(2))), rom[64] __attribute__((aligned(2)));
+    SpaceLine(ram, "File RAM free: ", g_space.ramFree, g_space.ramTotal, g_space.ramKnown);
+    SpaceLine(rom, "Applet flash free: ", g_space.romFree, g_space.romTotal, g_space.romKnown);
+    if(g_state.smallList) {
+        const char* lines[] = {ram, rom, archive};
+        SmallListView view = {
+            "Available / total (bytes)", "Any key:back", PaintStatusRow, lines, NULL, 3};
+        SmallListState state __attribute__((aligned(2))) = {SMALL_LIST_NO_CHOICE, 0, 0};
+        SmallListDraw(&view, &state);
+    } else {
+        ClearScreen();
+        DrawRow(1, "Free / total bytes (any key:back)");
+        DrawRow(2, ram);
+        DrawRow(3, rom);
+        DrawRow(4, archive);
+    }
+    WaitForKey();
+}
+
 static bool AuthorizeFile(uint16_t id) {
+    uint32_t epoch = ArchiveUIEpoch();
     uint16_t resolved = 0;
     if(!FileGetPasswordProtection()) return true;
-    return FilePromptPassword(id, 0, 1, 0, 0, &resolved) && resolved == id;
+    return FilePromptPassword(id, 0, 1, 0, 0, &resolved) && resolved == id && g_state.active &&
+           epoch == ArchiveUIEpoch();
 }
 
 static bool ConfirmAction(const char* title) {
+    uint32_t epoch = ArchiveUIEpoch();
     KeyMod_e key;
     ClearScreen();
     DrawRow(1, title);
     DrawRow(3, "Enter:confirm  Esc:cancel");
-    key = WaitForKey();
-    return (key & 255) == KEY_ENTER;
+    do {
+        key = WaitForKey();
+    } while(g_state.active && epoch == ArchiveUIEpoch() && (key & KEY_MOD_KEY_UP));
+    return g_state.active && epoch == ArchiveUIEpoch() && (key & 255) == KEY_ENTER;
 }
 
 static void RenameFile(uint16_t id) {
-    char name[16] = {0};
+    uint32_t epoch = ArchiveUIEpoch();
+    char name[16] __attribute__((aligned(2))) = {0};
     uint8_t length;
-    const Key_e exits[] = { KEY_ENTER, KEY_ESC, KEY_NONE };
+    const Key_e exits[] __attribute__((aligned(2))) = {KEY_ENTER, KEY_ESC, KEY_NONE};
     if(!AuthorizeFile(id) || !FileAccessName(id, name, 0)) return;
     name[15] = 0;
     length = strlen(name);
     ClearScreen();
     DrawRow(1, "Rename (15 characters)");
     SetCursor(2, 1, CURSOR_MODE_SHOW);
-    if(TextBox(name, &length, 15, exits, false) == KEY_ENTER && length) {
+    uint8_t key = TextBox(name, &length, 15, exits, false);
+    if(!g_state.active || epoch != ArchiveUIEpoch()) {
+        return;
+    }
+    if(key == KEY_ENTER && length) {
         name[length] = 0;
         if(!FileAccessName(id, name, 1)) DisplayMessage("Rename failed");
     }
@@ -351,6 +419,7 @@ static uint32_t SelectDestination(void) {
 /* A move copies logical bytes, verifies them, then removes the source.
  * No RAM/ROM addresses or clipboard storage are borrowed across allocations. */
 static void MoveFile(uint16_t id) {
+    uint32_t epoch = ArchiveUIEpoch();
     uint32_t source = g_state.folder, target, offset = 0;
     int32_t length, position, created = -1;
     uint16_t tag;
@@ -371,6 +440,9 @@ static void MoveFile(uint16_t id) {
         return;
     name[15] = password[6] = 0;
     target = SelectDestination();
+    if(!g_state.active || epoch != ArchiveUIEpoch()) {
+        return;
+    }
     if(!target || !ConfirmAction("Move logical contents?")) return;
     if(FileSetFolder(target, NULL) < 0) goto finish;
     /* A duplicate tag can change which record the receiving applet opens. */
@@ -426,6 +498,7 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
         param = KEY_ENTER;
     }
     if(message == MSG_SETFOCUS) {
+        ArchiveUIReset();
         bool recovered = UsbRecover();
         g_modal = false;
         g_state.smallList = SmallListAvailable();
@@ -443,15 +516,50 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
         return;
     }
     if(message == MSG_KILLFOCUS) {
+        ArchiveUIReset();
         CancelScanTimer();
         UsbStop();
         g_state.active = false;
         return;
     }
     if(!g_state.active || g_modal) return;
+    uint32_t epoch = ArchiveUIEpoch();
     if(message == MSG_CHAR && (param == 'u' || param == 'U')) {
         RunUsb(false);
         RedrawScreen();
+        return;
+    }
+    if(message == MSG_CHAR && (param == 'v' || param == 'V')) {
+        CancelScanTimer();
+        g_modal = true;
+        ArchiveUIBrowse(&g_state.active);
+        if(!g_state.active || epoch != ArchiveUIEpoch()) {
+            return;
+        }
+        if(g_state.files) {
+            RefreshFiles();
+        }
+        g_modal = false;
+        ScheduleScan();
+        if(g_state.active) {
+            RedrawScreen();
+        }
+        return;
+    }
+    if(message == MSG_CHAR && (param == 'i' || param == 'I')) {
+        previous = g_state.files ? FileSetFolder(g_state.folder, NULL) : -1;
+        CancelScanTimer();
+        g_modal = true;
+        ShowSpace();
+        if(!g_state.active || epoch != ArchiveUIEpoch()) {
+            return;
+        }
+        g_modal = false;
+        ScheduleScan();
+        RedrawScreen();
+        if(previous >= 0) {
+            FileSetFolder(previous, NULL);
+        }
         return;
     }
     if(!g_state.files) {
@@ -485,6 +593,16 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
         switch(param) {
         case 'r': case 'R': RenameFile(id); break;
         case 'm': case 'M': MoveFile(id); break;
+        case 'a':
+        case 'A':
+        case 'b':
+        case 'B':
+            ArchiveUIBackup(g_state.folder, id, param == 'a' || param == 'A', &g_state.active);
+            if(!g_state.active || epoch != ArchiveUIEpoch()) {
+                return;
+            }
+            RefreshFiles();
+            break;
         case 'd': case 'D':
             if(AuthorizeFile(id) && ConfirmAction("Delete selected file?")) {
                 if(FileDelete(id) < 0) DisplayMessage("Delete failed");
@@ -492,6 +610,9 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
             }
             break;
         }
+    }
+    if(!g_state.active || epoch != ArchiveUIEpoch()) {
+        return;
     }
     g_modal = false;
     ScheduleScan();

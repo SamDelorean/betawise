@@ -85,12 +85,19 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
     flash[0xc0000:] = full[:0x40000]
     flash[0x4000:0x7bf0] = full[0x40000:]
     flash[0x8000:0x8000+len(image)] = image
-    flash[0x8000+len(image):0x8000+2*len(image)] = owner
-    if sys.byteorder == 'little':
-        flash[0::2], flash[1::2] = flash[1::2], flash[0::2]
+    removed = bytearray(owner)
+    removed[16] = 0
+    removed += b"\xff\xff"
+    removed[4:8] = len(removed).to_bytes(4, "big")
+    offset = 0x8000 + len(image)
+    flash[offset : offset + len(removed)] = removed
+    offset += len(removed)
+    flash[offset : offset + len(owner)] = owner
     nvram = run/'nvram/asma3k'
     nvram.mkdir(parents=True)
-    (nvram/'flash').write_bytes(flash)
+    # Current AS3000 driver owns a byte-wide Micron device, not a native-word
+    # memory share. Seed its disposable NVRAM in CPU byte order.
+    (nvram / "flash_micron").write_bytes(flash)
     command = [str(mame), 'asma3k', '-rompath', str(roms),
                '-nvram_directory', str(run/'nvram'), '-cfg_directory', str(run/'cfg'),
                '-video', 'none', '-sound', 'none', '-nothrottle',
@@ -277,7 +284,20 @@ async def Main():
     for line in subprocess.check_output([str(nm), '-P', str(HERE.parent/'build/FileManager.elf')],
                                         text=True).splitlines():
         fields = line.split()
-        if fields[0] in ('g_owned', 'g_ownershipCookie', 'ProcessMessage', 'g_active', 'g_stats', 'g_startError', 'g_savedImr', 'g_ptp', 'g_writable', 'g_raw'):
+        if fields[0] in (
+            "g_space",
+            "g_modal",
+            "g_owned",
+            "g_ownershipCookie",
+            "ProcessMessage",
+            "g_active",
+            "g_stats",
+            "g_startError",
+            "g_savedImr",
+            "g_ptp",
+            "g_writable",
+            "g_raw",
+        ):
             symbols[fields[0]] = int(fields[2], 16)
     with tempfile.TemporaryDirectory(prefix='file-manager-usb-applet-') as tmp:
         for personality, access, owner_id in [('m', 'w', 0xA000), ('p', 'w', 0xFF60),

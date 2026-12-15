@@ -1,0 +1,281 @@
+#include "os3k.h"
+#include "ArchiveService.h"
+#include "ArchiveFiles.h"
+#include "ArchiveUI.h"
+#define TEST_ID 0xa1f1
+APPLET_HEADER_BEGIN
+    APPLET_ID(TEST_ID)
+    APPLET_NAME("Archive acceptance")
+    APPLET_INFO("Disposable MAME archive qualification")
+    APPLET_FLAGS(0x40)
+    APPLET_VERSION(0, 1, "a")
+    APPLET_LANGUAGE_EN_US
+APPLET_HEADER_END
+
+static ArchiveService Service;
+static uint32_t Phase, SourceEntry, SourceDataCRC, WitnessCRC, Published, BackupAddress;
+static uint16_t SourceId;
+static FileInfo_t SourceInfo;
+static void* BoundData;
+static uint32_t BoundLength, BoundCapacity, BoundPosition;
+
+static volatile uint32_t* Mail(void) {
+    uint32_t hw = 0;
+    CallSysInt(0, SYS_INT_GET_HW_LEVEL, &hw);
+    return (volatile uint32_t*)(hw == 2 ? 0x7d800 : 0x3d800);
+}
+
+static int32_t Witness(void) {
+    int32_t id = FileFindByTag(0x2e);
+    uint32_t entry;
+    if(id <= 0 || ArchiveFileEntry(AppletFindById(TEST_ID), id, &entry)) {
+        return -101;
+    }
+    const FileInfo_t* n = (const FileInfo_t*)(uintptr_t)entry;
+    return n->length == 64 && n->saved_length == 512 &&
+                   ArchiveMemoryCRC(n->data_address, 512) == WitnessCRC
+               ? 0
+               : -102;
+}
+
+static int32_t Create(void) {
+    uint32_t app = AppletFindById(TEST_ID);
+    FileSetFolder(app, NULL);
+    int32_t created = FileCreate(0, "Archive source", 512, 131072);
+    if(created <= 0 || created > 65535) {
+        return -103;
+    }
+    SourceId = created;
+    uint8_t bytes[256] __attribute__((aligned(2)));
+    for(uint32_t offset = 0; offset < 131072; offset += sizeof bytes) {
+        for(unsigned i = 0; i < sizeof bytes; ++i) {
+            bytes[i] = (offset + i) * 13 + ((offset + i) >> 8) * 7;
+        }
+        if(FileWriteBuffer(SourceId, bytes, sizeof bytes, FILE_WRITE_APPEND) != sizeof bytes) {
+            return -104;
+        }
+    }
+    if(FileAccessTag(SourceId, 0x2d, NULL) || FileAccessPassword(SourceId, "secret", 0) < 0) {
+        return -105;
+    }
+    int32_t witness = FileCreate(0, "Witness", 512, 512);
+    if(witness <= 0) {
+        return -106;
+    }
+    if(FileAccessTag(witness, 0x2e, NULL) || FileOpen(witness, FILE_OPEN_KEEP_POSITION) < 0) {
+        return -107;
+    }
+    for(unsigned i = 0; i < sizeof bytes; ++i) {
+        bytes[i] = i ^ 0x5a;
+    }
+    for(unsigned i = 0; i < 2; ++i) {
+        if(FileWriteBuffer(witness, bytes, sizeof bytes, FILE_WRITE_APPEND) != sizeof bytes) {
+            return -108;
+        }
+    }
+    if(FileSetCurrentLength(64) != 64) {
+        return -109;
+    }
+    uint32_t entry;
+    if(ArchiveFileEntry(app, witness, &entry)) {
+        return -110;
+    }
+    WitnessCRC = ArchiveMemoryCRC(((FileInfo_t*)(uintptr_t)entry)->data_address, 512);
+    if(FileOpen(SourceId, FILE_OPEN_KEEP_POSITION) < 0 || FileSetCurrentLength(65539) != 65539 ||
+       FileSeek(SourceId, 17, FILE_SEEK_START) != 17) {
+        return -111;
+    }
+    if(!FileBindState(SourceId, &BoundData, &BoundLength, &BoundCapacity, &BoundPosition)) {
+        return -112;
+    }
+    if(ArchiveFileEntry(app, SourceId, &SourceEntry)) {
+        return -113;
+    }
+    ((FileInfo_t*)(uintptr_t)SourceEntry)->unknown_1f = 0x5a;
+    SourceInfo = *(FileInfo_t*)(uintptr_t)SourceEntry;
+    if(SourceInfo.saved_length != 131072) {
+        return -114;
+    }
+    /* Native FileOpen can snapshot every saved length on its low-slack path.
+     * Construct the retained witness extent after all fixture opens; the full
+     * 512 bytes were written and its reservation still owns them. */
+    if(ArchiveFileEntry(app, witness, &entry)) {
+        return -115;
+    }
+    ((FileInfo_t*)(uintptr_t)entry)->saved_length = 512;
+    SourceDataCRC = ArchiveMemoryCRC(SourceInfo.data_address, 131072);
+    return Witness();
+}
+
+static void Progress(uint32_t done, uint32_t total, void* context) {
+    (void)total;
+    (void)context;
+    Mail()[3] = done;
+}
+
+static int32_t Run(void) {
+    int32_t status = ArchiveServiceInspect(&Service);
+    if(status != ARCHIVE_SETUP_NEEDED) {
+        return -120;
+    }
+    status = ArchiveServiceInstall(&Service);
+    if(status) {
+        return status;
+    }
+    status = Create();
+    if(status) {
+        return status;
+    }
+    BackupAddress = Service.store.append;
+    Phase = 1;
+    Mail()[2] = 1;
+    status = ArchiveStoreBackup(&Service.store, TEST_ID, SourceEntry, Progress, NULL, &Published);
+    if(status) {
+        return status;
+    }
+    if(memcmp(&SourceInfo, (const void*)(uintptr_t)SourceEntry, sizeof SourceInfo) ||
+       SourceDataCRC != ArchiveMemoryCRC(SourceInfo.data_address, 131072)) {
+        return -121;
+    }
+    status = Witness();
+    if(status) {
+        return status;
+    }
+    ArchiveRecord record;
+    if(!ArchiveStoreFind(&Service.store, 0, &record) || record.address != Published ||
+       !ArchiveRecordVerify(&record) || record.native.saved != 131072 ||
+       record.native.length != 65539 || record.native.position != 17 || record.native.tag != 0x2d ||
+       record.native.opaque != 0x5a || strcmp(record.native.password, "secret")) {
+        return -122;
+    }
+    if(FileDelete(SourceId)) {
+        return -123;
+    }
+    void* pointer = BoundData;
+    uint32_t length = BoundLength, capacity = BoundCapacity, position = BoundPosition;
+    uint16_t restored = 0;
+    status = ArchiveFileRestore(&Service.store, Published, 0, false, Progress, NULL, &restored);
+    if(status) {
+        return status;
+    }
+    if(!restored || restored == record.native.id || pointer != BoundData || length != BoundLength ||
+       capacity != BoundCapacity || position != BoundPosition) {
+        return -124;
+    }
+    uint32_t entry;
+    if(ArchiveFileEntry(AppletFindById(TEST_ID), restored, &entry)) {
+        return -125;
+    }
+    const FileInfo_t* n = (const FileInfo_t*)(uintptr_t)entry;
+    if(n->length != 65539 || n->saved_length != 131072 || n->position != 17 ||
+       n->unknown_1f != 0x5a || n->data_address_mirror || n->length_mirror || n->capacity_mirror ||
+       n->position_mirror || ArchiveMemoryCRC(n->data_address, 131072) != SourceDataCRC ||
+       strcmp(n->password, "secret")) {
+        return -126;
+    }
+    status = Witness();
+    if(status) {
+        return status;
+    }
+    if(FileAccessTag(restored, 0x81, NULL) || FileUpdateFlags(restored, 6, 1) < 0) {
+        return -127;
+    }
+    status =
+        ArchiveFileRestore(&Service.store, Published, restored, true, Progress, NULL, &restored);
+    if(status) {
+        return status;
+    }
+    if(ArchiveFileEntry(AppletFindById(TEST_ID), restored, &entry)) {
+        return -128;
+    }
+    n = (const FileInfo_t*)(uintptr_t)entry;
+    if(n->tag != 0x81 || !(n->flags & 2) || n->length != 65539 || n->saved_length != 131072 ||
+       ArchiveMemoryCRC(n->data_address, 131072) != SourceDataCRC || Service.store.records ||
+       Service.store.deleted != 1) {
+        return -129;
+    }
+    status = Witness();
+    if(status) {
+        return status;
+    }
+    Phase = 2;
+    return 0;
+}
+
+static int32_t VerifyInterrupted(uint32_t restored) {
+    if(Phase != 1) {
+        return -140;
+    }
+    int32_t status = ArchiveServiceInspect(&Service);
+    if(status) {
+        return status;
+    }
+    uint32_t app = AppletFindById(TEST_ID);
+    FileSetFolder(app, NULL);
+    int32_t id = FileFindByTag(restored ? 0x81 : 0x2d);
+    uint32_t entry;
+    if(id <= 0 || ArchiveFileEntry(app, id, &entry)) {
+        return -141;
+    }
+    const FileInfo_t* n = (const FileInfo_t*)(uintptr_t)entry;
+    if(n->length != 65539 || n->saved_length != 131072 || n->position != 17 ||
+       n->unknown_1f != 0x5a || strcmp(n->password, "secret") ||
+       ArchiveMemoryCRC(n->data_address, 131072) != SourceDataCRC) {
+        return -142;
+    }
+    status = Witness();
+    if(status) {
+        return status;
+    }
+    ArchiveRecord record;
+    status = ArchiveRecordRead(BackupAddress, Service.store.limit, &record);
+    if(status) {
+        if(restored || Service.store.records || !Service.store.dirty) {
+            return -143;
+        }
+    } else {
+        if(!ArchiveRecordVerify(&record) || record.checksum != SourceDataCRC ||
+           Service.store.records != (record.state == ARCHIVE_LIVE ? 1u : 0u)) {
+            return -144;
+        }
+    }
+    return 0;
+}
+
+void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
+    *result = 0;
+    uint32_t request = (uint32_t)message & 0x00ffffff;
+    if(request == 0xf2) {
+        static bool active = true;
+        int32_t status = 0;
+        if(!Phase) {
+            status = Create();
+            if(!status) {
+                Phase = 3;
+            }
+        }
+        if(!status) {
+            if(!param) {
+                ArchiveUIBackup(AppletFindById(TEST_ID), SourceId, false, &active);
+            } else {
+                ArchiveUIBrowse(&active);
+            }
+            status = Witness();
+        }
+        Mail()[1] = status;
+        Mail()[0] = 0x41524348;
+        return;
+    }
+    if(request != 0xf0 && request != 0xf1) {
+        return;
+    }
+    if(request == 0xf0 && Phase) {
+        return;
+    }
+    ClearScreen();
+    SetCursorMode(CURSOR_MODE_HIDE);
+    PutString("Archive acceptance");
+    int32_t status = request == 0xf0 ? Run() : VerifyInterrupted(param);
+    Mail()[1] = status;
+    Mail()[0] = 0x41524348;
+}

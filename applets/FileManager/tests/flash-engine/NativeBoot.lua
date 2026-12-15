@@ -170,10 +170,15 @@ end
 local frameLimit = 3600
 local checkCanary = true
 
+local BeforeFrame, AfterFrame
+
 -- INSERT NATIVE PROBE
 emu.register_frame_done(function()
     frame = frame + 1
     local ok, err = pcall(function()
+        if BeforeFrame and BeforeFrame() then
+            return
+        end
         assert(taps)
         assert(not tapError, tapError)
         if checkCanary and resume and frame == 1 then
@@ -275,6 +280,9 @@ emu.register_frame_done(function()
             )
         end
     end)
+    if AfterFrame then
+        AfterFrame()
+    end
     if not ok then
         print("FAIL " .. tostring(err))
         Save("failure", tostring(err))

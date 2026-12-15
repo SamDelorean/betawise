@@ -35,7 +35,63 @@ local function SafePoint()
 end
 local function AtLoop(offset) return cpu.state.CURPC.value==code+offset end
 local function Returned() return AtLoop(2) end
+local function SpaceState(name)
+    if name ~= "space-info" then
+        return
+    end
+    local last, clip = memory:read_u32(0x34d6), memory:read_u32(0x34da)
+    local free = memory:read_u32(0x35de) - memory:read_u32(last) - memory:read_u32(last + 12)
+    for r = 0x10d2, last, 72 do
+        local kept = memory:read_u32(r + 8)
+        if r ~= clip then
+            kept = math.max(kept, memory:read_u32(r + 16))
+        end
+        local slack = memory:read_u32(r + 12) - kept
+        slack = slack - slack % 512
+        if slack > 512 then
+            free = free + slack
+        end
+    end
+    local begin, finish = memory:read_u32(0xe8a), memory:read_u32(0xe8e)
+    local tail, removed = begin, 0
+    for i = 1, 128 do
+        if tail >= finish - 0x88 or memory:read_u32(tail) ~= 0xc0ffeead then
+            break
+        end
+        local size = memory:read_u32(tail + 4)
+        assert(size >= 0x94 and size % 2 == 0 and size <= finish - tail, "fixture applet chain")
+        if memory:read_u8(tail + 16) ~= 0xff then
+            assert(memory:read_u32(tail + size - 6) == 0xcafefeed, "removed alternate footer")
+            removed = removed + 1
+        end
+        tail = tail + size
+    end
+    assert(removed == 1, "removed image remains in chain")
+    local flashFree = tail < finish - 0x88 and finish - tail or 0
+    local ramTotal = 0x7d800 - 0x1509c
+    local a = Address("g_space")
+    assert(memory:read_u8(a + 16) == 1 and memory:read_u8(a + 17) == 1, "both metrics qualified")
+    assert(
+        memory:read_u32(a) == ramTotal and memory:read_u32(a + 4) == free,
+        "independent native RAM accounting"
+    )
+    assert(
+        memory:read_u32(a + 8) == finish - begin and memory:read_u32(a + 12) == flashFree,
+        "independent applet-tail accounting"
+    )
+    Save(
+        name .. ".space.json",
+        string.format(
+            '{"ramTotal":%d,"ramFree":%d,"romTotal":%d,"romFree":%d}',
+            ramTotal,
+            free,
+            finish - begin,
+            flashFree
+        )
+    )
+end
 local function Capture(name,nextPhase)
+    SpaceState(name)
  assert(memory:read_u16(0x5c72)<264 and memory:read_u16(0x5c74)<66,'cursor geometry before hide')
  registers,ram={},{}
  for _,r in ipairs(names) do registers[r]=cpu.state[r].value end
@@ -156,7 +212,10 @@ emu.register_frame_done(function()
    assert(memory:read_u16(Address('g_irqSr'))&0x700==0x500,'IRQ5 priority')
    assert(memory:read_u16(0x20000e4)&1==0,'disconnected')
    Capture('local','resume')
-  elseif phase=='resume' then Press('End','list-end')
+  elseif phase=='resume' then             Press("I", "space-info")
+  elseif phase=='space-info' and stable>=3 and memory:read_u8(Address('g_modal'))==1 and SafePoint() then             Capture("space-info", "space-info-close")
+  elseif phase=='space-info-close' then             Press("Escape", "space-info-back")
+  elseif phase=='space-info-back' and stable>=3 and memory:read_u8(Address('g_modal'))==0 and SafePoint() then             Press("End", "list-end")
   elseif phase=='list-end' and stable>=3 and SafePoint() then Capture('list-end','list-up-key')
   elseif phase=='list-up-key' then Press('Up','list-up')
   elseif phase=='list-up' and stable>=3 and SafePoint() then Capture('list-up','list-home-key')
@@ -230,6 +289,10 @@ emu.register_frame_done(function()
    cpu.state.PC.value=flash+symbols.UsbStop;Next('foreign-session-stop')
   elseif phase=='foreign-session-stop' and AtLoop(0) then
    assert(memory:read_u8(Address('g_active'))==0,'stale session forgotten')
+            assert(
+                memory:read_u8(Address("g_storageModel")) == 0,
+                "storage queries disabled for foreign ownership"
+            )
    assert(memory:read_u32(0x35ec)==31 and memory:read_u32(0x34d2)==0x12345678,'foreign file folder/cache untouched')
    assert(memory:read_u32(0x48b6)==code+20,'foreign session callback untouched')
    assert(memory:read_u32(0xfffff304)==saved.imr,'foreign session mask untouched')

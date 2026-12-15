@@ -116,6 +116,7 @@ bool BootstrapWorkspaceFind(const FlashDevice* device, const FirmwareLayout* fir
             end = s.begin;
             continue;
         }
+        uint32_t previous = s.begin;
         uint32_t begin = end;
         bool fits = true;
         for(unsigned i = 0; i < 3; ++i) {
@@ -129,8 +130,12 @@ bool BootstrapWorkspaceFind(const FlashDevice* device, const FirmwareLayout* fir
         if(!fits) {
             return false;
         }
-        if(append > begin || !IsErased(begin, firmware->applets.end)) {
+        if(append > begin) {
             return false;
+        }
+        if(!IsErased(begin, end)) {
+            end = previous;
+            continue;
         }
         *workspace = (BootstrapWorkspace){begin, begin + largest, begin + largest * 2,
                                           firmware->applets.end, largest};

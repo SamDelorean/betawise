@@ -123,7 +123,15 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
         '-static', '-T', str(ROOT/'os3k/os3k.lds'), '--start-group',
         str(ROOT/'os3k/build/libos3k.a'), runtime, '--end-group', '-o', str(run/'Owner.elf')], check=True)
     subprocess.run([objcopy, '-O', 'binary', str(run/'Owner.elf'), str(owner_path)], check=True)
-    images = [image, owner_path]
+    # A removed image with a two-byte post-footer pad remains in the physical
+    # chain. The ROM must skip its registration and still find later images.
+    removed = bytearray(owner_path.read_bytes())
+    removed[16] = 0
+    removed += b"\xff\xff"
+    removed[4:8] = len(removed).to_bytes(4, "big")
+    removed_path = run / "Removed.OS3KApp"
+    removed_path.write_bytes(removed)
+    images = [image, removed_path, owner_path]
     for index in range(1, 6):
         fixture = bytearray(owner_path.read_bytes())
         fixture[20:22] = (0xe000+index).to_bytes(2, 'big')
@@ -306,14 +314,46 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
             usb_title = ('PTP' if personality == 'p' else 'MTP')+' file transfer '+('(read/write)' if access == 'w' else '(read only)')
             usb_footer = ('M:MTP' if personality == 'p' else 'P:PTP')+' R/W:access X:raw Esc:files'
             entries = ['File Manager', 'Text codec fixture'] + [f'List fixture {i}' for i in range(1, 6)]
+
+            def Capacity(name):
+                return json.loads((run / (name + ".space.json")).read_text())
+
             screens = {
-                'usb': Render(rom, usb_title, usb_footer,
-                              ['Mode changed: reconnect USB', 'UTF-8 text; raw export ON']),
-                'local': Render(rom, 'File Manager: applets', 'Up/Down Enter:files U:USB', entries, 0),
-                'list-end': Render(rom, 'File Manager: applets', 'Up/Down Enter:files U:USB', entries, 6),
-                'list-up': Render(rom, 'File Manager: applets', 'Up/Down Enter:files U:USB', entries, 5, first=2),
-                'list-home': Render(rom, 'File Manager: applets', 'Up/Down Enter:files U:USB', entries, 0),
+                "usb": Render(
+                    rom,
+                    usb_title,
+                    usb_footer,
+                    ["Mode changed: reconnect USB", "UTF-8 text; raw export ON"],
+                ),
+                "local": Render(
+                    rom, "File Manager: applets", "Enter:files U:USB V:archive I:space", entries, 0
+                ),
+                "list-end": Render(
+                    rom, "File Manager: applets", "Enter:files U:USB V:archive I:space", entries, 6
+                ),
+                "list-up": Render(
+                    rom,
+                    "File Manager: applets",
+                    "Enter:files U:USB V:archive I:space",
+                    entries,
+                    5,
+                    first=2,
+                ),
+                "list-home": Render(
+                    rom, "File Manager: applets", "Enter:files U:USB V:archive I:space", entries, 0
+                ),
             }
+            capacity = Capacity("space-info")
+            screens["space-info"] = Render(
+                rom,
+                "Available / total (bytes)",
+                "Any key:back",
+                [
+                    f"File RAM free: {capacity['ramFree']} / {capacity['ramTotal']}",
+                    f"Applet flash free: {capacity['romFree']} / {capacity['romTotal']}",
+                    "Archive: not configured",
+                ],
+            )
             if access == 'w':
                 info = json.loads((run/'file-state.json').read_text())
                 assert info['tag'] == 255
@@ -322,8 +362,13 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
                 selected = 0
             else:
                 rows, selected = ['No files'], None
-            screens['owner-files'] = Render(rom, 'Text codec fixture',
-                'R:rename M:move D:delete Esc:back', rows, selected)
+            screens["owner-files"] = Render(
+                rom,
+                "Text codec fixture",
+                "R:name M:move D:del A:arc B:backup V:stored",
+                rows,
+                selected,
+            )
             for name, reference in screens.items():
                 expected = run/(name+'.expected.png')
                 reference.save(expected)
@@ -359,7 +404,34 @@ async def Main():
     for line in subprocess.check_output([str(nm), '-P', str(HERE.parent/'build/FileManager.elf')],
                                         text=True).splitlines():
         fields = line.split()
-        if fields[0] in ('g_state', 'g_owned', 'g_ownershipCookie', 'ProcessMessage', 'g_active', 'g_stats', 'g_startError', 'g_savedCallback', 'g_savedMask', 'g_irqEntry', 'g_irqCount', 'g_irqSr', 'g_events', 'g_irqFlags', 'UsbStart', 'UsbStop', 'UsbNeoStart', 'UsbNeoStop', 'UsbNeoRecover', 'ProcessMessage', 'g_ptp', 'g_writable', 'g_raw'):
+        if fields[0] in (
+            "g_storageModel",
+            "g_space",
+            "g_modal",
+            "g_state",
+            "g_owned",
+            "g_ownershipCookie",
+            "ProcessMessage",
+            "g_active",
+            "g_stats",
+            "g_startError",
+            "g_savedCallback",
+            "g_savedMask",
+            "g_irqEntry",
+            "g_irqCount",
+            "g_irqSr",
+            "g_events",
+            "g_irqFlags",
+            "UsbStart",
+            "UsbStop",
+            "UsbNeoStart",
+            "UsbNeoStop",
+            "UsbNeoRecover",
+            "ProcessMessage",
+            "g_ptp",
+            "g_writable",
+            "g_raw",
+        ):
             symbols[fields[0]] = int(fields[2], 16)
     with (contextlib.nullcontext(str(args.output.resolve())) if args.output else
           tempfile.TemporaryDirectory(prefix='file-manager-usb-neo-')) as tmp:

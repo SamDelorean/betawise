@@ -242,7 +242,12 @@ def Main():
                 if name == "receipt-conflict":
                     image[end - 1] ^= 1
                 if name == "workspace-occupied":
-                    image[(0x7D0000 if model == "neo" else 0x460000) - 0x400000] = 0
+                    for address in range(
+                        0x480000 if model == "neo" else 0x420000,
+                        0x800000 if model == "neo" else 0x4C0000,
+                        0x10000 if model == "neo" else 0x20000,
+                    ):
+                        image[address - 0x400000] = 0
                 nor.write_bytes(image)
                 result = Execute(run, c, binary, nor, image, refusal)
                 if not refusal:

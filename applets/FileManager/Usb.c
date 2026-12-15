@@ -440,7 +440,14 @@ static void BulkPoll(void) {
 /* Hash only the fixed main segment, before touching ROM-specific RAM or GPIO.
  * FNV-1a is an accidental-revision guard, not a cryptographic authenticity check.
  * Source package SHA256 is recorded in USB.md and the regression fixture. */
+static uint8_t g_storageModel;
+
+uint8_t UsbStorageModel(void) {
+    return g_storageModel;
+}
+
 static bool SupportedRom(void) {
+    g_storageModel = 0;
     u32 hardware = 0, hash = 2166136261u;
     g_startError = 1;
     if(!CallSysInt(0, SYS_INT_GET_HW_LEVEL, &hardware) || (hardware != 1 && hardware != 2))
@@ -451,6 +458,7 @@ static bool SupportedRom(void) {
     for(u32 a = start; a < end; ++a) hash = (hash ^ REG8(a)) * 16777619u;
     g_startError = 2;
     if(hash != (g_neo ? 0xCEF5154Au : 0x42ECA08Fu)) return false;
+    g_storageModel = hardware;
     /* Neo 3.15 chooses the older USB backend for board type 2. Do not probe
      * ISP1763 registers on that board. Chip identity is checked before takeover. */
     if(g_neo && REG8(0x41A) == 2) return false;
@@ -460,7 +468,11 @@ static bool SupportedRom(void) {
 
 static bool RecoverNeoOwnership(void) {
     int ownership = UsbNeoRecover();
-    if(ownership < 0) { g_startError = 5; return false; }
+    if(ownership < 0) {
+        g_storageModel = 0;
+        g_startError = 5;
+        return false;
+    }
     if(ownership > 0) {
         SetIdleSleepEnabled(g_savedSleep);
         SetAutoPowerOffEnabled(g_savedAutoOff);
@@ -595,6 +607,7 @@ void UsbStop(void) {
         if(!UsbNeoStop()) {
             /* A new owner may also have selected/opened native files. Leave
              * its folder/cache and power policy alone; forget this session. */
+            g_storageModel = 0;
             MtpForget();
             configuration = g_active = 0;
             return;

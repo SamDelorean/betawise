@@ -342,10 +342,37 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
         )
         occupied = workspace.bank0
         memory[occupied] = 0
-        assert not code.BootstrapWorkspaceFind(
-            C.byref(identity.device), C.byref(result), result.applets.begin, C.byref(Workspace())
+        replacement = Workspace()
+        found = code.BootstrapWorkspaceFind(
+            C.byref(identity.device), C.byref(result), result.applets.begin, C.byref(replacement)
         )
+        if neo:
+            assert found and replacement.scratch + replacement.unit <= occupied
+            assert memory[occupied] == 0
+        else:
+            assert not found
         memory[occupied] = 255
+        if new:
+            # A 2 MiB Neo may retain disconnected legacy bytes in its last
+            # sector. Reserve three earlier blank main sectors without erasing
+            # that fringe or counting it as archive/app installation space.
+            two = Identity()
+            assert code.FlashCatalogLegacy(1, 0x2249, 2, 0, 0x80000, C.byref(two)) == 0
+            short = Firmware()
+            C.memmove(C.byref(short), C.byref(result), C.sizeof(short))
+            short.applets.end = 0x600000
+            memory[0x5FFC00] = 0x12
+            assert code.BootstrapWorkspaceFind(
+                C.byref(two.device), C.byref(short), short.applets.begin, C.byref(workspace)
+            )
+            assert (workspace.bank0, workspace.bank1, workspace.scratch, workspace.end) == (
+                0x5C0000,
+                0x5D0000,
+                0x5E0000,
+                0x600000,
+            )
+            assert memory[0x5FFC00] == 0x12
+            memory[0x5FFC00] = 255
         # Stray non-FF tail cannot be silently accepted as space to program.
         memory[result.bootstrap] = 0
         assert not code.FirmwareDiscover(C.byref(identity.device), directory, C.byref(Firmware()))

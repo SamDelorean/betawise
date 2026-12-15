@@ -101,6 +101,11 @@ emu.register_frame_done(function()
             saved.usb = memory:read_u32(Address('g_savedImr')) & 0x100000
             assert(memory:read_u32(0xfffff304) & 0x100000 ~= 0)
             assert(cpu.state.SR.value & 0x700 == 0)
+            saved.cgram = {}
+            for _, tag in ipairs({ ":ks0066_0", ":ks0066_1" }) do
+                saved.cgram[tag] = emu.item(assert(machine.devices[tag].items["0/m_cgram"]))
+                    :read_block(32, 32)
+            end
             Save('ready', 'installed FileManager owns USB\n'); Next('running')
         elseif phase == 'raw' and stable >= 3 and machine.natkeyboard.empty and
                screen:find('raw export ON', 1, true) then
@@ -144,7 +149,79 @@ emu.register_frame_done(function()
             assert(memory:read_u32(0xfffff304) & 0x100000 == saved.usb,
                    'USB IRQ mask restoration')
             assert(memory:read_u8(0xF4E) == saved.count, 'no private journal created')
+            local lines = {}
+            for line in screen:gmatch("[^\n]+") do
+                lines[#lines + 1] = line
+            end
+            assert(lines[1]:sub(29, 39) == "Enter:files", "right-side file shortcut")
+            assert(lines[3]:sub(29, 35) == "I:space", "right-side space shortcut")
+            assert(lines[4]:sub(1, 28) == string.rep(" ", 28), "bottom content row available")
             assert(memory:read_u32(Address('g_stats')+4) == 0, 'I2C NACK')
+            for tag, bytes in pairs(saved.cgram) do
+                assert(
+                    emu.item(machine.devices[tag].items["0/m_cgram"]):read_block(32, 32) == bytes,
+                    "custom glyphs preserved"
+                )
+            end
+            machine.natkeyboard:post("i")
+            Next("space-info")
+        elseif phase == 'space-info' and stable >= 3 and screen:find('Free / total bytes',1,true) then
+            assert(memory:read_u8(Address("g_modal")) == 1, "modal storage information")
+            local a = Address("g_space")
+            assert(
+                memory:read_u8(a + 16) == 1 and memory:read_u8(a + 17) == 1,
+                "storage metrics qualified"
+            )
+            assert(memory:read_u32(a) == 0x3d800 - 0x4558, "managed RAM denominator")
+            assert(memory:read_u32(a + 8) == 0x4c0000 - 0x408000, "applet ROM denominator")
+            local last, clip = memory:read_u32(0x3446), memory:read_u32(0x344a)
+            local free = memory:read_u32(0x354e)
+                - memory:read_u32(last)
+                - memory:read_u32(last + 12)
+            for r = 0x1042, last, 72 do
+                local kept = memory:read_u32(r + 8)
+                if r ~= clip then
+                    kept = math.max(kept, memory:read_u32(r + 16))
+                end
+                local slack = memory:read_u32(r + 12) - kept
+                slack = slack - slack % 512
+                if slack > 512 then
+                    free = free + slack
+                end
+            end
+            assert(memory:read_u32(a + 4) == free, "independent AS3000 RAM accounting")
+            local tail, removed = 0x408000, 0
+            for i = 1, 128 do
+                if tail >= 0x4bff78 or memory:read_u32(tail) ~= 0xc0ffeead then
+                    break
+                end
+                local size = memory:read_u32(tail + 4)
+                assert(
+                    size >= 0x94 and size % 2 == 0 and size <= 0x4c0000 - tail,
+                    "fixture applet chain"
+                )
+                if memory:read_u8(tail + 16) ~= 0xff then
+                    assert(
+                        memory:read_u32(tail + size - 6) == 0xcafefeed,
+                        "removed alternate footer"
+                    )
+                    removed = removed + 1
+                end
+                tail = tail + size
+            end
+            assert(removed == 1, "removed image remains in chain")
+            local flashFree = tail < 0x4bff78 and 0x4c0000 - tail or 0
+            assert(memory:read_u32(a + 12) == flashFree, "independent AS3000 ROM tail")
+            assert(
+                screen:find("File RAM free: ", 1, true)
+                    and screen:find("Applet flash free: ", 1, true),
+                "exact-byte labels"
+            )
+            assert(screen:find("Archive: not configured", 1, true), "archive unavailable")
+            machine.natkeyboard:post("\r")
+            Next("space-info-back")
+        elseif phase == 'space-info-back' and stable >= 3 and screen:find('File Manager: applets',1,true) then
+            assert(memory:read_u8(Address("g_modal")) == 0, "storage information dismissed")
             Save('passed', 'PASS installed FileManager USB lifecycle\n')
             print('PASS installed FileManager USB lifecycle'); machine:exit()
         end
