@@ -33,7 +33,7 @@ consume logical payload spans, excluding native header fields and the footer.
 Contiguous/interleaved layouts share version zero if defined before release;
 unknown required layout flags are rejected. Raw is always a supported codec.
 
-## Staged implementation and commits
+## Implementation and validation
 
 Use disposable MAME sessions for each step. The [flash worker tests](../../applets/FileManager/tests/flash-engine/README.md)
 cover the first step. Hardware programming remains unqualified.
@@ -43,7 +43,7 @@ cover the first step. Hardware programming remains unqualified.
    copied to the stack. Audit relocations and helper dependencies. Verify odd
    writes, unchanged data, preflight failure, geometry transitions, status errors,
    late/stuck polling, read-array restoration and SR/CSA preservation.
-2. **Recovery contract and compaction prototype.** Prove journal commit/retry,
+2. **[Recovery contract](recovery-contract.md) and compaction prototype.** Prove journal commit/retry,
    scratch reuse, multi-sector movement, FileManager-copy availability, catalog
    repair, prior-startup restoration and final INIT before freezing bootstrap.
    Find recovery state without depending on an intact applet chain. Keep a
@@ -100,10 +100,3 @@ An On/Off notice does not prevent the AS3000 hardware power switch from acting.
 Whole-device logical snapshots are later manifests over file/settings records,
 not raw A5 images or a compulsory monolithic ZIP. Unchanged-record reuse precedes
 delta dependencies. Raw sector scratch recovery stays independent of compression.
-
-## Current implementation status
-
-This document records the accepted format and revised order. Existing research
-prototypes are not production installer/compactor qualification. Step 1 adds the
-new engine alongside the earlier inert Intel-only driver; archive UI wiring will
-replace that legacy path once the recovery/ownership policy is implemented.

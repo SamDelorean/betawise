@@ -33,6 +33,7 @@ check: os3k
 	python3 -m unittest discover -s tests/mame/asneo -p 'test_*.py'
 	python3 tests/ui/check-small-list.py
 	python3 applets/FileManager/tests/flash-engine/check.py
+	python3 applets/FileManager/tests/recovery/check.py
 	python3 applets/FileManager/tests/check-usb.py
 	FILE_MANAGER_PACKET_SIZE=64 python3 applets/FileManager/tests/check-usb.py
 	+$(MAKE) all

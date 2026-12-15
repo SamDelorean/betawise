@@ -106,3 +106,27 @@ SR mask/restore helpers. Neo13 additionally passes the A2B8 sparse selector and
 cached-ID/query branch anchors. This is static coverage, not execution of flash.
 
 For an immediate physical check, use [the eight-byte cached chip reader](chip-info/README.md).
+
+## FileManager-native execution follow-up (2026-12-14)
+
+The [private FileManager prototype](../../applets/FileManager/tests/native-flash/README.md)
+now executes the AS3000 and Neo 3.15 wrappers through a real applet callback
+in disposable MAME. It establishes the stack ABI as
+`Program(workerRam, destination, source, byteCount)` and
+`Erase(workerRam, address, beginOutput, endOutput)`. NULL begin selects query;
+nonnull begin erases. The prototype checks chip geometry and ownership before
+calling, verifies readback, and uses the independent SmallROM/RAM recovery path.
+
+This does not qualify raw wrappers as a safe general API. Unknown-device fault
+tests reproduce returns toward ROM while the chip remains in ID/CFI mode;
+Neo erase polling can report zero after its limit; AS3000 programming can
+report zero despite a lost datum. The private prototype rejects unknown
+profiles and contains failed mutations before returning to applet code.
+Physical stuck-busy behavior and other devices remain unqualified.
+
+A whole-NOR busy read-interface fault test also observes the wrappers trying
+to fetch ROM after their native polling limits on both models. Cutting there
+and restarting recovers through SmallROM, but the raw call cannot safely return
+while busy. Prefer a private RAM supervisor around the copied native workers
+for a production backend; a RAM caller alone cannot guard the ROM wrapper's
+own post-worker instruction fetch.

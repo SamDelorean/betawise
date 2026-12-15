@@ -121,6 +121,12 @@ requirements before reuse.
 NEO13 hardware-path candidate from executed SmallROM and legacy normal-ROM
 trampolines, and document permanent recovery-capsule requirements.
 
+The [single-sector bootstrap](bootstrap/README.md) tests interrupted
+restores and access to the vendor updater. The [native wrapper
+tests](../../applets/FileManager/tests/native-flash/README.md) and
+[call traces](native-callers.md) explain the firmware interfaces and
+their limitations. These earlier experiments use disposable MAME images.
+
 [Self-contained SmallROM placement](smallrom-recovery.md) records bit-clear
 candidate targets for all three available SmallROM images, unconfirmed physical
 tail space, and the firmware-update hazard of a SmallROM-to-full-ROM hook.
