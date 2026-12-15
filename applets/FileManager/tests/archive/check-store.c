@@ -94,7 +94,7 @@ int main(void) {
     AppletLayout l = Layout();
     ArchiveStore s;
     ArchiveRecord r;
-    unsigned n = 1001, total = n + 132 + 4 + 4;
+    unsigned n = 1001, total = n - 20 + 132 + 4 + 4;
     /* Interrupt after every programmed byte across data, metadata, footer and
      * both signature words. Reopening may expose the complete record only. */
     for(unsigned cut = 0; cut <= total; ++cut) {

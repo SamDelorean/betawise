@@ -58,6 +58,8 @@ fails, the backup remains available. New editor files do not take over File
 keys. Backups retain native metadata and passwords. Passwords do not encrypt
 the data. See the [archive format](../../research/flash-b3/archive-record-v0.md).
 
+New records use up to 20 spare header bytes. Older contiguous records remain readable.
+
 ## Implementation and tests
 
 Folders are applet-owned tables. The native 16-bit tag can identify a File

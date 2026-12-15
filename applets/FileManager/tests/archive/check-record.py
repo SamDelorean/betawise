@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory(prefix="fm-record-") as temporary:
     )
     lib = C.CDLL(str(so))
     memory = (C.c_uint8 * 0x800000).in_dll(lib, "Memory")
-    lib.ArchiveRecordBuild.argtypes = [C.c_void_p, C.POINTER(Record)]
+    lib.ArchiveRecordBuild.argtypes = [C.c_void_p, C.POINTER(Record), C.c_void_p]
     lib.ArchiveRecordBuild.restype = C.c_bool
     lib.ArchiveRecordRead.argtypes = [C.c_uint32, C.c_uint32, C.POINTER(Record)]
     lib.ArchiveRecordVerify.argtypes = [C.POINTER(Record)]
@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory(prefix="fm-record-") as temporary:
     def HeaderCRC(h):
         return zlib.crc32(h[:31] + h[32:48] + h[52:])
 
-    def Build(n):
+    def Build(n, layout=0):
         data = bytes((i * 13 + 7) & 255 for i in range(n))
         r = Record(
             address,
@@ -92,6 +92,9 @@ with tempfile.TemporaryDirectory(prefix="fm-record-") as temporary:
             0,
             255,
         )
+        r.layout = layout
+        prefix = min(n, 20) if layout else 0
+        r.size = (136 + n - prefix + 5) & ~1
         r.native = Native(
             n // 2,
             n,
@@ -105,8 +108,9 @@ with tempfile.TemporaryDirectory(prefix="fm-record-") as temporary:
             0x0301,
             0xFF,
         )
+        inline = (C.c_uint8 * max(1, prefix)).from_buffer_copy(data[:prefix] or b"\0")
         h = (C.c_uint8 * 136)()
-        assert lib.ArchiveRecordBuild(h, C.byref(r))
+        assert lib.ArchiveRecordBuild(h, C.byref(r), inline)
         header = bytes(h)
         assert struct.unpack_from(">6I", header) == (
             0xC0FFEEAD,
@@ -116,83 +120,106 @@ with tempfile.TemporaryDirectory(prefix="fm-record-") as temporary:
             0xFE000000,
             0xF1000000,
         )
-        assert header[24:36] == bytes.fromhex("464d4130000000ffa1230300")
+        assert header[24:36] == bytes.fromhex("464d41300000") + bytes([layout]) + bytes.fromhex(
+            "ffa1230300"
+        )
         assert struct.unpack_from(">4I", header, 36) == (n, n, zlib.crc32(data), HeaderCRC(header))
         assert header[0x50:0x58] == b"secret\0\x5a" and header[0x5C:0x6C] == b"Example name.md\0"
-        assert header[0x70:0x84] == b"\xff" * 20 and header[0x84:] == b"\0\0\0\x88"
-        image = header + data + b"\xff" * (r.size - 140 - n) + bytes.fromhex("cafefeed")
+        assert (
+            header[0x70:0x84] == data[:prefix] + b"\xff" * (20 - prefix)
+            and header[0x84:] == b"\0\0\0\x88"
+        )
+        image = (
+            header
+            + data[prefix:]
+            + b"\xff" * (r.size - 140 - n + prefix)
+            + bytes.fromhex("cafefeed")
+        )
         memory[address : address + len(image)] = image
         return r, image
 
-    for n in [0, 1, 2, 19, 20, 21, 255, 512, 65537, 131072, 426496]:
-        r, image = Build(n)
-        parsed = Record()
-        assert lib.ArchiveRecordRead(address, address + r.size, C.byref(parsed)) == 0
-        assert (
-            parsed.native.saved == n
-            and parsed.native.capacity == n + 512
-            and parsed.native.opaque == 0x5A
-        )
-        assert lib.ArchiveRecordVerify(C.byref(parsed))
-        data = (C.c_uint8 * max(1, n))()
-        assert (
-            lib.ArchiveRecordBytes(C.byref(parsed), 0, data, n)
-            and bytes(data)[:n] == image[136 : 136 + n]
-        )
-        assert not lib.ArchiveRecordBytes(C.byref(parsed), n, data, 1)
-        assert lib.ArchiveRecordRead(address, address + r.size - 1, C.byref(Record())) != 0
-        memory[address + 31] = 127
-        assert (
-            lib.ArchiveRecordRead(address, address + r.size, C.byref(parsed)) == 0
-            and parsed.state == 127
-            and lib.ArchiveRecordVerify(C.byref(parsed))
-        )
-        memory[address : address + len(image)] = image
-        if n:
-            memory[address + 136] ^= 1
-            assert not lib.ArchiveRecordVerify(C.byref(r))
-            memory[address + 136] ^= 1
-        for p in [
-            0,
-            4,
-            8,
-            12,
-            16,
-            20,
-            22,
-            24,
-            28,
-            29,
-            30,
-            35,
-            36,
-            40,
-            44,
-            48,
-            52,
-            56,
-            60,
-            64,
-            80,
-            87,
-            92,
-            108,
-            112,
-            132,
-            r.size - 1,
-        ]:
-            memory[address + p] ^= 1
-            assert lib.ArchiveRecordRead(address, address + r.size, C.byref(Record())) != 0, (n, p)
-            memory[address + p] ^= 1
-        # Signature publication is the last operation. Every incomplete prefix
-        # remains outside the native/our record chain; source data stays intact.
-        for prefix in range(4):
-            memory[address : address + 4] = image[:prefix] + b"\xff" * (4 - prefix)
-            assert lib.ArchiveRecordRead(address, address + r.size, C.byref(Record())) == -32
-        memory[address : address + 4] = image[:4]
+    for layout in [0, 1]:
+        for n in [0, 1, 2, 19, 20, 21, 255, 512, 65537, 131072, 426496]:
+            r, image = Build(n, layout)
+            parsed = Record()
+            assert lib.ArchiveRecordRead(address, address + r.size, C.byref(parsed)) == 0
+            assert (
+                parsed.native.saved == n
+                and parsed.native.capacity == n + 512
+                and parsed.native.opaque == 0x5A
+            )
+            assert lib.ArchiveRecordVerify(C.byref(parsed))
+            data = (C.c_uint8 * max(1, n))()
+            assert lib.ArchiveRecordBytes(C.byref(parsed), 0, data, n) and bytes(data)[:n] == bytes(
+                (i * 13 + 7) & 255 for i in range(n)
+            )
+            for offset in sorted(set([0, 1, 18, 19, 20, 21, max(0, n - 1), n])):
+                if offset > n:
+                    continue
+                count = min(37, n - offset)
+                chunk = (C.c_uint8 * max(1, count))()
+                assert lib.ArchiveRecordBytes(C.byref(parsed), offset, chunk, count)
+                assert bytes(chunk)[:count] == bytes(
+                    (i * 13 + 7) & 255 for i in range(offset, offset + count)
+                )
+            assert not lib.ArchiveRecordBytes(C.byref(parsed), n, data, 1)
+            assert lib.ArchiveRecordRead(address, address + r.size - 1, C.byref(Record())) != 0
+            memory[address + 31] = 127
+            assert (
+                lib.ArchiveRecordRead(address, address + r.size, C.byref(parsed)) == 0
+                and parsed.state == 127
+                and lib.ArchiveRecordVerify(C.byref(parsed))
+            )
+            memory[address : address + len(image)] = image
+            if n:
+                payload = address + (0x70 if layout else 136)
+                memory[payload] ^= 1
+                assert not lib.ArchiveRecordVerify(C.byref(r))
+                memory[payload] ^= 1
+            for p in [
+                0,
+                4,
+                8,
+                12,
+                16,
+                20,
+                22,
+                24,
+                28,
+                29,
+                30,
+                35,
+                36,
+                40,
+                44,
+                48,
+                52,
+                56,
+                60,
+                64,
+                80,
+                87,
+                92,
+                108,
+                112,
+                132,
+                r.size - 1,
+            ]:
+                memory[address + p] ^= 1
+                assert lib.ArchiveRecordRead(address, address + r.size, C.byref(Record())) != 0, (
+                    n,
+                    p,
+                )
+                memory[address + p] ^= 1
+            # Signature publication is the last operation. Every incomplete prefix
+            # remains outside the native/our record chain; source data stays intact.
+            for prefix in range(4):
+                memory[address : address + 4] = image[:prefix] + b"\xff" * (4 - prefix)
+                assert lib.ArchiveRecordRead(address, address + r.size, C.byref(Record())) == -32
+            memory[address : address + 4] = image[:4]
     r, image = Build(1024)
     for field, value in [
-        ("layout", 1),
+        ("layout", 2),
         ("codec", 1),
         ("state", 0),
         ("size", 140),
@@ -201,7 +228,7 @@ with tempfile.TemporaryDirectory(prefix="fm-record-") as temporary:
     ]:
         old = getattr(r, field)
         setattr(r, field, value)
-        assert not lib.ArchiveRecordBuild((C.c_uint8 * 136)(), C.byref(r))
+        assert not lib.ArchiveRecordBuild((C.c_uint8 * 136)(), C.byref(r), None)
         setattr(r, field, old)
     print(
         "PASS raw archive wire, native semantic metadata, CRCs, odd/empty/large extents, deletion, bounds and torn publication"

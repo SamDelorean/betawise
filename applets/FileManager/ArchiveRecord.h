@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #define ARCHIVE_FILE_KIND 0xf100u
 #define ARCHIVE_HEADER_BYTES 136u
+#define ARCHIVE_INLINE_BYTES 20u
 #define ARCHIVE_RECORD_MAGIC 0x464d4130u
 #define ARCHIVE_LIVE 0xffu
 #define ARCHIVE_DELETED 0x7fu
@@ -42,7 +43,12 @@ uint32_t ArchiveCRC(const void* data, uint32_t bytes);
 uint32_t ArchiveMemoryCRC(uint32_t address, uint32_t bytes);
 /* Build the eventual committed header. The writer publishes its first four
  * signature bytes only after body, footer and both checksums are verified. */
-bool ArchiveRecordBuild(uint8_t header[ARCHIVE_HEADER_BYTES], const ArchiveRecord* record);
+uint32_t ArchiveRecordSize(uint32_t stored, uint8_t layout);
+uint32_t ArchiveRecordInline(const ArchiveRecord* record);
+/* Return one bounded physical payload span, never the callback or footer. */
+uint32_t ArchiveRecordSpan(const ArchiveRecord* record, uint32_t offset, uint32_t* bytes);
+bool ArchiveRecordBuild(uint8_t header[ARCHIVE_HEADER_BYTES], const ArchiveRecord* record,
+                        const void* inlineBytes);
 int32_t ArchiveRecordRead(uint32_t address, uint32_t end, ArchiveRecord* record);
 bool ArchiveRecordBytes(const ArchiveRecord* record, uint32_t offset, void* output, uint32_t count);
 bool ArchiveRecordVerify(const ArchiveRecord* record);

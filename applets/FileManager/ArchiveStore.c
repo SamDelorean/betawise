@@ -73,10 +73,10 @@ bool ArchiveNativeRead(uint32_t address, uint32_t ramBegin, uint32_t ramEnd, Arc
     *data = Read32(address);
     record->extent = native->length > native->saved ? native->length : native->saved;
     record->stored = record->extent;
-    record->size = (ARCHIVE_HEADER_BYTES + record->stored + 5) & ~1u;
+    record->layout = 1;
+    record->size = ArchiveRecordSize(record->stored, record->layout);
     record->group = native->id >> 8;
     record->codec = ARCHIVE_RAW;
-    record->layout = 0;
     record->state = ARCHIVE_LIVE;
     if(native->capacity > ramEnd - ramBegin || record->extent > native->capacity ||
        native->reserved > native->capacity || native->position > native->capacity || !native->id ||
@@ -206,12 +206,16 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
     record.checksum = record.storedChecksum = ArchiveMemoryCRC(data, record.extent);
     uint8_t header[ARCHIVE_HEADER_BYTES] __attribute__((aligned(2)));
     uint8_t buffer[256] __attribute__((aligned(2)));
-    if(!ArchiveRecordBuild(header, &record)) {
+    uint32_t prefix = ArchiveRecordInline(&record);
+    for(unsigned i = 0; i < prefix; ++i) {
+        buffer[i] = UsbFilesMemoryByte(data + i);
+    }
+    if(!ArchiveRecordBuild(header, &record, buffer)) {
         return ARCHIVE_STORE_SOURCE;
     }
     int32_t status = 0;
     store->dirty = true;
-    for(uint32_t offset = 0; offset < record.stored;) {
+    for(uint32_t offset = prefix; offset < record.stored;) {
         uint32_t count = record.stored - offset;
         if(count > sizeof buffer) {
             count = sizeof buffer;
@@ -219,8 +223,8 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
         for(unsigned i = 0; i < count; ++i) {
             buffer[i] = UsbFilesMemoryByte(data + offset + i);
         }
-        status = ProgramArchiveBytes(&store->device, record.address + ARCHIVE_HEADER_BYTES + offset,
-                                     buffer, count);
+        status = ProgramArchiveBytes(
+            &store->device, record.address + ARCHIVE_HEADER_BYTES + offset - prefix, buffer, count);
         if(status) {
             return status;
         }
@@ -229,7 +233,15 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
             progress(offset, record.stored, context);
         }
     }
-    if(!ArchiveRecordVerify(&record)) {
+    uint32_t crc = 0xffffffff;
+    for(uint32_t offset = 0; offset < record.stored; ++offset) {
+        uint8_t byte =
+            offset < prefix
+                ? header[0x70 + offset]
+                : UsbFilesMemoryByte(record.address + ARCHIVE_HEADER_BYTES + offset - prefix);
+        crc = ArchiveCRCByte(crc, byte);
+    }
+    if(~crc != record.checksum) {
         return FLASH_ENGINE_VERIFY;
     }
     status = ProgramArchiveBytes(&store->device, record.address + 4, header + 4, sizeof header - 4);
@@ -241,6 +253,9 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
                                  sizeof footer);
     if(status) {
         return status;
+    }
+    if(!ArchiveRecordVerify(&record)) {
+        return FLASH_ENGINE_VERIFY;
     }
     /* Native magic commits the complete envelope last. A torn magic stops the
      * scanner at the old tail; no later images have been installed behind it. */

@@ -88,6 +88,38 @@ static uint32_t HeaderCRC(const uint8_t* header) {
     return ~crc;
 }
 
+uint32_t ArchiveRecordSize(uint32_t stored, uint8_t layout) {
+    if(layout > 1 || stored > 0x80000) {
+        return 0;
+    }
+    if(layout) {
+        stored = stored > ARCHIVE_INLINE_BYTES ? stored - ARCHIVE_INLINE_BYTES : 0;
+    }
+    return (ARCHIVE_HEADER_BYTES + stored + 5) & ~1u;
+}
+
+uint32_t ArchiveRecordInline(const ArchiveRecord* record) {
+    return record && record->layout == 1
+               ? (record->stored < ARCHIVE_INLINE_BYTES ? record->stored : ARCHIVE_INLINE_BYTES)
+               : 0;
+}
+
+uint32_t ArchiveRecordSpan(const ArchiveRecord* record, uint32_t offset, uint32_t* bytes) {
+    if(bytes) {
+        *bytes = 0;
+    }
+    if(!record || !bytes || record->layout > 1 || offset >= record->stored) {
+        return 0;
+    }
+    uint32_t prefix = ArchiveRecordInline(record);
+    if(offset < prefix) {
+        *bytes = prefix - offset;
+        return record->address + 0x70 + offset;
+    }
+    *bytes = record->stored - offset;
+    return record->address + ARCHIVE_HEADER_BYTES + offset - prefix;
+}
+
 static bool HasValidNativeMetadata(const ArchiveRecord* record) {
     const ArchiveNative* native = &record->native;
     if(!native->id || native->id == 0xcb || (native->id >> 8) != record->group ||
@@ -114,15 +146,18 @@ static bool HasValidNativeMetadata(const ArchiveRecord* record) {
 static bool IsValidRecord(const ArchiveRecord* record) {
     return record && record->serial && record->address >= 0x400000 && !(record->address & 1) &&
            record->address <= 0x800000 && record->size <= 0x800000 - record->address &&
-           !record->layout && record->codec == ARCHIVE_RAW && record->stored == record->extent &&
+           record->layout <= 1 && record->codec == ARCHIVE_RAW &&
+           record->stored == record->extent &&
            (record->state == ARCHIVE_LIVE || record->state == ARCHIVE_DELETED) &&
            record->stored <= 0x80000 &&
-           record->size == ((ARCHIVE_HEADER_BYTES + record->stored + 5) & ~1u) &&
+           record->size == ArchiveRecordSize(record->stored, record->layout) &&
            record->checksum == record->storedChecksum && HasValidNativeMetadata(record);
 }
 
-bool ArchiveRecordBuild(uint8_t header[ARCHIVE_HEADER_BYTES], const ArchiveRecord* record) {
-    if(!header || !IsValidRecord(record)) {
+bool ArchiveRecordBuild(uint8_t header[ARCHIVE_HEADER_BYTES], const ArchiveRecord* record,
+                        const void* inlineBytes) {
+    uint32_t prefix = ArchiveRecordInline(record);
+    if(!header || !IsValidRecord(record) || (prefix && !inlineBytes)) {
         return false;
     }
     for(unsigned i = 0; i < ARCHIVE_HEADER_BYTES; ++i) {
@@ -164,7 +199,9 @@ bool ArchiveRecordBuild(uint8_t header[ARCHIVE_HEADER_BYTES], const ArchiveRecor
     }
     Put16(header + FILE_ID_OFFSET, native->id);
     Put16(header + TAG_OFFSET, native->tag);
-    /* 70..83 hex remains reserved for the version-zero inline layout. */
+    for(unsigned i = 0; i < prefix; ++i) {
+        header[INLINE_OFFSET + i] = ((const uint8_t*)inlineBytes)[i];
+    }
     Put32(header + CALLBACK_OFFSET, 0x88);
     Put32(header + HEADER_CRC_OFFSET, HeaderCRC(header));
     return true;
@@ -183,7 +220,7 @@ int32_t ArchiveRecordRead(uint32_t address, uint32_t end, ArchiveRecord* record)
        Read32(header + FORMAT_MAGIC_OFFSET) != ARCHIVE_RECORD_MAGIC) {
         return ARCHIVE_RECORD_OTHER;
     }
-    if(header[VERSION_OFFSET] || header[CODEC_OFFSET] != ARCHIVE_RAW || header[LAYOUT_OFFSET] ||
+    if(header[VERSION_OFFSET] || header[CODEC_OFFSET] != ARCHIVE_RAW || header[LAYOUT_OFFSET] > 1 ||
        header[FLAGS_OFFSET]) {
         return ARCHIVE_RECORD_UNSUPPORTED;
     }
@@ -237,14 +274,37 @@ bool ArchiveRecordBytes(const ArchiveRecord* record, uint32_t offset, void* outp
         return false;
     }
     uint8_t* bytes = output;
-    while(count--) {
-        *bytes++ = UsbFilesMemoryByte(record->address + ARCHIVE_HEADER_BYTES + offset++);
+    while(count) {
+        uint32_t span, address = ArchiveRecordSpan(record, offset, &span);
+        if(!address || !span) {
+            return false;
+        }
+        if(span > count) {
+            span = count;
+        }
+        count -= span;
+        offset += span;
+        while(span--) {
+            *bytes++ = UsbFilesMemoryByte(address++);
+        }
     }
     return true;
 }
 
 bool ArchiveRecordVerify(const ArchiveRecord* record) {
-    return record && IsValidRecord(record) &&
-           ArchiveMemoryCRC(record->address + ARCHIVE_HEADER_BYTES, record->stored) ==
-               record->checksum;
+    if(!record || !IsValidRecord(record)) {
+        return false;
+    }
+    uint32_t crc = 0xffffffff, offset = 0;
+    while(offset < record->stored) {
+        uint32_t span, address = ArchiveRecordSpan(record, offset, &span);
+        if(!address || !span) {
+            return false;
+        }
+        offset += span;
+        while(span--) {
+            crc = ArchiveCRCByte(crc, UsbFilesMemoryByte(address++));
+        }
+    }
+    return ~crc == record->checksum;
 }

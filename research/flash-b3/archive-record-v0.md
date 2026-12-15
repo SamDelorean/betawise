@@ -6,15 +6,16 @@ IDs are intentional: native enumeration skips these envelopes. Version, codec
 and layout are explicit bytes. `F101`..`F103` remain reserved for future kinds.
 
 All integers are big endian. The native header occupies 136 bytes (`0x88`),
-followed initially by the raw bytes and an even-aligned `CAFEFEED` footer. The
-record size is `(136 + stored + 5) & ~1`. Padding is FF. The callback offset at
+followed by any remaining payload and an even-aligned `CAFEFEED` footer.
+Layout 0 uses `(136 + stored + 5) & ~1` bytes. See [inline layout](#inline-layout)
+for layout 1. Padding is FF. The callback offset at
 `0x84` remains `0x88`; no executable callback is stored or called.
 
 | Offset | Bytes | Meaning |
 | --- | --- | --- |
 | 00 | 24 | Native magic, size, zero RAM/settings, FE removed flags, F100 ID, zero language |
 | 18 | 4 | FMA0 format magic |
-| 1C | 4 | Version 0, codec 0 raw, layout 0 contiguous, live FF/deleted 7F |
+| 1C | 4 | Version 0, codec 0 raw, layout 0 contiguous or 1 inline, live FF/deleted 7F |
 | 20 | 4 | Owner ID, original native group, required flags (zero) |
 | 24 | 12 | Decoded extent, stored extent, decoded CRC32 |
 | 30 | 4 | Header CRC32 |
@@ -23,9 +24,9 @@ record size is `(136 + stored + 5) & ~1`. Padding is FF. The callback offset at
 | 50 | 8 | Seven password bytes, opaque native byte |
 | 58 | 20 | Native flags, sixteen name bytes |
 | 6C | 4 | Original ID and tag (provenance) |
-| 70 | 20 | Reserved inline payload prefix for layout 1 |
+| 70 | 20 | Inline payload prefix in layout 1 |
 | 84 | 4 | Fixed callback offset 88 |
-| 88 | stored | Initial contiguous payload |
+| 88 | variable | Stored bytes after any inline prefix |
 
 CRC32 uses the reflected IEEE polynomial. The header CRC excludes itself and
 its monotonic deletion byte. Serial numbers distinguish versions and never wrap;
@@ -86,3 +87,21 @@ the original mode. The empty-list check caught and fixed a row-context lifetime
 bug. A 300-version host fixture crosses the picker page boundary and verifies
 serial ordering after deletion and reopen. Existing USB/browser acceptance
 passes with the new shortcuts and space information.
+
+## Inline layout
+
+New records set layout 1. The first `min(stored, 20)` payload bytes occupy
+70..83 hex; any remainder begins at 88 hex. Callback bytes 84..87 are never
+payload, and the footer/padding never belongs to the logical byte stream.
+The physical size is `(136 + max(stored - 20, 0) + 5) & ~1`.
+Layout 0 remains readable and uses the original contiguous size formula.
+Both were specified before release, so the format version remains zero.
+
+Span-based reads and CRC verification traverse the inline prefix and external
+body without exposing the intervening callback slot. The header CRC covers the
+inline bytes too. Publication still programs the signature last, after verifying
+both spans, metadata and footer. Odd and zero lengths preserve even native
+boundaries. Firmware-free goldens cover both layouts, offsets on either side
+of 19/20, empty/odd/large extents and corruption; byte-cut tests cover every
+programmed boundary with the reduced physical size. Native round-trip and
+interruption acceptance uses the inline layout on both models.

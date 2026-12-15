@@ -110,9 +110,9 @@ def Execute(run, c, image, request=0xF0, cut=None, verifyOnly=False, ui=None, pa
     ramEnd = 0x80000 if neo else 0x40000
     reserve = ramEnd - 0x2800
     recordStart = c["target"] + len(image)
-    recordEnd = recordStart + 131072 + 140
+    recordEnd = recordStart + 131072 + 120
     cuts = {
-        "data": (recordStart + 136 + 4097, 0x7D),
+        "data": (recordStart + 136 + 4097 - 20, 0x7D),
         "header": (recordStart + 4, 2 if neo else 0),
         "footer": (recordEnd - 4, 0xFE if neo else 0xCA),
         "signature-first": (recordStart, 0xFF if neo else 0xC0),
@@ -191,7 +191,7 @@ def CheckNOR(c, nor, before, image, complete):
     trailer = struct.unpack_from(">8I", after, smallEnd - 32)
     entry = trailer[3] - 0x400000
     record = c["target"] - 0x400000 + len(image)
-    size = 131072 + 140
+    size = 131072 + 120
     if complete:
         assert (
             after[record : record + 4] == bytes.fromhex("c0ffeead")
