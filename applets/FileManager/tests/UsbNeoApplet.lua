@@ -53,20 +53,26 @@ local function SpaceState(name)
         end
     end
     local begin, finish = memory:read_u32(0xe8a), memory:read_u32(0xe8e)
-    local tail, removed = begin, 0
+    local tail, removed, archives = begin, 0, 0
     for i = 1, 128 do
         if tail >= finish - 0x88 or memory:read_u32(tail) ~= 0xc0ffeead then
             break
         end
         local size = memory:read_u32(tail + 4)
-        assert(size >= 0x94 and size % 2 == 0 and size <= finish - tail, "fixture applet chain")
-        if memory:read_u8(tail + 16) ~= 0xff then
+        assert(size >= 0x8c and size % 2 == 0 and size <= finish - tail, "fixture applet chain")
+        if memory:read_u16(tail + 20) == 0xf100 then
+            assert(
+                memory:read_u8(tail + 16) == 0xfe and memory:read_u32(tail + size - 4) == 0xcafefeed,
+                "archive native envelope"
+            )
+            archives = archives + 1
+        elseif memory:read_u8(tail + 16) ~= 0xff then
             assert(memory:read_u32(tail + size - 6) == 0xcafefeed, "removed alternate footer")
             removed = removed + 1
         end
         tail = tail + size
     end
-    assert(removed == 1, "removed image remains in chain")
+    assert(removed == 1 and archives == 5, "removed image and archive envelopes remain in chain")
     local flashFree = tail < finish - 0x88 and finish - tail or 0
     local ramTotal = 0x7d800 - 0x1509c
     local a = Address("g_space")

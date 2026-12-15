@@ -229,6 +229,9 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
     if(!store || !owner) {
         return ARCHIVE_STORE_SOURCE;
     }
+    if(store->readOnly) {
+        return ARCHIVE_STORE_READ_ONLY;
+    }
     if(store->dirty) {
         return ARCHIVE_STORE_DIRTY;
     }
@@ -351,6 +354,9 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
 int32_t ArchiveStoreDelete(ArchiveStore* store, uint32_t address) {
     if(!store || address < store->layout.begin || address >= store->append) {
         return FLASH_ENGINE_RANGE;
+    }
+    if(store->readOnly) {
+        return ARCHIVE_STORE_READ_ONLY;
     }
     ArchiveRecord record;
     int32_t status = ArchiveRecordRead(address, store->limit, &record);

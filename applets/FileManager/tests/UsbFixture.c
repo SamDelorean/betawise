@@ -88,7 +88,10 @@ int32_t FileDelete(uint16_t id) {
     for(unsigned i=0; i<count; ++i) Put16(Record(i)+0x44, i+1);
     Publish(); return 0;
 }
+
+void FixtureArchiveClear(void);
 void FixtureInit(int isPtp, int isWritable) {
+    FixtureArchiveClear();
     memset(ram, 0, sizeof ram); memset(flash, 0, sizeof flash);
     folder = 1; count = 0; current = 0; nextAddress = 0x5000; budget = 0x30000-nextAddress;
     ptp = isPtp; writable = isWritable; raw = false;
@@ -243,4 +246,51 @@ int32_t FileUpdateFlags(uint16_t id, uint32_t mask, uint8_t set) {
 
 uint32_t FileGetUnusedCapacity(uint16_t id) {
     return id && id<=count ? Get32(Record(id-1)+12)-Get32(Record(id-1)+4) : 0;
+}
+
+/* Read-only archive fixture. The actual archive walker/record/codec reader is
+ * linked; only firmware discovery is replaced by explicit synthetic bounds. */
+#include "../ArchiveService.h"
+static bool archiveEnabled;
+
+void FixtureArchiveClear(void) {
+    archiveEnabled = false;
+}
+
+void FixtureArchiveBytes(uint32_t address, const uint8_t* bytes, uint32_t count) {
+    if(!archiveEnabled) {
+        memset(flash + 0x50000, 255, 0x30000);
+    }
+    archiveEnabled = true;
+    if(address >= 0x450000 && address <= 0x480000 && count <= 0x480000 - address) {
+        memcpy(flash + address - 0x400000, bytes, count);
+    }
+}
+
+int32_t ArchiveServiceRead(ArchiveService* service) {
+    memset(service, 0, sizeof *service);
+    if(!archiveEnabled) {
+        return -60;
+    }
+    service->store.layout = (AppletLayout){0x450000, 0x480000, 0x4558, 0x3d800, 0x392a8, 0, 1};
+    service->store.limit = 0x480000;
+    service->store.readOnly = true;
+    return 0;
+}
+
+static uint32_t Flash32(uint32_t address) {
+    uint32_t v = 0;
+    for(unsigned i = 0; i < 4; ++i) {
+        v = v << 8 | UsbFilesMemoryByte(address + i);
+    }
+    return v;
+}
+
+bool AppletWalkValidate(uint32_t routine, uint32_t address, uint32_t ram) {
+    (void)routine;
+    uint32_t size = Flash32(address + 4);
+    return Flash32(address) == 0xc0ffeead && size >= 140 && !(size & 1) &&
+           size <= 0x480000 - address && Flash32(address + 8) <= ram &&
+           Flash32(address + 132) != 0 &&
+           (Flash32(address + size - 4) == 0xcafefeed || Flash32(address + size - 6) == 0xcafefeed);
 }

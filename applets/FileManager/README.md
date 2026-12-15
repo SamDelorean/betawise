@@ -30,6 +30,15 @@ The Files volume converts AlphaWord and BetaWriter documents to and from
 UTF-8 text or Markdown. **Replacing a RAM file deletes the old copy when
 reception starts.** An interrupted upload can leave an empty file.
 
+The [read-only Archive volume](../../research/flash-b3/archive-usb.md) appears
+when public backups exist. It excludes protected and deleted records. Each
+`.fma` contains a complete backup with its native metadata. To extract the
+native bytes and a JSON sidecar from the repository root, run
+
+```sh
+python3 applets/FileManager/tools/unpack-archive.py backup.fma --directory recovered
+```
+
 ## Space and backups
 
 **I** shows free and total file RAM and applet flash, plus archive status.

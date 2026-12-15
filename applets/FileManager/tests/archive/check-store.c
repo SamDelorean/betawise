@@ -188,6 +188,10 @@ int main(void) {
     assert(ArchiveStoreFind(&s, 249, &r) && r.serial == 251);
     assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd) && s.records == 299 && s.deleted == 1);
     assert(ArchiveStoreFind(&s, 298, &r) && r.serial == 300);
+    unsigned previousCalls = calls;
+    s.readOnly = true;
+    assert(ArchiveStoreBackup(&s, 0xa000, 0x1000, 0, 0, 0) == ARCHIVE_STORE_READ_ONLY);
+    assert(ArchiveStoreDelete(&s, r.address) == ARCHIVE_STORE_READ_ONLY && calls == previousCalls);
     puts("PASS raw backup byte-cut matrix, unchanged RAM source, dirty-tail refusal, empty/deleted "
          "records, source/space preflight");
 }

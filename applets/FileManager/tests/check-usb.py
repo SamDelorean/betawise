@@ -74,11 +74,32 @@ class Peer:
 
 with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
     library = Path(tmp) / 'usb.so'
-    subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-shared',
-                    '-fPIC', '-DASFS_HOST', '-I'+str(HERE/'stubs'),
-                    str(APP/'Mtp.c'), str(APP/'UsbFiles.c'), str(APP/'UsbText.c'), str(APP/'UsbUpload.c'),
-                    str(HERE/'UsbFixture.c'),
-                    '-o', str(library)], check=True)
+    subprocess.run(
+        [
+            "cc",
+            "-std=c99",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-shared",
+            "-fPIC",
+            "-DASFS_HOST",
+            "-DAPPLET_WALK_HOST",
+            "-I" + str(HERE / "stubs"),
+            str(APP / "ArchiveUsb.c"),
+            str(APP / "ArchiveRecord.c"),
+            str(APP / "ArchiveCodec.c"),
+            str(APP / "AppletWalk.c"),
+            str(APP / "Mtp.c"),
+            str(APP / "UsbFiles.c"),
+            str(APP / "UsbText.c"),
+            str(APP / "UsbUpload.c"),
+            str(HERE / "UsbFixture.c"),
+            "-o",
+            str(library),
+        ],
+        check=True,
+    )
     lib = ctypes.CDLL(str(library))
     packetSize = int(os.environ.get('FILE_MANAGER_PACKET_SIZE', '8'))
     assert packetSize in (8, 64)
@@ -291,3 +312,104 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
     peer.Op(0x100d, payload=b'x', want=0x200f)
     assert lib.FixtureNamed(b'SECRET.BIN')
     print('PASS direct replacement, delayed length, interrupted empty files and protected collisions')
+
+    # Independent archived native envelopes; no RAM IDs or fixed handle array.
+    from ArchiveFixtures import Records, Record
+
+    lib.FixtureArchiveBytes.argtypes = [ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32]
+    for ptp in [0, 1]:
+        for writable in [0, 1]:
+            lib.FixtureInit(ptp, writable)
+            records, addresses, nested = Records(0x450000)
+            for address, record in zip(addresses, records):
+                lib.FixtureArchiveBytes(address, record, len(record))
+            after_gap = addresses[-1] + len(records[-1]) + 1024
+            ghost = Record(6, "Past gap")
+            lib.FixtureArchiveBytes(after_gap, ghost, len(ghost))
+            assert lib.MtpInit() == 0
+            peer = Peer(lib)
+            peer.Op(0x1002, [7])
+            ids = peer.Op(0x1004)[0][3]
+            assert struct.unpack("<3I", ids) == (2, 0x10001, 0x20001)
+            info = peer.Op(0x1005, [0x20001])[0][3]
+            assert struct.unpack_from("<HHHQQI", info) == (
+                1,
+                2,
+                1,
+                len(records[0]) + len(records[1]),
+                0,
+                0,
+            )
+            handles = peer.Op(0x1007, [0x20001, 0, 0])[0][3]
+            wanted = [a | 0x80000000 for a in addresses[:2]]
+            assert struct.unpack("<3I", handles) == (2, *wanted)
+            assert struct.unpack("<I", peer.Op(0x1006, [0x20001, 0, 0])[0][3])[0] == 2
+            assert struct.unpack("<I", peer.Op(0x1007, [0x20001, 0x3004, 0])[0][3])[0] == 0
+            # Root-only and all-storage traversal retain distinct address handles.
+            assert struct.unpack("<3I", peer.Op(0x1007, [0x20001, 0, 0xFFFFFFFF])[0][3]) == (
+                2,
+                *wanted,
+            )
+            all_handles = peer.Op(0x1007, [0xFFFFFFFF, 0, 0])[0][3]
+            assert (
+                struct.unpack_from("<I", all_handles)[0] == 6
+                and list(struct.unpack("<6I", all_handles[4:]))[-2:] == wanted
+            )
+            for index, h in enumerate(wanted):
+                metadata = peer.Op(0x1008, [h])[0][3]
+                assert struct.unpack_from("<IHHI", metadata) == (
+                    0x20001,
+                    0x3000,
+                    1,
+                    len(records[index]),
+                )
+                n = metadata[52]
+                name = metadata[53 : 53 + 2 * (n - 1)].decode("utf-16le")
+                assert (
+                    name == f"{index + 1:08X}-A1F1-" + ["Raw.txt", "Compressed.md"][index] + ".fma"
+                )
+                assert peer.Op(0x1009, [h])[0][3] == records[index]
+                peer.Op(0x100B, [h], want=0x200F if writable else 0x2005)
+            for a in addresses[2:] + [nested, after_gap, 0x400000, 0x450001]:
+                peer.Op(0x1008, [a | 0x80000000], want=0x2009)
+                peer.Op(0x1009, [a | 0x80000000], want=0x2009)
+            peer.Op(
+                0x100C,
+                [0x20001, 0],
+                ObjectInfo("No.fma", 4) if writable else None,
+                want=0x200F if writable else 0x2005,
+            )
+            # Corrupt body metadata stays inspectable, but checksum failure must
+            # precede any GetObject payload. Protected objects remain invisible.
+            lib.FixtureArchiveBytes(addresses[0] + 136, b"!", 1)
+            peer.Op(0x1009, [wanted[0]], want=0x2002)
+            lib.MtpForget()
+            lib.FixtureInit(ptp, writable)
+            assert lib.MtpInit() == 0
+            peer = Peer(lib)
+            peer.Op(0x1002, [8])
+            assert struct.unpack("<2I", peer.Op(0x1004)[0][3]) == (1, 0x10001)
+            peer.Op(0x1009, [wanted[0]], want=0x2009)
+    print(
+        "PASS archive USB: both layouts/codecs, exact envelopes, readonly, private/deleted/damaged records, forged handles, filters and reset"
+    )
+
+    # Cursor-based enumeration is independent of the 256 mutable RAM handles.
+    lib.FixtureInit(0, 1)
+    base = 0x450000
+    for i in range(1000):
+        record = Record(100 + i, "Empty")
+        lib.FixtureArchiveBytes(base + i * 140, record, len(record))
+    assert lib.MtpInit() == 0
+    peer = Peer(lib)
+    peer.Op(0x1002, [9])
+    data = peer.Op(0x1007, [0x20001, 0, 0])[0][3]
+    assert struct.unpack_from("<I", data)[0] == 1000
+    assert list(struct.unpack("<1000I", data[4:])) == [
+        (base + i * 140) | 0x80000000 for i in range(1000)
+    ]
+    assert peer.Op(0x1007, [0x20001, 0, 0])[0][3] == data
+    peer.Op(0x1007, [0x20001, 0, 0x10001], want=0x201A)
+    print(
+        "PASS 1000 archive handles: sequential cursor, repeated enumeration and storage-parent isolation"
+    )

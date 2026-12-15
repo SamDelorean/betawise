@@ -3,9 +3,15 @@
 `Usb.c` owns EP0 and the AS3000 PDIUSBD11 backend; `UsbNeo.c` owns the
 Neo ISP1763 backend; `Mtp.c` handles object
 transactions; `UsbFiles.c` reads native metadata; `UsbText.c` adapts the ROM
-text scanner and plain-text mapping to UTF-8. These use ordinary applet RAM, the standard SDK
-linker and CRT. No research RAM loader, private syscall stubs, flash writer or
-synthesized disk image participates in USB file transfer.
+text scanner and plain-text mapping to UTF-8. The Files volume uses ordinary applet RAM and the standard SDK linker and CRT.
+The device exposes objects over USB without mounting a block device.
+
+## Additional volumes
+
+The [Archive volume](../../research/flash-b3/archive-usb.md) exports complete
+public backups as read-only `.fma` objects. Protected and deleted entries
+are hidden. The host sees the total size of the exported objects and zero
+writable space. This volume does not require recovery setup.
 
 ## Using it
 
@@ -92,12 +98,11 @@ handles/info and downloads. Write-enabled sessions add SendObjectInfo,
 SendObject and DeleteObject; read-only sessions omit/reject those operations.
 Data streams through bounded buffers; there is no whole-file conversion buffer.
 
-Uploads need an existing non-System destination, RAM and available native
+RAM uploads need an existing non-System destination, RAM and available native
 file/session slots. Leading dots/spaces, trailing spaces and native-invalid
 punctuation are rejected. A matching ordinary name is replaced case-insensitively
 when reception begins: the original is deleted first. Protected and special
-files cannot be replaced. There is no preservation of old contents, rename,
-folder creation, applet installation or archive transport.
+files cannot be replaced. The Files volume does not support rename or folder creation.
 A native folder-selection failure cannot fall through into the previous folder.
 FileManager's own empty folder is enabled through header flag 40h.
 

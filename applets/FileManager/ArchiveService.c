@@ -116,10 +116,33 @@ int32_t ArchiveServiceInstall(ArchiveService* service) {
     if(!service) {
         return ARCHIVE_SETUP_INVALID;
     }
+    if(service->store.readOnly) {
+        return ARCHIVE_STORE_READ_ONLY;
+    }
     int32_t status =
         BootstrapInstall(&service->identity.device, &service->firmware, &service->workspace);
     if(status) {
         return status;
     }
     return ArchiveServiceInspect(service);
+}
+
+int32_t ArchiveServiceRead(ArchiveService* service) {
+    int32_t status = ArchiveServiceInspect(service);
+    if(!status) {
+        service->store.readOnly = true;
+        return 0;
+    }
+    if((status != ARCHIVE_SETUP_NEEDED && status != ARCHIVE_SETUP_SPACE) ||
+       !service->firmware.applets.begin ||
+       service->firmware.applets.begin >= service->firmware.applets.end) {
+        return status;
+    }
+    FlashDevice device = service->identity.device;
+    device.ownedBegin = service->firmware.applets.begin;
+    device.ownedEnd = service->firmware.applets.end;
+    status = ArchiveStoreOpen(&service->store, &device, &service->firmware.applets,
+                              service->firmware.applets.end);
+    service->store.readOnly = true;
+    return status;
 }

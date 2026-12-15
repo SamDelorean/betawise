@@ -22,5 +22,8 @@ typedef struct {
 /* Inspect first; show actual reservation/risk before calling Install. Neither
  * focus nor inspection automatically programs recovery ROM. */
 int32_t ArchiveServiceInspect(ArchiveService* service);
+/* Read-only access to existing records also works without an installed hook.
+ * It grants no ownership or permission to write/compact flash. */
+int32_t ArchiveServiceRead(ArchiveService* service);
 int32_t ArchiveServiceInstall(ArchiveService* service);
 #endif

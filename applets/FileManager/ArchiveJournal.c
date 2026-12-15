@@ -196,6 +196,9 @@ static bool WritePlanByte(void* context, uint8_t byte) {
 
 int32_t ArchiveJournalPublish(ArchiveService* service, RecoveryImage* plan, JournalEmit emit,
                               void* context, ArchiveProgress progress, void* progressContext) {
+    if(service->store.readOnly) {
+        return ARCHIVE_STORE_READ_ONLY;
+    }
     const RecoveryImage* old;
     int32_t status = ArchiveJournalCurrent(service, &old);
     if(status) {
@@ -358,6 +361,9 @@ int32_t ArchiveJournalIntent(void* serviceContext, uint32_t address, uint32_t by
                              ArchiveProgress progress, void* context) {
     ArchiveService* service = serviceContext;
     uint32_t base, generation;
+    if(service->store.readOnly) {
+        return ARCHIVE_STORE_READ_ONLY;
+    }
     for(unsigned attempt = 0; attempt < 2; ++attempt) {
         int32_t status = FindReceiptLog(service, &base, &generation);
         if(status) {

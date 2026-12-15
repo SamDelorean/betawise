@@ -19,6 +19,7 @@ import tempfile
 import contextlib
 
 from UsbHost import Host as D11Host
+from ArchiveFixtures import Records, Check as CheckArchive
 import importlib.util
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]/'tests/mame/asneo'))
 from screen_bitmap import compare
@@ -94,7 +95,7 @@ async def Transaction(host, code, tid, params=(), payload=None, want=0x2001):
     raise AssertionError('missing response')
 
 
-async def Run(mame, roms, symbols, personality, access, owner_id, run):
+async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData):
     accepted = asyncio.get_running_loop().create_future()
     async def Accept(reader, writer):
         assert not accepted.done(), 'unexpected second USB connection'
@@ -110,7 +111,8 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
     lua += (HERE/'UsbNeoApplet.lua').read_text()
     script = run/'check.lua'
     script.write_text(lua)
-    image = HERE.parent/'build/FileManager.OS3KApp'
+    image = run / "FileManager.OS3KApp"
+    image.write_bytes(imageData)
     owner_path = run/'Owner.OS3KApp'
     toolchain = ROOT/'toolchain/build/install/bin'
     cc, ld, objcopy = [str(toolchain/('m68k-elf-'+tool)) for tool in ('gcc', 'ld', 'objcopy')]
@@ -140,6 +142,14 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
         path.write_bytes(fixture)
         images.append(path)
     PrepareSession(run, roms, 'extra', mame, images)
+    nor = run / "nvram/asneo/flashnv"
+    flash = bytearray(nor.read_bytes())
+    offset = 0x70000 + sum(p.stat().st_size for p in images)
+    archiveRecords, archiveAddresses, nestedArchive = Records(0x400000 + offset)
+    for record in archiveRecords:
+        flash[offset : offset + len(record)] = record
+        offset += len(record)
+    nor.write_bytes(flash)
     link = run/'link.usb'
     link.write_text(f'socket.127.0.0.1:{port}\n')
     command = [str(mame), 'asneo', '-rompath', str(run/'roms'),
@@ -184,6 +194,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
             info = (await Op(0x1001))[0][0]
             assert struct.unpack_from('<I', info, 2)[0] == (0 if personality == 'p' else 6)
             await Op(0x1002, [1])
+            await CheckArchive(Op, archiveRecords, archiveAddresses, nestedArchive, access == "w")
             await Op(0x1005, [0x10001])
             if access == 'w':
                 for length in (52, 64, 513):
@@ -310,6 +321,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
             (run/'stop').touch()
             await WaitFile(run/'passed', proc, 60)
             await asyncio.to_thread(proc.wait, timeout=10)
+            assert nor.read_bytes() == flash, "USB export changed NOR"
             rom = (roms/'os3kneorom.os3kos').read_bytes()
             usb_title = ('PTP' if personality == 'p' else 'MTP')+' file transfer '+('(read/write)' if access == 'w' else '(read only)')
             usb_footer = ('M:MTP' if personality == 'p' else 'P:PTP')+' R/W:access X:raw Esc:files'
@@ -445,6 +457,7 @@ async def Main():
             "g_raw",
         ):
             symbols[fields[0]] = int(fields[2], 16)
+    imageData = (HERE.parent / "build/FileManager.OS3KApp").read_bytes()
     with (contextlib.nullcontext(str(args.output.resolve())) if args.output else
           tempfile.TemporaryDirectory(prefix='file-manager-usb-neo-')) as tmp:
         Path(tmp).mkdir(parents=True, exist_ok=True)
@@ -454,13 +467,23 @@ async def Main():
             run = Path(tmp)/f'{personality}-{access}'
             run.mkdir()
             try:
-                await Run(args.mame.resolve(), args.roms.resolve(), symbols,
-                          personality, access, owner_id, run)
+                await Run(
+                    args.mame.resolve(),
+                    args.roms.resolve(),
+                    symbols,
+                    personality,
+                    access,
+                    owner_id,
+                    run,
+                    imageData,
+                )
             except BaseException:
-                if (run/'debug').exists(): print((run/'debug').read_text())
-                if (run/'failure').exists(): print((run/'failure').read_text())
-                if (run/'mame.log').exists():
-                    print((run/'mame.log').read_text())
+                if (run / "debug").exists():
+                    print((run / "debug").read_text())
+                if (run / "failure").exists():
+                    print((run / "failure").read_text())
+                if (run / "mame.log").exists():
+                    print((run / "mame.log").read_text())
                 raise
 
 

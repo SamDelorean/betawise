@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 
 from UsbHost import Host
+from ArchiveFixtures import Records, Check as CheckArchive
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -58,7 +59,7 @@ async def Transaction(host, code, tid, params=(), payload=None, want=0x2001):
     raise AssertionError('missing response')
 
 
-async def Run(mame, roms, symbols, personality, access, owner_id, run):
+async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData):
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         port = listener.getsockname()[1]
@@ -74,7 +75,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
     # Preinstall two images in disposable flash. The second has the writer's
     # private identity and its own native folder; its UI is never invoked.
     # This tests genuine ROM codecs without depending on writer UI state.
-    image = (HERE.parent/'build/FileManager.OS3KApp').read_bytes()
+    image = imageData
     owner = bytearray(image)
     owner[0x14:0x16] = owner_id.to_bytes(2, 'big')
     owner[0x18:0x18+36] = b'Text codec fixture\0'.ljust(36, b'\0')
@@ -93,6 +94,12 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
     flash[offset : offset + len(removed)] = removed
     offset += len(removed)
     flash[offset : offset + len(owner)] = owner
+    offset += len(owner)
+    archiveRecords, archiveAddresses, nestedArchive = Records(0x400000 + offset)
+    for record in archiveRecords:
+        flash[offset : offset + len(record)] = record
+        offset += len(record)
+    assert offset < 0xC0000
     nvram = run/'nvram/asma3k'
     nvram.mkdir(parents=True)
     # Current AS3000 driver owns a byte-wide Micron device, not a native-word
@@ -138,6 +145,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
             assert struct.unpack_from('<I', info, 2)[0] == (0 if personality == 'p' else 6)
             await Op(0x1002, [1])
             await Op(0x1005, [0x10001])
+            await CheckArchive(Op, archiveRecords, archiveAddresses, nestedArchive, access == "w")
             if access == 'w':
                 payload = bytes((i*73+19)&255 for i in range(513))
                 dataset = bytearray(52)
@@ -253,6 +261,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
             (run/'stop').touch()
             await WaitFile(run/'passed', proc, 20)
             await asyncio.to_thread(proc.wait, timeout=10)
+            assert (nvram / "flash_micron").read_bytes() == flash, "USB export changed NOR"
             print(f'PASS AS3000 {personality.upper()} access={access} owner={owner_id:04X}: '
                   'plain uploads, native codecs, raw isolation, packets, interrupted-upload recovery, Esc and IRQ restoration')
         finally:
@@ -299,17 +308,26 @@ async def Main():
             "g_raw",
         ):
             symbols[fields[0]] = int(fields[2], 16)
+    imageData = (HERE.parent / "build/FileManager.OS3KApp").read_bytes()
     with tempfile.TemporaryDirectory(prefix='file-manager-usb-applet-') as tmp:
         for personality, access, owner_id in [('m', 'w', 0xA000), ('p', 'w', 0xFF60),
                                               ('p', 'r', 0xFF60)]:
             run = Path(tmp)/f'{personality}-{access}'
             run.mkdir()
             try:
-                await Run(args.mame.resolve(), args.roms.resolve(), symbols,
-                          personality, access, owner_id, run)
+                await Run(
+                    args.mame.resolve(),
+                    args.roms.resolve(),
+                    symbols,
+                    personality,
+                    access,
+                    owner_id,
+                    run,
+                    imageData,
+                )
             except BaseException:
-                if (run/'mame.log').exists():
-                    print((run/'mame.log').read_text())
+                if (run / "mame.log").exists():
+                    print((run / "mame.log").read_text())
                 raise
 
 

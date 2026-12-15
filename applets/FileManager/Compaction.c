@@ -301,6 +301,9 @@ int32_t CompactionPrepare(Compaction* plan, ArchiveService* service, uint32_t ac
     if(!plan || !service || action > RECOVERY_ACTION_ARCHIVE) {
         return ARCHIVE_JOURNAL_INVALID;
     }
+    if(service->store.readOnly) {
+        return ARCHIVE_STORE_READ_ONLY;
+    }
     *plan = (Compaction){0};
     plan->service = service;
     ArchiveJournalBase(service, &plan->image, &plan->extra);
@@ -512,6 +515,9 @@ const RecoveryImage* CompactionPending(ArchiveService* service, const RecoveryEx
 }
 
 int32_t CompactionFinish(ArchiveService* service, const RecoveryImage* plan) {
+    if(service->store.readOnly) {
+        return ARCHIVE_STORE_READ_ONLY;
+    }
     const RecoveryExtra* extension = ArchiveJournalExtra(plan);
     if(!extension || !extension->action || plan->done || plan->handoff != RECOVERY_ACK) {
         return ARCHIVE_JOURNAL_INVALID;
@@ -549,6 +555,9 @@ static bool FindPendingSource(ArchiveService* service, const RecoveryExtra* exte
 }
 
 int32_t CompactionResume(ArchiveService* service, ArchiveProgress progress, void* context) {
+    if(service->store.readOnly) {
+        return ARCHIVE_STORE_READ_ONLY;
+    }
     const RecoveryExtra* extension;
     const RecoveryImage* image = CompactionPending(service, &extension);
     if(!image) {

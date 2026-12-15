@@ -8,6 +8,7 @@
 #include "UsbFiles.h"
 #include "UsbText.h"
 #include "UsbUpload.h"
+#include "ArchiveUsb.h"
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
@@ -28,7 +29,8 @@ static u8 phase, source, need_zlp, response_zlp;
 enum { COMMAND, OUTPUT, INPUT };
 enum { BUFFER, FILE_BYTES, HANDLES, TEXT_BYTES };
 enum { NATIVE_VIEW, TEXT_VIEW, RAW_VIEW };
-static u32 filter_parent, filter_format;
+
+static u32 filter_parent, filter_format, filter_storage, filter_ram_count;
 static u16 response_len, response_off;
 #if WRITABLE
 static u16 result;
@@ -184,7 +186,8 @@ static u32 MutationMask(u32 handle) {
      * special-file bits guarded; raw aliases remain immutable separately. */
     return handles[handle - 1].kind == TEXT_VIEW ? 0x09 : 0x0D;
 }
-static u32 MatchingHandle(u32 ordinal) {
+
+static u32 RamHandle(u32 ordinal) {
     for(u16 a = 0; a < 32; ++a) {
         struct UsbFilesFolder folder;
         if(UsbFilesFolder(a, &folder) || !folder.present)
@@ -208,11 +211,28 @@ static u32 MatchingHandle(u32 ordinal) {
     }
     return 0;
 }
+
+static bool ArchiveMatches(void) {
+    return ArchiveUsbReady() &&
+           (filter_storage == ARCHIVE_USB_STORAGE || filter_storage == 0xffffffffu) &&
+           (!filter_parent || filter_parent == 0xffffffffu) &&
+           (!filter_format || filter_format == 0x3000);
+}
 static u32 MatchingCount(void) {
-    u32 n = 0;
-    while(MatchingHandle(n))
-        n++;
-    return n;
+    filter_ram_count = 0;
+    if(filter_storage == STORAGE || filter_storage == 0xffffffffu) {
+        while(RamHandle(filter_ram_count)) {
+            ++filter_ram_count;
+        }
+    }
+    return filter_ram_count + (ArchiveMatches() ? ArchiveUsbCount() : 0);
+}
+
+static u32 MatchingHandle(u32 ordinal) {
+    if(ordinal < filter_ram_count) {
+        return RamHandle(ordinal);
+    }
+    return ArchiveMatches() ? ArchiveUsbHandle(ordinal - filter_ram_count) : 0;
 }
 static void MakeResponse(u16 code, const u32* p, u8 count) {
     response_len = 12 + 4 * count;
@@ -318,6 +338,9 @@ static int FlushWrite(void) {
     return 0;
 }
 static u16 UploadInfo(void) {
+    if(params[0] == ARCHIVE_USB_STORAGE) {
+        return ArchiveUsbReady() ? 0x200f : 0x2008;
+    }
     if(used < 53)
         return 0xa806;
     u32 size = Get32(dataset + 8);
@@ -496,6 +519,7 @@ static u16 CommitUpload(void) {
 }
 #endif
 void MtpForget(void) {
+    ArchiveUsbForget();
 #if WRITABLE
     upload.valid = upload.created = 0;
     write_used = 0;
@@ -523,13 +547,45 @@ void MtpReset(void) {
 }
 int MtpInit(void) {
     MtpReset();
+    ArchiveUsbBegin();
 #if WRITABLE
     return Rebuild();
 #else
     return UsbFilesMetadataHash() ? 0 : -1;
 #endif
 }
+
+static void ArchiveInfo(u32 h) {
+    ArchiveRecord r;
+    if(!ArchiveUsbRecord(h, &r)) {
+        Reply(0x2009);
+        return;
+    }
+    built = 0;
+    B32(ARCHIVE_USB_STORAGE);
+    B16(0x3000);
+    B16(1);
+    B32(r.size);
+    B16(0);
+    for(unsigned i = 0; i < 7; ++i) {
+        B32(0);
+    }
+    B16(0);
+    B32(0);
+    B32(0);
+    char name[40];
+    ArchiveUsbName(&r, name);
+    Str(name);
+    B8(0);
+    B8(0);
+    B8(0);
+    DataStart(BUFFER, built);
+}
 static void ObjectInfo(u32 h) {
+    if(h & ARCHIVE_USB_HANDLE) {
+        ArchiveInfo(h);
+        return;
+    }
     struct UsbFilesFile f;
     u16 a, i;
     struct UsbFilesFolder folder;
@@ -654,11 +710,26 @@ static void Command(void) {
         Reply(OK);
         break;
     case 0x1004:
-        B32(1);
+        B32(ArchiveUsbReady() ? 2 : 1);
         B32(STORAGE);
+        if(ArchiveUsbReady()) {
+            B32(ARCHIVE_USB_STORAGE);
+        }
         DataStart(BUFFER, built);
         break;
     case 0x1005:
+        if(params[0] == ARCHIVE_USB_STORAGE && ArchiveUsbReady()) {
+            B16(1);
+            B16(2);
+            B16(1);
+            B64(ArchiveUsbCapacity());
+            B64(0);
+            B32(0);
+            Str("Archive (read only)");
+            Str("ASARCHIVE");
+            DataStart(BUFFER, built);
+            break;
+        }
         if(params[0] != STORAGE) {
             Reply(0x2008);
             break;
@@ -687,30 +758,51 @@ static void Command(void) {
         break;
     case 0x1006:
     case 0x1007:
-        if(params[0] != STORAGE && params[0] != 0xffffffffu) {
+        if(params[0] != STORAGE && params[0] != 0xffffffffu &&
+           !(params[0] == ARCHIVE_USB_STORAGE && ArchiveUsbReady())) {
             Reply(0x2008);
             break;
         }
+        filter_storage = params[0];
         filter_format = params[1];
         filter_parent = params[2];
         if(filter_parent && filter_parent != 0xffffffffu) {
+            if(filter_storage == ARCHIVE_USB_STORAGE) {
+                Reply(0x201a);
+                break;
+            }
             u16 a;
             if(FolderHandle(filter_parent, &a)) {
                 Reply(0x201a);
                 break;
             }
         }
+        u32 count = MatchingCount();
         if(opcode == 0x1006) {
-            u32 count = MatchingCount();
             Reply(OK);
             MakeResponse(OK, &count, 1);
-        } else
-            DataStart(HANDLES, 4 + MatchingCount() * 4);
+        } else {
+            DataStart(HANDLES, 4 + count * 4);
+        }
         break;
     case 0x1008:
         ObjectInfo(params[0]);
         break;
     case 0x1009: {
+        if(params[0] & ARCHIVE_USB_HANDLE) {
+            ArchiveRecord r;
+            if(!ArchiveUsbRecord(params[0], &r)) {
+                Reply(0x2009);
+                break;
+            }
+            if(!ArchiveRecordVerify(&r)) {
+                Reply(0x2002);
+                break;
+            }
+            file_address = r.address;
+            DataStart(FILE_BYTES, r.size);
+            break;
+        }
         u16 a, i;
         struct UsbFilesFile f;
         if(FileHandle(params[0], &a, &i, &f)) {
@@ -731,6 +823,11 @@ static void Command(void) {
     }
 #if WRITABLE
     case 0x100b: {
+        if(params[0] & ARCHIVE_USB_HANDLE) {
+            ArchiveRecord r;
+            Reply(ArchiveUsbRecord(params[0], &r) ? 0x200f : 0x2009);
+            break;
+        }
         u16 a, i;
         struct UsbFilesFile f;
         if(FileHandle(params[0], &a, &i, &f) || !a) {

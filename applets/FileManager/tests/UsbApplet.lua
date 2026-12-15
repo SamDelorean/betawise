@@ -191,17 +191,24 @@ emu.register_frame_done(function()
                 end
             end
             assert(memory:read_u32(a + 4) == free, "independent AS3000 RAM accounting")
-            local tail, removed = 0x408000, 0
+            local tail, removed, archives = 0x408000, 0, 0
             for i = 1, 128 do
                 if tail >= 0x4bff78 or memory:read_u32(tail) ~= 0xc0ffeead then
                     break
                 end
                 local size = memory:read_u32(tail + 4)
                 assert(
-                    size >= 0x94 and size % 2 == 0 and size <= 0x4c0000 - tail,
+                    size >= 0x8c and size % 2 == 0 and size <= 0x4c0000 - tail,
                     "fixture applet chain"
                 )
-                if memory:read_u8(tail + 16) ~= 0xff then
+                if memory:read_u16(tail + 20) == 0xf100 then
+                    assert(
+                        memory:read_u8(tail + 16) == 0xfe
+                            and memory:read_u32(tail + size - 4) == 0xcafefeed,
+                        "archive native envelope"
+                    )
+                    archives = archives + 1
+                elseif memory:read_u8(tail + 16) ~= 0xff then
                     assert(
                         memory:read_u32(tail + size - 6) == 0xcafefeed,
                         "removed alternate footer"
@@ -210,7 +217,10 @@ emu.register_frame_done(function()
                 end
                 tail = tail + size
             end
-            assert(removed == 1, "removed image remains in chain")
+            assert(
+                removed == 1 and archives == 5,
+                "removed image and archive envelopes remain in chain"
+            )
             local flashFree = tail < 0x4bff78 and 0x4c0000 - tail or 0
             assert(memory:read_u32(a + 12) == flashFree, "independent AS3000 ROM tail")
             assert(

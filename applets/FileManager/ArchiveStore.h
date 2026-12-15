@@ -8,7 +8,8 @@ enum {
     ARCHIVE_STORE_FULL = -40,
     ARCHIVE_STORE_DIRTY = -41,
     ARCHIVE_STORE_SOURCE = -42,
-    ARCHIVE_STORE_CORRUPT = -43
+    ARCHIVE_STORE_CORRUPT = -43,
+    ARCHIVE_STORE_READ_ONLY = -44
 };
 
 typedef void (*ArchiveProgress)(uint32_t completed, uint32_t total, void* context);
@@ -19,7 +20,7 @@ typedef struct {
     FlashDevice device;
     AppletLayout layout;
     uint32_t limit, append, cleanEnd, records, deleted, damaged, nextSerial;
-    bool dirty;
+    bool dirty, readOnly;
     ArchiveIntent intent;
     void* intentContext;
 } ArchiveStore;
