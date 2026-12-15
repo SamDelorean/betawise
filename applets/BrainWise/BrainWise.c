@@ -124,7 +124,7 @@ static void rebuild_cache(void) {
     }
     bw_render_bind(storage);
 #if BW_AS3000
-    bw_as_bind(storage + 736);
+    bw_as_bind(storage);
     if(brain.activity == BW_ACTIVITY_HUNT) bw_hunt_cache(&hunt, &brain, storage);
 #else
     if(brain.activity >= BW_ACTIVITY_WORD_DEFENSE) {
@@ -145,7 +145,7 @@ static void redraw(void) {
     if(brain.activity >= BW_ACTIVITY_WORD_DEFENSE && brain.mode != BW_MENU) {
         if(words_drawn != words.revision || words_mode != brain.mode) {
 #if BW_AS3000
-            char rows[4][40];
+            char(*rows)[40] = bw_as_buffer();
             bw_words_rows(&words, &brain, rows);
             bw_as_rows(rows);
             brain_view.initialized = 1;
@@ -288,7 +288,12 @@ void ProcessMessage(Message_e message, uint32_t parameter, uint32_t* status) {
         break;
     case MSG_IDLE:
         if(!focused || brain.mode != BW_PLAY) break;
-        if(!timer_event) break;
+        if(!timer_event) {
+            /* A temporarily full firmware timer pool must not leave play
+             * waiting for the next key to try allocating its wakeup again. */
+            if(!timer_armed) maintain_timer();
+            break;
+        }
         timer_armed = false;
         timer_event = 0;
         now = GetUptimeMilliseconds();

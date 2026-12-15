@@ -10,8 +10,8 @@ const char* bw_activity_name(unsigned activity) {
 }
 
 const char* bw_practice_name(const BWGame* game) {
-    static const char* const names[] = {"Built-in", "Thesaurus", "Home row",  "Letters",
-                                        "Numbers",  "Symbols",   "Mixed keys"};
+    static const char* const names[] = {"",        "Thesaurus", "Home row",  "Letters",
+                                        "Numbers", "Symbols",   "Mixed keys"};
     return game->activity >= BW_ACTIVITY_WORD_DEFENSE ? names[game->topic] : bw_topics[game->topic];
 }
 
@@ -145,7 +145,7 @@ void bw_practice_menu(const BWGame* game, BWCanvas* canvas) {
             right = game->activity + 1 < BW_ACTIVITY_COUNT;
         } else if(row == BW_MENU_TOPIC) {
             value = bw_practice_name(game);
-            left = game->topic > 0;
+            left = game->topic > (game->activity >= BW_ACTIVITY_WORD_DEFENSE ? 1 : 0);
             right = game->topic + 1 < (game->activity == BW_ACTIVITY_WORD_HUNT ? 2 : BW_TOPICS);
         } else {
             value = game->difficulty == 0   ? "Starter"

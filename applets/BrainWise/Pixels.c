@@ -367,7 +367,7 @@ void bw_wave_card(BWCanvas* canvas, unsigned wave, const char* group, bool pause
         unsigned slot = index + 7;
         bw_glyph(canvas, 6 + (slot % 40) * 6, 32 + (slot / 40) * 10, group[index], 0);
     }
-    bw_ui_text(canvas, 12, 55, paused ? "Space: resume" : "Enter: start");
+    bw_ui_text(canvas, 12, 55, paused ? "Space: resume" : "Next wave starting...");
 }
 
 /* Shared Defender carrier and boss chrome; payloads supply their own layout. */

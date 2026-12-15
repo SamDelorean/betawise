@@ -160,10 +160,10 @@ def practice_menu(s,rom):
         y=18+15*row
         word=s['activity']>=2
         text(5,y+2,62,['Game','Words' if word else 'Practice','Level'][row])
-        values=[['Math Defender','Number Hunter','Word Defense','Word Hunter'][s['activity']],['Built-in','Thesaurus','Home row','Letters','Numbers','Symbols','Mixed keys'][topic] if word else TOPICS[topic],['Starter','Standard','Challenge'][s['difficulty']]]
+        values=[['Math Defender','Number Hunter','Word Defense','Word Hunter'][s['activity']],['','Thesaurus','Home row','Letters','Numbers','Symbols','Mixed keys'][topic] if word else TOPICS[topic],['Starter','Standard','Challenge'][s['difficulty']]]
         n=[s['activity'],topic,s['difficulty']][row];count=[4,2 if s['activity']==3 else 7,3][row]
         text(73,y+2,166,values[row])
-        if n:arrow(64,y+3,False)
+        if n>(1 if word and row==1 else 0):arrow(64,y+3,False)
         if n+1<count:arrow(181,y+3,True)
         if row==1 and not word:
             x=168
@@ -192,6 +192,7 @@ def practice_menu(s,rom):
 
 def burst(im,e,x,y,w,h):
     if e['active']!=2:return
+    w=min(w,max(0,im.width-x))
     phase=(320-e['explosion_ms'])//80
     for yy in range(h):
         for xx in range(w):
@@ -199,20 +200,20 @@ def burst(im,e,x,y,w,h):
             on=(phase==0 or phase==1 and ax+ay<=max(w,h)//2 or
                 phase==2 and (ax<=1 or ay<=1 or abs(ax-ay)<=1) or
                 phase==3 and (xx*3+yy*5)%8==0)
-            if on:im.putpixel((x+xx,y+yy),not im.getpixel((x+xx,y+yy)))
+            if on and 0<=x+xx<im.width and 0<=y+yy<im.height:im.putpixel((x+xx,y+yy),not im.getpixel((x+xx,y+yy)))
 
 def wave_card(wave,group,paused=False):
     im=Image.new('1',(264,65))
     label(im,12,3,'Paused' if paused else 'Wave complete')
     label(im,12,18,'Next wave');label(im,76,18,str(wave))
     for i,ch in enumerate(('Group: '+group)[:80]):im.paste(glyph(ch),(6+(i%40)*6,32+(i//40)*10))
-    label(im,12,55,'Space: resume' if paused else 'Enter: start')
+    label(im,12,55,'Space: resume' if paused else 'Next wave starting...')
     return im
 
 def wave_rows(wave,group,paused=False):
     group='Group: '+group
-    lines=['Paused' if paused else 'Wave complete','Next wave '+str(wave),group[:39],group[39:] if len(group)>39 else 'Space: resume' if paused else 'Enter: start']
-    return '\n'.join(line[:39].ljust(40) for line in lines)
+    lines=['Paused' if paused else 'Wave complete','Next wave '+str(wave),group[:40],group[40:] if len(group)>40 else 'Space: resume' if paused else 'Next wave starting...']
+    return '\n'.join(line[:40].ljust(40) for line in lines)
 
 def reference(s,rom=None):
     if s['mode']==0:return practice_menu(s,rom)
@@ -248,7 +249,8 @@ def reference(s,rom=None):
                 f,_=formula(expression(e['expression']));burst(f,e,0,0,f.width,f.height)
                 w,h=f.size;f=f.resize((w*2,h*2),Image.Resampling.NEAREST)
                 im.paste(f,(68+(140-w*2)//2,12+(48-h*2)//2))
-            label(im,84,1,'Bonus' if s['boss']==3 else 'Core')
+            label(im,84,1,'Won' if s['boss']==3 else 'Bonus')
+            if s['boss']==2:label(im,140,1,'Enter skip')
             if s['boss']==3:label(im,116,1,str(100*(s['difficulty']+1)*(min(s['wave'],8)+1)))
         if s['boss']!=3:
             d.rectangle((60,61,205,63),outline=1)
@@ -267,15 +269,7 @@ def reference(s,rom=None):
                 # Formula is opaque and confined to its measured box.
                 top=i*h+(h-f.height)//2
                 im.paste(f,(e['x'],top))
-                if e['active']==2:
-                    phase=(320-e['explosion_ms'])//80
-                    for yy in range(f.height):
-                        for xx in range(f.width):
-                            ax=abs(2*xx+1-f.width);ay=abs(2*yy+1-f.height)
-                            on=(phase==0 or phase==1 and ax+ay<=max(f.width,f.height)//2 or
-                                phase==2 and (ax<=1 or ay<=1 or abs(ax-ay)<=1) or
-                                phase==3 and (xx*3+yy*5)%8==0)
-                            if on:im.putpixel((e['x']+xx,top+yy),not im.getpixel((e['x']+xx,top+yy)))
+                burst(im,e,e['x'],top,min(f.width,264-e['x']),f.height)
         if s['beam_ms']:
             end=s['beam_x'];target=s['enemies'][s['beam_lane']]
             if target['active']:end=min(end,target['x'])

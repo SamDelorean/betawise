@@ -33,6 +33,7 @@ def run(lib):
         getattr(lib,name).argtypes=args;getattr(lib,name).restype=None
     arena=(C.c_uint8*912)();C.memset(arena,0xa5,912)
     storage=C.cast(C.byref(arena,8),C.POINTER(C.c_uint8))
+    lib.bw_render_bind.argtypes=[C.POINTER(C.c_uint8)];lib.bw_render_bind(storage)
     g=base.Game();h=Hunt();boards=0
     def cells():return [dict(expression=h.cells[i].expression.decode(),answer=h.cells[i].answer,width=h.cells[i].width,height=h.cells[i].height) for i in range(COUNT)]
     def assert_screen():
@@ -47,17 +48,30 @@ def run(lib):
         assert actual.tobytes()==expected.tobytes()
     for topic in range(7):
         for level in range(3):
-            for seed in range(1,49 if (topic,level)==(6,2) else 11):
+            for seed in range(1,129 if (topic,level)==(6,1) else 49 if (topic,level)==(6,2) else 65 if topic not in (5,6) else 11):
                 lib.bw_game_init(C.byref(g),seed);g.topic=topic;g.difficulty=level;g.activity=1
                 lib.bw_hunt_start(C.byref(h),C.byref(g),storage);boards+=1
                 original=cells()
-                assert any(c['answer']==h.target for c in original)
+                assert sum(c['answer']==h.target for c in original)>=(2 if topic==5 and level==0 else 3),(topic,level,seed,h.target,original)
                 assert len({c['expression'] for c in original})==COUNT,(topic,level,seed,'duplicate expression')
                 if topic==5:
                     matches=[c for c in original if c['answer']==h.target]
                     assert len(matches)>=2
+                    if level==1:
+                        assert len(matches)>=3
+                        for cell in original:
+                            tree=expression(cell['expression'])
+                            def check_powers(node):
+                                if node[0]=='num':return
+                                if node[0]=='^':
+                                    base,exponent=int(node[1][1]),int(node[2][1])
+                                    assert base<=12 and exponent<=(6 if base==2 else 3 if base<=5 else 2),cell
+                                for child in node[1:]:
+                                    if isinstance(child,tuple):check_powers(child)
+                            check_powers(tree)
                     if level==2:assert len(matches)>=4
                     if h.target==64 and level==2:assert {'2^6','4^3','8^2'} <= {c['expression'] for c in matches}
+                if topic==6 and level==1:assert sum(c['answer']==h.target for c in original)>=3
                 if topic==6 and level==2:
                     matches=[c for c in original if c['answer']==h.target]
                     assert 3<=len(matches)<=6
@@ -85,11 +99,15 @@ def run(lib):
                     C.memset(storage,0x5a,COUNT*28)
                     lib.bw_hunt_cache(C.byref(h),C.byref(g),storage)
                     assert cells()==original and old==(h.seed,h.eaten,h.target,h.cursor,h.round)
-                assert list(arena[:8])==[0xa5]*8 and list(arena[8+COUNT*28:])==[0xa5]*(912-8-COUNT*28)
+                assert list(arena[:8])==[0xa5]*8 and list(arena[904:])==[0xa5]*8
+                assert list(arena[8+COUNT*28:640])==[0xa5]*(632-COUNT*28)
     h.cursor=0;lib.bw_hunt_move(C.byref(h),C.byref(g),-1,0);assert h.cursor==0
     lib.bw_hunt_move(C.byref(h),C.byref(g),0,-1);assert h.cursor==0
     lib.bw_hunt_move(C.byref(h),C.byref(g),1,0);assert h.cursor==1
-    lib.bw_hunt_move(C.byref(h),C.byref(g),0,1);assert h.cursor==(5 if AS3000 else 7)
+    lib.bw_hunt_move(C.byref(h),C.byref(g),0,1);assert h.cursor==(4 if AS3000 else 7)
+    for _ in range(8):lib.bw_hunt_move(C.byref(h),C.byref(g),0,1)
+    for _ in range(8):lib.bw_hunt_move(C.byref(h),C.byref(g),1,0)
+    assert h.cursor==COUNT-1
     g.mode=2;old=h.cursor;lib.bw_hunt_move(C.byref(h),C.byref(g),1,0);assert h.cursor==old
     hits=g.hits;lib.bw_hunt_collect(C.byref(h),C.byref(g));assert g.hits==hits;assert_screen()
     g.mode=1;lib.bw_hunt_start(C.byref(h),C.byref(g),storage)

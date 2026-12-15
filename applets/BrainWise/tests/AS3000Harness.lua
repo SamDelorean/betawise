@@ -2,7 +2,9 @@
 local machine=manager.machine;local cpu=machine.devices[':maincpu'];local m=cpu.spaces.program
 local frame,index,phase,deadline=0,1,'boot',2400
 local sleep_samples=0
+local peak_owned_timers,peak_total_timers=0,0
 local base,flash,queue,qi,held,released,previous,stable,saved,scratch
+local progress_start,progress_positions
 local transient_mode
 local word_seen={}
 local registers={'D0','D1','D2','D3','D4','D5','D6','D7','A0','A1','A2','A3','A4','A5','A6','SP','PC','SR'}
@@ -13,7 +15,7 @@ end
 local function bytes(a,n)local t={};for i=0,n-1 do t[#t+1]=string.char(m:read_u8(a+i))end;return table.concat(t)end
 local function dump(path,a,n)local f=assert(io.open(path,'wb'));f:write(bytes(a,n));f:close()end
 local function screen()
- local rows={};local glyph={[0]='g',[1]='y',[2]='p',[3]='q'}
+ local rows={};local glyph={[0]='g',[1]='y',[2]='p',[3]='q',[253]=string.char(247)}
  for _,tag in ipairs({':ks0066_0',':ks0066_1'})do
   local device=machine.devices[tag];local d=emu.item(assert(device.items['0/m_ddram']))
   for _,offset in ipairs({0,64})do rows[#rows+1]=(d:read_block(offset,40):gsub('.',function(c)return glyph[c:byte()]or c end))end
@@ -40,16 +42,30 @@ local function value(k)
 end
 local function prepare()
  local c=checks[index]
- if not c then assert(sleep_samples>0,'no sleeping input-loop samples during timed play');print('PASS timer sleep samples '..sleep_samples);print('PASS AS3000 BrainWise complete '..#checks);machine:exit();phase='done';return end
+ if not c then assert(sleep_samples>0,'no sleeping input-loop samples during timed play');print('PASS timer sleep samples '..sleep_samples);print('PASS timer ownership: peak '..peak_owned_timers..' BrainWise / '..peak_total_timers..' total of five firmware slots');print('PASS AS3000 BrainWise complete '..#checks);machine:exit();phase='done';return end
  if c.pick~=nil and m:read_u16(base+symbols.hunt+layout.hunt_chomp_ms)>0 then phase='hunt-ready';deadline=frame+900;return end
  if c.refresh then phase='refresh';deadline=frame+900;return end
  if c.seed then m:write_u32(app()+layout.random,c.seed)end
+ if c.word_boss_fixture then
+  -- Controlled vocabulary is test RAM input, never part of an installed image.
+  local fixture={'happy','glad','joyful','merry','cheerful','cold','chilly','icy','frosty','freezing','quick','fast','rapid','swift','speedy','large','big','huge','enormous','gigantic','quiet','silent','hushed','noiseless'}
+  local w=base+symbols.words
+  for i,word in ipairs(fixture)do for j=0,10 do m:write_u8(w+layout.words_pool+(i-1)*11+j,j<#word and word:byte(j+1)or 0)end end
+  m:write_u8(w+layout.words_count,#fixture);m:write_u8(w+layout.words_related,#fixture)
+  m:write_u32(w+layout.words_used_words,0x3ff);m:write_u8(w+layout.words_length,0);m:write_u8(w+layout.words_error,0);m:write_u8(w+layout.words_input,0)
+  for lane=0,3 do m:write_u8(w+layout.words_enemies+lane*3+2,0);m:write_u16(w+layout.words_explosion_ms+lane*2,0)end
+  m:write_u32(app()+layout.hits,10);m:write_u32(app()+layout.score,100);m:write_u16(app()+layout.beam_ms,0);m:write_u32(app()+layout.lock,0)
+ end
+ if c.idle_progress then
+  progress_start=value('elapsed');progress_positions={}
+  for lane=0,value('lanes')-1 do progress_positions[lane]=m:read_u16(app()+layout.enemies+lane*layout.enemy_size+layout.enemy_x)end
+ end
  queue={};qi=1
  for _,a in ipairs(c.keys or {})do queue[#queue+1]={key=a}end
  if c.text then for i=1,#c.text do queue[#queue+1]={text=c.text:sub(i,i)}end end
  if c.word_prefix or c.word_finish or c.word_typo then
   local w=base+symbols.words;local chosen
-  for i=0,2 do local e=w+layout.words_enemies+3*i;if m:read_u8(e+2)==1 then chosen=m:read_u8(e);break end end
+  for i=0,3 do local e=w+layout.words_enemies+3*i;if m:read_u8(e+2)==1 then chosen=m:read_u8(e);break end end
   if not chosen then phase='word-ready';deadline=frame+900;return end
   if c.word_unique then assert(not word_seen[chosen],'word repeated within wave');word_seen[chosen]=true end
   local word=bytes(w+layout.words_pool+11*chosen,11):match('^[^%z]*')
@@ -60,10 +76,10 @@ local function prepare()
  if c.word_pick or c.word_wrong then
   local w=base+symbols.words;local mask=m:read_u16(w+layout.words_matches);local eaten=m:read_u16(w+layout.words_eaten)
   local cursor=m:read_u8(w+layout.words_cursor);local chosen
-  for i=0,8 do if(eaten&(1<<i))==0 and ((mask&(1<<i))~=0)==(not not c.word_pick)then chosen=i;break end end
-  assert(chosen,'no word hunt choice');local x,y=cursor%3,cursor//3
-  while x~=chosen%3 do local right=x<chosen%3;queue[#queue+1]={key=right and 'Cursor Right'or'Cursor Left'};x=x+(right and 1 or -1)end
-  while y~=chosen//3 do local down=y<chosen//3;queue[#queue+1]={key=down and 'Cursor Down'or'Cursor Up'};y=y+(down and 1 or -1)end
+  for i=0,7 do if(eaten&(1<<i))==0 and ((mask&(1<<i))~=0)==(not not c.word_pick)then chosen=i;break end end
+  assert(chosen,'no word hunt choice');local x,y=cursor%2,cursor//2
+  while x~=chosen%2 do local right=x<chosen%2;queue[#queue+1]={key=right and 'Cursor Right'or'Cursor Left'};x=x+(right and 1 or -1)end
+  while y~=chosen//2 do local down=y<chosen//2;queue[#queue+1]={key=down and 'Cursor Down'or'Cursor Up'};y=y+(down and 1 or -1)end
   queue[#queue+1]={text=' '}
  end
  if c.answer then
@@ -80,9 +96,9 @@ local function prepare()
   local target=m:read_u16(h+layout.hunt_target);local cursor=m:read_u8(h+layout.hunt_cursor)
   local eaten=m:read_u32(h+layout.hunt_eaten);local chosen=nil
   for i=0,11 do if (eaten&(1<<i))==0 and (m:read_u16(cells+28*i+24)==target)==c.pick then chosen=i;break end end
-  assert(chosen,'no hunt choice');local x,y=cursor%4,cursor//4
-  while x~=chosen%4 do local right=x<chosen%4;queue[#queue+1]={key=right and 'Cursor Right'or'Cursor Left'};x=x+(right and 1 or -1)end
-  while y~=chosen//4 do local down=y<chosen//4;queue[#queue+1]={key=down and 'Cursor Down'or'Cursor Up'};y=y+(down and 1 or -1)end
+  assert(chosen,'no hunt choice');local x,y=cursor%3,cursor//3
+  while x~=chosen%3 do local right=x<chosen%3;queue[#queue+1]={key=right and 'Cursor Right'or'Cursor Left'};x=x+(right and 1 or -1)end
+  while y~=chosen//3 do local down=y<chosen//3;queue[#queue+1]={key=down and 'Cursor Down'or'Cursor Up'};y=y+(down and 1 or -1)end
   queue[#queue+1]={text=' '}
  end
  phase='keys';deadline=frame+2400
@@ -122,6 +138,18 @@ emu.register_frame_done(function()
  local ok,err=pcall(function()
   frame=frame+1;assert(frame<deadline,'deadline '..phase..' '..index..' PC '..string.format('%x',cpu.state.PC.value)..'\n'..screen())
   if base and m:read_u8(base+symbols.focused)~=0 and m:read_u8(base+symbols.brain+layout.mode)==1 and (m:read_u8(base+symbols.brain+layout.activity)==0 or m:read_u8(base+symbols.brain+layout.activity)==2) and (cpu.state.PC.value==0x4d12c2 or cpu.state.PC.value==0x4d12c4)then sleep_samples=sleep_samples+1 end
+  if base then
+   local owned,total=0,0
+   for slot=0,4 do
+    local timer=0x435a+14*slot
+    if m:read_u8(timer)~=0 then
+     total=total+1
+     if m:read_u32(timer+6)==base+symbols.timer_event then owned=owned+1 end
+    end
+   end
+   assert(owned<=1,'BrainWise leaked firmware timers')
+   peak_owned_timers=math.max(peak_owned_timers,owned);peak_total_timers=math.max(peak_total_timers,total)
+  end
   local actual=screen();stable=actual==previous and (stable or 0)+1 or 1;previous=actual
   if held and frame>=released+4 then held:clear_value();held=nil;released=frame;return end
   if phase=='boot'then
@@ -131,18 +159,27 @@ emu.register_frame_done(function()
    elseif app()and m:read_u8(base+symbols.focused)~=0 and waiting()then prepare()
    elseif actual:find('BrainWise',1,true)and waiting()then machine.natkeyboard:post('\r');stable=0 end
   elseif phase=='keys'then
-   if qi>#queue and checks[index].word_flash and not held and machine.natkeyboard.empty and waiting()then phase='transient-ready';deadline=frame+120;return end
+   if qi>#queue and (checks[index].word_flash or checks[index].math_burst or checks[index].word_burst) and not held and machine.natkeyboard.empty and waiting()then phase='transient-ready';deadline=frame+120;return end
    if held or not machine.natkeyboard.empty or frame<(released or 0)+8 or not waiting()then return end
    if qi>#queue then phase='check';stable=0
    else local a=queue[qi];qi=qi+1;released=frame
     if a.key then held=key(a.key);held:set_value(1)else machine.natkeyboard:post(a.text)end
    end
   elseif phase=='transient-ready'and waiting()then
-   local lock=value('lock');local c=checks[index]
-   if lock>0 and ((360-lock)//60)%2==0 then
-    for k,v in pairs(c.expect)do assert(value(k)==v,'transient state '..k)end
-    for k,v in pairs(c.word_expect)do assert(m:read_u8(base+symbols.words+layout['words_'..k])==v,'transient word state '..k)end
-    assert(m:read_u8(0x423b)>=1 and m:read_u8(0x423b)<=4 and m:read_u8(0x423c)>=1 and m:read_u8(0x423c)<=40,'cursor geometry before hide')
+   local c=checks[index];local ready=false
+   if c.word_flash then
+    local lock=value('lock');ready=lock>0 and lock<=360 and ((360-lock)//60)%2==0
+   elseif value('beam_ms')>0 then
+    if c.math_burst then
+     for lane=0,value('lanes')-1 do if m:read_u8(app()+layout.enemies+lane*layout.enemy_size+layout.enemy_active)==2 then ready=true end end
+    else
+     for lane=0,3 do if m:read_u8(base+symbols.words+layout.words_enemies+lane*3+2)==2 then ready=true end end
+    end
+   end
+   for k,v in pairs(c.expect)do if value(k)~=v then ready=false end end
+   if ready then
+    for k,v in pairs(c.word_expect or {})do assert(m:read_u8(base+symbols.words+layout['words_'..k])==v,'transient word state '..k)end
+    assert(m:read_u8(0x423b)>=1 and m:read_u8(0x423b)<=4 and m:read_u8(0x423c)>=1 and m:read_u8(0x423c)<=40,'transient cursor geometry before hide')
     saved={};scratch={};for _,r in ipairs(registers)do saved[r]=cpu.state[r].value end
     for i=0,4095 do scratch[i]=m:read_u8(0x37000+i)end
     transient_mode=m:read_u8(0x423a);transient_cursor(12);phase='transient-hide'
@@ -164,13 +201,23 @@ emu.register_frame_done(function()
    for k,v in pairs(c.expect)do if value(k)~=v then return end end
    for k,v in pairs(c.word_expect or {})do local a=base+symbols.words+layout['words_'..k];local got=(k=='eaten'or k=='matches')and m:read_u16(a)or m:read_u8(a);if got~=v then return end end
    if m:read_u8(base+symbols.focused)==0 then return end
+   if c.idle_progress and value('elapsed')-progress_start<c.idle_progress then return end
+   if c.idle_progress and value('boss')==0 then
+    local moved=false
+    for lane=0,value('lanes')-1 do if m:read_u16(app()+layout.enemies+lane*layout.enemy_size+layout.enemy_x)<progress_positions[lane]then moved=true end end
+    assert(moved,'timer elapsed but targets did not move without Enter')
+   end
    if c.min_active then
-    local count=0;for i=0,2 do if m:read_u8(app()+layout.enemies+i*layout.enemy_size+layout.enemy_active)~=0 then count=count+1 end end
+    local count=0;for i=0,3 do if m:read_u8(app()+layout.enemies+i*layout.enemy_size+layout.enemy_active)~=0 then count=count+1 end end
     if count<c.min_active then return end
+   end
+   if c.min_word_active then
+    local count=0;for lane=0,3 do if m:read_u8(base+symbols.words+layout.words_enemies+lane*3+2)==1 then count=count+1 end end
+    if count<c.min_word_active then return end
    end
    capture(actual)
   elseif phase=='word-ready'then
-   for i=0,2 do if m:read_u8(base+symbols.words+layout.words_enemies+3*i+2)==1 then prepare();break end end
+   for i=0,3 do if m:read_u8(base+symbols.words+layout.words_enemies+3*i+2)==1 then prepare();break end end
   elseif phase=='answer-ready'then
    local live=false;for lane=0,value('lanes')-1 do if m:read_u8(app()+layout.enemies+lane*layout.enemy_size+layout.enemy_active)==1 then live=true end end
    if live then prepare()end

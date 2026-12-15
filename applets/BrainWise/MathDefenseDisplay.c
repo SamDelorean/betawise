@@ -23,9 +23,10 @@ static BWBox enemy_box(const BWGame* game, unsigned enemy_index) {
     if(enemy_index < game->lanes && enemy->active) {
         box.x = enemy->x;
         box.y = enemy_index * (64 / game->lanes) + (64 / game->lanes - enemy->height) / 2;
-        box.width = enemy->width;
+        box.width = enemy->x < BW_WIDTH ? BW_WIDTH - enemy->x : 0;
+        if(box.width > enemy->width) box.width = enemy->width;
         box.height = enemy->height;
-        box.active = enemy->active;
+        box.active = box.width ? enemy->active : 0;
         box.effect = enemy->active == 2 ? 1 + (320 - enemy->explosion_ms) / 80 : 0;
     }
     return box;
@@ -59,25 +60,31 @@ static void draw_beam(const BWGame* game, unsigned height) {
     memset(beam, 7, width);
     bw_lcd_bitmap(BW_SIDEBAR + 6, game->beam_lane * height + height / 2 - 1, width, 3, beam);
 }
+/* Source stride stays the full sprite width; crop into a separate packed band. */
+static void draw_enemy_pixels(const BWEnemy* enemy, BWBox next, const uint8_t* source) {
+    if(!next.active) return;
+    if(enemy->active != 2 && next.width == enemy->width) {
+        bw_lcd_bitmap(next.x, next.y, next.width, next.height, source);
+        return;
+    }
+    uint8_t* clipped = bw_render_scratch();
+    BWCanvas canvas;
+    bw_canvas(&canvas, clipped, next.width, next.height, 0, 0);
+    bw_clear(&canvas);
+    bw_bitmap(&canvas, 0, 0, enemy->width, enemy->height, source);
+    bw_enemy_effect(enemy, &canvas, 0, 0);
+    bw_lcd_bitmap(next.x, next.y, next.width, next.height, clipped);
+}
+
 #if !BW_SCREEN_SPRITES
 static void draw_enemy(const BWEnemy* enemy, BWBox next) {
 #if BW_CACHE_BITMAPS || BW_DIALOG_CACHE
-    if(enemy->active != 2) {
-        bw_lcd_bitmap(next.x, next.y, next.width, next.height, enemy->bitmap);
-        return;
-    }
-#endif
-    uint8_t* bitmap = bw_render_scratch();
-    BWCanvas canvas;
-#if BW_CACHE_BITMAPS || BW_DIALOG_CACHE
-    memcpy(bitmap, enemy->bitmap, BW_ENEMY_BYTES);
+    const uint8_t* source = enemy->bitmap;
 #else
-    if(!bw_enemy_render(enemy, bitmap)) return;
+    uint8_t* source = bw_render_payload_scratch();
+    if(!bw_enemy_render(enemy, source)) return;
 #endif
-    /* XOR the burst into borrowed scratch; the spawn-time cache stays raw. */
-    bw_canvas(&canvas, bitmap, enemy->width, enemy->height, 0, 0);
-    bw_enemy_effect(enemy, &canvas, 0, 0);
-    bw_lcd_bitmap(next.x, next.y, next.width, next.height, bitmap);
+    draw_enemy_pixels(enemy, next, source);
 }
 #endif
 
@@ -90,16 +97,13 @@ static void move_from_screen(const BWEnemy* enemy, BWBox old, BWBox next) {
     /* Keep captured pixels separate from the erasure band until the final blit. */
     uint8_t* bitmap = bw_render_payload_scratch();
     if(next.active) {
+        /* Hidden incoming columns cannot be recovered from LCD readback. */
         if(old.active == 1 && enemy->active == 1 && old.y == next.y && old.width == next.width &&
-           old.height == next.height && next.x <= old.x)
+           old.height == next.height && old.width == enemy->width && next.width == enemy->width &&
+           next.x <= old.x)
             bw_lcd_capture(old.x, old.y, old.width, old.height, bitmap);
         else if(!bw_enemy_render(enemy, bitmap))
             return;
-        if(enemy->active == 2) {
-            BWCanvas canvas;
-            bw_canvas(&canvas, bitmap, enemy->width, enemy->height, 0, 0);
-            bw_enemy_effect(enemy, &canvas, 0, 0);
-        }
     }
     if(old.active && (!next.active || box_changed(old, next))) {
         if(next.active && old.y == next.y && old.width == next.width && old.height == next.height &&
@@ -108,7 +112,7 @@ static void move_from_screen(const BWEnemy* enemy, BWBox old, BWBox next) {
         else
             bw_lcd_clear(old.x, old.y, old.width, old.height);
     }
-    if(next.active) bw_lcd_bitmap(next.x, next.y, next.width, next.height, bitmap);
+    if(next.active) draw_enemy_pixels(enemy, next, bitmap);
 }
 #endif
 

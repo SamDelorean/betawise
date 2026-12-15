@@ -114,9 +114,13 @@ def run(out,prepare=False,screenshots=None,sprites='dialog',benchmark=False,repe
             dict(name='mixed hunt collection',hunt_pick=True,expect=dict(mode=1,hits=1,score=30)),
             dict(name='pause mixed hunt',keys=['Escape'],expect=dict(mode=2)),
             dict(name='mixed hunt refresh',keys=[],refresh=True,expect=dict(mode=2,activity=1,hits=1)),
+            dict(name='mixed standard menu',keys=['Escape','Down','Left','Up'],expect=dict(mode=0,activity=1,topic=6,difficulty=1)),
+            dict(name='mixed standard three matches',keys=['Enter'],seed=71,expect=dict(mode=1,activity=1,lives=3,hits=0)),
+            dict(name='mixed standard pause',keys=['Escape'],expect=dict(mode=2)),
+            dict(name='restore challenge level',keys=['Escape','Down','Right','Up'],expect=dict(mode=0,difficulty=2)),
         ]
     if number_hunt:
-        checks += [dict(name='boss practice menu',keys=['Escape','Up','Left','Down']+['Left']*6,expect=dict(mode=0,activity=0,topic=0)),
+        checks += [dict(name='boss practice menu',keys=['Up','Left','Down']+['Left']*6,expect=dict(mode=0,activity=0,topic=0)),
                    dict(name='boss wave start',keys=['Enter'],seed=101,expect=dict(mode=1,boss=0,wave=0,hits=0,score=0))]
         checks += [dict(name=f'wave fact {i}',answer=True,expect=dict(mode=1,boss=0,wave=0,hits=i,score=30*i)) for i in range(1,10)]
         checks += [
@@ -193,7 +197,9 @@ def run(out,prepare=False,screenshots=None,sprites='dialog',benchmark=False,repe
             for j in range(18):
                 cell=data[j*28:(j+1)*28];cells.append(dict(expression=cell[:24].split(b'\0')[0].decode(),answer=int.from_bytes(cell[24:26],'big'),width=cell[26],height=cell[27]))
             assert h['cells']==0x3f10 and h['cursor']<18
-            if s['topic']==6:
+            if s['topic']==6 and s['difficulty']==1:
+                assert sum(cell['answer']==h['target'] for cell in cells)>=3
+            if s['topic']==6 and s['difficulty']==2:
                 matches=[c for c in cells if c['answer']==h['target']]
                 assert any('^-' in c['expression'] for c in matches)
                 assert any('/' in c['expression'] for c in matches)

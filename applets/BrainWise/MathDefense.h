@@ -50,6 +50,7 @@ typedef struct {
     uint16_t round;
 } BWGame;
 #define BW_SIDEBAR 54
+#define BW_DEFENDER_ENTRY_X (BW_WIDTH - 6)
 #define BW_MAGIC 0x42524149UL
 extern const char* const bw_topics[BW_TOPICS];
 void bw_game_init(BWGame* game, uint32_t seed);
@@ -64,6 +65,7 @@ void bw_enemy_effect(const BWEnemy* enemy, BWCanvas* canvas, int x, int y);
 bool bw_enemy_render(const BWEnemy* enemy, uint8_t* bitmap);
 void bw_enemy_draw(const BWEnemy* enemy, BWCanvas* canvas, int x, int y);
 unsigned bw_beam_end(const BWGame* game);
+unsigned bw_power_exponent_limit(unsigned base, unsigned difficulty);
 unsigned bw_defense_stage(const BWGame* game);
 unsigned bw_motion_period(const BWGame* game);
 unsigned bw_spawn_period(const BWGame* game);

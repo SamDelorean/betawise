@@ -10,51 +10,26 @@ import subprocess
 import tempfile
 APP=Path(__file__).resolve().parents[1];REPO=APP.parents[1];ROOT=REPO.parent
 FIELDS=['random','score','hits','misses','elapsed','motion','spawn','lock','enemies','input','mode','topic','difficulty','menu_row','lives','lanes','input_length','beam_lane','beam_x','beam_ms','activity','wave','wave_hits','boss','boss_ms','round']
-EFIELDS=['expression','answer','x','width','height','active']
+EFIELDS=['expression','answer','x','width','height','active','explosion_ms']
 TOPICS=['Addition','Subtraction','Multiplication','Division','Fractions','Powers','Mixed']
+def evaluate_expression(text):
+    from fractions import Fraction
+    import ast
+    def evaluate(node):
+        if isinstance(node, ast.Constant):
+            return Fraction(node.value)
+        if isinstance(node, ast.UnaryOp):
+            return -evaluate(node.operand)
+        left, right = evaluate(node.left), evaluate(node.right)
+        operations = {ast.Add: lambda: left + right, ast.Sub: lambda: left - right,
+                      ast.Mult: lambda: left * right, ast.Div: lambda: left / right,
+                      ast.Pow: lambda: left ** int(right)}
+        return operations[type(node.op)]()
+    return evaluate(ast.parse(text.replace('^', '**'), mode='eval').body)
+
 def reference(s,h=None,cells=None):
-    if s['mode'] and s['boss']==4:
-        from reference import wave_rows
-        return wave_rows(s['round'],TOPICS[s['topic']],s['mode']==2)
-    rows=[[' ']*40 for _ in range(4)]
-    def put(row,x,text):
-        for ch in str(text):
-            if x>=39:break
-            rows[row][x]=ch;x+=1
-    if s['mode']==0:
-        for row,field,title,text,col in [(0,0,'Game','Number Hunter' if s['activity'] else 'Math Defender',7),(1,1,'Practice',TOPICS[s['topic']],11),(2,2,'Level',['Starter','Standard','Challenge'][s['difficulty']],8)]:
-            if row==0 and s['activity']>=2:text=['Word Defense','Word Hunter'][s['activity']-2]
-            if row==1 and s['activity']>=2:title='Words';text=['Built-in','Thesaurus','Home row','Letters','Numbers','Symbols','Mixed keys'][s['topic']]
-            put(row,0,('>' if s['menu_row']==field else ' ')+title+': ');put(row,col,text)
-        put(3,0,'BrainWise')
-    else:
-        if s['activity']:
-            put(0,0,f"Hunter Find:{h['target']} HP:{s['lives']} Pts:{s['score']}")
-            for i,c in enumerate(cells):
-                row=1+i//4;x=i%4*10
-                if i==h['cursor']:rows[row][x]='[';rows[row][x+8]=']'
-                if not h['eaten']>>i&1:put(row,x+1,c)
-                if h['chomp_ms'] and h['chomp_cell']==i and h['eaten']>>i&1:rows[row][x+4]='C' if (240-h['chomp_ms'])//60%2 else 'o'
-        elif s['boss']:
-            put(0,0,f"Defender Boss {min(s['wave'],8)+1} HP:{s['lives']} Pts:{s['score']}")
-            put(1,0,'Shields - type answers' if s['boss']==1 else 'Core - type answer' if s['boss']==2 else 'Bonus:')
-            if s['boss']==3:put(1,7,100*(s['difficulty']+1)*(min(s['wave'],8)+1))
-            for i,e in enumerate(s['enemies'][:s['lanes']]):
-                if e['active']:put(2+i,1,e['expression'])
-        else:
-            put(0,0,f"Defender HP:{s['lives']} Pts:{s['score']} Ans:"+('WAIT' if s['lock'] else s['input'] or '_')+f" W:{min(s['wave'],8)+1}")
-            for i,e in enumerate(s['enemies'][:3]):
-                rows[i+1][0]='>'
-                if e['active']:
-                    text=e['expression'];x=2+max(0,e['x']-60)*(37-len(text))//204
-                    if s['beam_ms'] and s['beam_lane']==i:
-                        for j in range(1,x):rows[i+1][j]='-'
-                    put(i+1,x,text)
-        if s['mode'] in [2,3]:
-            rows[1:]=[[' ']*40 for _ in range(3)]
-            put(1,0,'Paused - Space resumes' if s['mode']==2 else 'Game over - Enter retries')
-            put(2,0,'Escape: practice menu')
-    return '\n'.join(''.join(r) for r in rows)
+    from as3000_reference import math_rows
+    return math_rows(s,h,cells)
 def run(out,prepare=False,play=False,word_games=False,thesaurus=False):
     subprocess.run(['make','-s','-C',str(APP),'PLATFORM=as3000'],check=True)
     image=APP/'build/as3000/BrainWise.OS3KApp';cross=REPO/'toolchain/build/install/bin/m68k-elf-'
@@ -85,14 +60,15 @@ def run(out,prepare=False,play=False,word_games=False,thesaurus=False):
     checks=[
       dict(name='practice menu',expect=dict(mode=0,topic=0,activity=0)),
       dict(name='choose powers',keys=['Cursor Right']*5+['Cursor Down']+['Cursor Right']*2+['Cursor Up'],expect=dict(mode=0,topic=5,difficulty=2)),
-      dict(name='three power lanes',text='\r',seed=1,min_active=3,expect=dict(mode=1,lanes=3,lives=3,hits=0)),
-      dict(name='power auto-zap',answer=True,expect=dict(mode=1,hits=1,score=30)),
+      dict(name='four power lanes',text='\r',seed=1,min_active=4,expect=dict(mode=1,lanes=4,lives=3,hits=0)),
+      dict(name='power auto-zap and explosion',answer=True,math_burst=True,expect=dict(mode=1,hits=1,score=30)),
+      dict(name='timer progress without Enter',idle_progress=1200,expect=dict(mode=1,hits=1)),
       dict(name='pause powers',keys=['Esc'],expect=dict(mode=2)),
       dict(name='resume powers',text=' ',expect=dict(mode=1)),
       dict(name='pause again',text=' ',expect=dict(mode=2)),
       dict(name='practice return',keys=['Esc'],expect=dict(mode=0,topic=5)),
       dict(name='choose fractions',keys=['Cursor Left'],expect=dict(mode=0,topic=4)),
-      dict(name='fraction lanes',text='\r',seed=2,min_active=3,expect=dict(mode=1,lanes=3,lives=3,hits=0)),
+      dict(name='fraction lanes',text='\r',seed=2,min_active=4,expect=dict(mode=1,lanes=4,lives=3,hits=0)),
       dict(name='fraction auto-zap',answer=True,expect=dict(mode=1,hits=1,score=30)),
       dict(name='pause fractions',keys=['Esc'],expect=dict(mode=2)),
       dict(name='leave fractions',keys=['Esc'],expect=dict(mode=0)),
@@ -111,24 +87,46 @@ def run(out,prepare=False,play=False,word_games=False,thesaurus=False):
       dict(name='pause retry',keys=['Esc'],expect=dict(mode=2)),
       dict(name='retry menu',keys=['Esc'],expect=dict(mode=0)),
       dict(name='return to defense',keys=['Cursor Up','Cursor Left'],expect=dict(mode=0,activity=0)),
-      dict(name='restart defense',text='\r',expect=dict(mode=1,activity=0,lanes=3,lives=3)),
+      dict(name='restart defense',text='\r',expect=dict(mode=1,activity=0,lanes=4,lives=3)),
       dict(name='mixed hunt menu',keys=['Esc','Esc','Cursor Right','Cursor Down','Cursor Right'],expect=dict(mode=0,activity=1,topic=6)),
       dict(name='mixed negative powers',text='\r',seed=65,expect=dict(mode=1,activity=1,lives=3,hits=0)),
       dict(name='mixed collect',pick=True,expect=dict(mode=1,hits=1,score=30)),
+      dict(name='mixed standard menu',keys=['Esc','Esc','Cursor Down','Cursor Left','Cursor Up'],expect=dict(mode=0,activity=1,topic=6,difficulty=1)),
+      dict(name='mixed standard three matches',text='\r',seed=71,expect=dict(mode=1,activity=1,lives=3,hits=0)),
+      dict(name='restore challenge menu',keys=['Esc','Esc','Cursor Down','Cursor Right','Cursor Up'],expect=dict(mode=0,difficulty=2)),
     ]
-    checks += [dict(name='boss menu',keys=['Esc','Esc','Cursor Up','Cursor Left','Cursor Down']+['Cursor Left']*6,expect=dict(mode=0,topic=0,activity=0)),
+    checks += [dict(name='boss menu',keys=['Cursor Up','Cursor Left','Cursor Down']+['Cursor Left']*6,expect=dict(mode=0,topic=0,activity=0)),
                dict(name='boss wave start',text='\r',seed=101,expect=dict(mode=1,boss=0,wave=0,hits=0,score=0))]
     checks += [dict(name=f'wave fact {i}',answer=True,expect=dict(mode=1,boss=0,wave=0,hits=i,score=30*i)) for i in range(1,10)]
     checks += [
         dict(name='boss shields',answer=True,expect=dict(mode=1,boss=1,wave=0,hits=10,score=300,lanes=2)),
-        dict(name='boss first shield',answer=True,lane=0,expect=dict(mode=1,boss=1,hits=11,score=330)),
+        dict(name='boss first shield explosion',answer=True,math_burst=True,lane=0,expect=dict(mode=1,boss=1,hits=11,score=330)),
         dict(name='boss core',answer=True,lane=1,expect=dict(mode=1,boss=2,hits=12,score=360,lanes=1)),
+        dict(name='bonus countdown without Enter',idle_progress=1200,expect=dict(mode=1,boss=2)),
         dict(name='pause core',keys=['Esc'],expect=dict(mode=2,boss=2)),
         dict(name='core refresh',refresh=True,expect=dict(mode=2,boss=2)),
         dict(name='resume core',text=' ',expect=dict(mode=1,boss=2)),
-        dict(name='boss bonus',answer=True,expect=dict(mode=1,boss=3,hits=13,score=690)),
+        dict(name='boss bonus and explosion',answer=True,math_burst=True,expect=dict(mode=1,boss=3,hits=13,score=690)),
         dict(name='math wave complete card',expect=dict(mode=1,boss=4,wave=1,round=2,hits=13,score=690)),
         dict(name='next wave',expect=dict(mode=1,boss=0,wave=1,hits=13,score=690)),
+    ]
+    checks += [
+        dict(name='standard multiplication menu',keys=['Esc','Esc','Cursor Right','Cursor Right','Cursor Down','Cursor Left'],expect=dict(mode=0,topic=2,difficulty=1)),
+        dict(name='standard multiplication start',text='\r',seed=73,expect=dict(mode=1,hits=0,score=0)),
+    ]
+    checks += [dict(name=f'multiplication fact {i}',answer=True,expect=dict(mode=1,hits=i)) for i in range(1,11)]
+    checks += [
+        dict(name='multiplication first shield',answer=True,lane=0,expect=dict(mode=1,boss=1,hits=11)),
+        dict(name='multiplication optional bonus',answer=True,lane=1,expect=dict(mode=1,boss=2,hits=12)),
+        dict(name='skip optional bonus',text='\r',expect=dict(mode=1,boss=4,hits=12,lives=3,score=240,round=2)),
+        dict(name='skipped bonus advances automatically',expect=dict(mode=1,boss=0,hits=12,lives=3,score=240,round=2)),
+    ]
+    checks += [
+        dict(name='multiplication hunter menu',keys=['Esc','Esc','Cursor Up','Cursor Up','Cursor Right'],expect=dict(mode=0,activity=1,topic=2,difficulty=1)),
+        dict(name='multiplication multiple matches',text='\r',seed=5,expect=dict(mode=1,activity=1,hits=0)),
+        dict(name='first multiplication equivalent',pick=True,expect=dict(mode=1,hits=1)),
+        dict(name='second multiplication equivalent',pick=True,expect=dict(mode=1,hits=2)),
+        dict(name='third multiplication equivalent',pick=True,expect=dict(mode=1,hits=3)),
     ]
     if word_games:checks=word_native.checks(thesaurus,True)
     widths={k:4 if k in FIELDS[:8] else 2 if k in ['beam_x','beam_ms','boss_ms','round'] else 1 for k in FIELDS}
@@ -142,7 +140,10 @@ def run(out,prepare=False,play=False,word_games=False,thesaurus=False):
     (out/'run.lua').write_text('\n'.join(k+'='+lua(v) for k,v in dict(output=str(out),symbols=symbols,layout=layout,widths=widths,checks=checks).items())+'\n'+(APP/'tests/AS3000Harness.lua').read_text())
     with (out/'mame.log').open('w') as log:
         subprocess.run([str(ROOT/'mame/mame'),'asma3k','-rompath',str(out/'roms')+';'+str(ROOT/'mame/roms'),'-nvram_directory',str(out/'nvram'),'-cfg_directory',str(out/'cfg'),'-applet',str(image),'-video','none','-sound','none','-nothrottle','-seconds_to_run','600','-autoboot_delay','0','-autoboot_script',str(out/'run.lua'), '-noreadconfig'],stdout=log,stderr=subprocess.STDOUT,env={**os.environ,'SDL_VIDEODRIVER':'dummy'},timeout=600,check=True, cwd=out.resolve())
-    log=(out/'mame.log').read_text();assert 'PASS AS3000 BrainWise complete' in log and 'FAIL' not in log,log[-3000:]
+    log=(out/'mame.log').read_text(encoding='latin1');assert 'PASS AS3000 BrainWise complete' in log and 'FAIL' not in log,log[-3000:]
+    right_edge_seen = False
+    timer_summary=next(line for line in log.splitlines() if line.startswith('PASS timer ownership:'))
+    print(timer_summary)
     for index,c in enumerate(checks,1):
         raw=(out/f'state-{index:02}.bin').read_bytes()
         s={k:int.from_bytes(raw[layout[k]:layout[k]+widths[k]],'big') for k in widths if k not in ['enemies','input']}
@@ -157,12 +158,14 @@ def run(out,prepare=False,play=False,word_games=False,thesaurus=False):
         h=cells=None
         if s['activity']==1 and s['mode']:
             raw=(out/f'hunt-{index:02}.bin').read_bytes()
-            h={k:int.from_bytes(raw[layout['hunt_'+k]:layout['hunt_'+k]+n],'big') for k,n in [('target',2),('cursor',1),('eaten',4),('hop_ms',2),('chomp_ms',2),('origin',1),('facing',1),('chomp_cell',1),('feedback',1)]}
+            h={k:int.from_bytes(raw[layout['hunt_'+k]:layout['hunt_'+k]+n],'big') for k,n in [('target',2),('round',1),('cursor',1),('eaten',4),('hop_ms',2),('chomp_ms',2),('origin',1),('facing',1),('chomp_cell',1),('feedback',1)]}
             raw=(out/f'cells-{index:02}.bin').read_bytes();cells=[raw[i*28:i*28+24].split(b'\0')[0].decode() for i in range(12)]
             assert all(len(c)<=7 for c in cells)
-            if s['topic']==6:
+            minimum_matches = 2 if s['topic']==5 and not s['difficulty'] else 3
+            assert sum(evaluate_expression(cell)==h['target'] for cell in cells)>=minimum_matches
+            if s['topic']==6 and s['difficulty']==2:
                 assert any('^-' in c for c in cells) and any('/' in c for c in cells)
-        actual=(out/f'screen-{index:02}.txt').read_text()
+        actual=(out/f'screen-{index:02}.txt').read_text(encoding='latin1')
         if s['activity']>=2 and s['mode']:
             from word_reference import rows
             w=word_native.decode((out/f'words-{index:02}.bin').read_bytes(),layout)
@@ -170,7 +173,10 @@ def run(out,prepare=False,play=False,word_games=False,thesaurus=False):
             assert all(w[k]==v for k,v in c.get('word_expect',{}).items()),(c,w)
             expected=rows(w,s)
         else:expected=reference(s,h,cells)
+        if s['mode']==1 and s['activity'] in (0,2) and not s['boss']:
+            right_edge_seen |= any(row[-1]!=' ' for row in actual.splitlines())
         assert actual==expected,(c['name'],repr(actual),repr(expected))
+    if not word_games:assert right_edge_seen, 'no incoming target reached physical column 40'
     print(f'PASS AS3000: {len(checks)} native checkpoints, exact DDRAM, three stable samples, hidden cursor/controller flags, '+('word games, correction, synonym rounds, optional provider and refresh' if word_games else 'both math games, infix fractions/powers, focus and refresh recovery'))
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--output',type=Path);p.add_argument('--words',action='store_true');p.add_argument('--thesaurus',action='store_true');p.add_argument('--prepare-only',action='store_true');p.add_argument('--play',action='store_true',help='build and launch a fresh interactive session');a=p.parse_args();a.prepare_only=a.prepare_only or a.play
