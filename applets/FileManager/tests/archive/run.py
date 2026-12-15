@@ -20,6 +20,7 @@ spec = importlib.util.spec_from_file_location(
 )
 fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)
+CODEC_ENTRY = 0
 PREFIX = str(ROOT / "toolchain/build/install/bin/m68k-elf-")
 
 
@@ -47,6 +48,7 @@ def Build(out):
         check=True,
     )
     names = [
+        "ArchiveCodec",
         "ArchiveRecord",
         "ArchiveStore",
         "ArchiveFiles",
@@ -83,6 +85,13 @@ def Build(out):
         check=True,
     )
     subprocess.run([PREFIX + "objcopy", "-O", "binary", str(elf), str(image)], check=True)
+    global CODEC_ENTRY
+    symbols = subprocess.check_output([PREFIX + "nm", str(elf)], text=True)
+    CODEC_ENTRY = next(
+        int(line.split()[0], 16)
+        for line in symbols.splitlines()
+        if line.split()[-1] == "ArchiveCodecPrepare"
+    )
     return image.read_bytes()
 
 
@@ -105,15 +114,48 @@ def Prepare(run, model, image):
     return c, nor, before
 
 
-def Execute(run, c, image, request=0xF0, cut=None, verifyOnly=False, ui=None, param=0):
+def StoredSize(compressed):
+    if compressed != 2:
+        return 16417 if compressed else 131072
+    import heapq
+
+    weights = {i: n for i, n in enumerate([1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144])}
+    weights[ord("Z")] = 131072 - sum(weights.values())
+    queue = [(n, i) for i, n in weights.items()]
+    heapq.heapify(queue)
+    parent = {}
+    node = 256
+    while len(queue) > 1:
+        a, x = heapq.heappop(queue)
+        b, y = heapq.heappop(queue)
+        parent[x] = parent[y] = node
+        heapq.heappush(queue, (a + b, node))
+        node += 1
+    bits = 0
+    for i, n in weights.items():
+        width = 0
+        while i in parent:
+            i = parent[i]
+            width += 1
+        bits += width * n
+    return 32 + len(weights) + (bits + 7) // 8
+
+
+def RecordSize(compressed):
+    return (136 + StoredSize(compressed) - 20 + 5) & ~1
+
+
+def Execute(
+    run, c, image, request=0xF0, cut=None, verifyOnly=False, ui=None, param=0, compressed=False
+):
     neo = c["driver"] == "asneo"
     ramEnd = 0x80000 if neo else 0x40000
     reserve = ramEnd - 0x2800
     recordStart = c["target"] + len(image)
-    recordEnd = recordStart + 131072 + 120
+    recordEnd = recordStart + RecordSize(compressed)
     cuts = {
-        "data": (recordStart + 136 + 4097 - 20, 0x7D),
-        "header": (recordStart + 4, 2 if neo else 0),
+        "data": (recordStart + 136 + 4097 - 20, 0 if compressed else 0x7D),
+        "header": (recordStart + 4, 2 if neo and not compressed else 0),
         "footer": (recordEnd - 4, 0xFE if neo else 0xCA),
         "signature-first": (recordStart, 0xFF if neo else 0xC0),
         "signature-last": (recordStart + 2, 0xAD),
@@ -130,11 +172,17 @@ def Execute(run, c, image, request=0xF0, cut=None, verifyOnly=False, ui=None, pa
         recordStart=recordStart,
         recordEnd=recordEnd,
         requestMessage=request,
-        requestParam=1 if request == 0xF1 and (run / "cut-mode").read_text() == "delete" else param,
+        requestParam=1
+        if request == 0xF1 and (run / "cut-mode").read_text() == "delete"
+        else compressed
+        if compressed and request == 0xF0
+        else param,
         cutAddress=address,
         cutValue=value,
         cutName=cut or "",
         verifyOnly=verifyOnly,
+        codecEntry=c["target"] + CODEC_ENTRY,
+        lowStack=request == 0xF3 and param == 1,
     )
     lua = (
         (run / "native.lua")
@@ -185,13 +233,13 @@ end
     )
 
 
-def CheckNOR(c, nor, before, image, complete):
+def CheckNOR(c, nor, before, image, complete, compressed=False):
     after = nor.read_bytes()
     smallEnd = (0x406000 if c["driver"] == "asneo" else 0x404000) - 0x400000
     trailer = struct.unpack_from(">8I", after, smallEnd - 32)
     entry = trailer[3] - 0x400000
     record = c["target"] - 0x400000 + len(image)
-    size = 131072 + 120
+    size = RecordSize(compressed)
     if complete:
         assert (
             after[record : record + 4] == bytes.fromhex("c0ffeead")
@@ -213,6 +261,8 @@ def Main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--model", choices=["as3000", "neo"])
+    parser.add_argument("--compressed", action="store_true")
+    parser.add_argument("--long-codes", action="store_true")
     parser.add_argument(
         "--case",
         choices=[
@@ -226,6 +276,7 @@ def Main():
         ],
     )
     args = parser.parse_args()
+    args.compressed = 2 if args.long_codes else int(args.compressed)
     import contextlib
 
     with (
@@ -253,17 +304,32 @@ def Main():
                 run = root / model / case
                 c, nor, before = Prepare(run, model, image)
                 (run / "cut-mode").write_text(case)
-                Execute(run, c, image, cut=None if case == "complete" else case)
-                after = CheckNOR(c, nor, before, image, case == "complete")
+                Execute(
+                    run,
+                    c,
+                    image,
+                    cut=None if case == "complete" else case,
+                    compressed=args.compressed,
+                )
+                after = CheckNOR(
+                    c, nor, before, image, case == "complete", compressed=args.compressed
+                )
                 if case != "complete":
-                    Execute(run, c, image, request=0xF1)
+                    Execute(run, c, image, request=0xF1, compressed=args.compressed)
                     assert nor.read_bytes() == after, "reopen verification changed NOR"
+                if case == "complete":
+                    for param in [0, 1, 2]:
+                        Execute(
+                            run, c, image, request=0xF3, param=param, compressed=args.compressed
+                        )
+                        assert nor.read_bytes() == after, "low-stack preflight changed NOR"
+                    print("PASS", model, "low-stack preflight and retained file CRCs", flush=True)
                 # A true lost-RAM restart must still enumerate exactly the one
                 # real applet and stop/skip the incomplete/disabled envelope.
                 for ram in nor.parent.iterdir():
                     if ram != nor:
                         ram.unlink()
-                Execute(run, c, image, verifyOnly=True)
+                Execute(run, c, image, verifyOnly=True, compressed=args.compressed)
                 assert nor.read_bytes() == after, "cold enumeration changed NOR"
                 print(
                     "PASS",

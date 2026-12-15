@@ -7,6 +7,8 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 APP = HERE.parents[1]
 runpy.run_path(str(HERE / "check-record.py"))
+runpy.run_path(str(HERE / "check-codec.py"))
+runpy.run_path(str(HERE / "check-stack.py"))
 with tempfile.TemporaryDirectory(prefix="fm-store-") as temporary:
     out = Path(temporary)
     (out / "Stub.c").write_text(
@@ -27,7 +29,13 @@ with tempfile.TemporaryDirectory(prefix="fm-store-") as temporary:
             "-I" + str(APP),
             *[
                 str(APP / x)
-                for x in ["ArchiveRecord.c", "ArchiveStore.c", "AppletWalk.c", "FlashEngine.c"]
+                for x in [
+                    "ArchiveCodec.c",
+                    "ArchiveRecord.c",
+                    "ArchiveStore.c",
+                    "AppletWalk.c",
+                    "FlashEngine.c",
+                ]
             ],
             str(HERE / "check-store.c"),
             str(out / "Stub.c"),

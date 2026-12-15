@@ -2,6 +2,7 @@
 #include "ArchiveService.h"
 #include "ArchiveFiles.h"
 #include "ArchiveUI.h"
+#include "ArchiveCodec.h"
 #define TEST_ID 0xa1f1
 APPLET_HEADER_BEGIN
     APPLET_ID(TEST_ID)
@@ -15,6 +16,25 @@ APPLET_HEADER_END
 static ArchiveService Service;
 static uint32_t Phase, SourceEntry, SourceDataCRC, WitnessCRC, Published, BackupAddress;
 static uint16_t SourceId;
+static uint32_t Compressible;
+
+static uint8_t Pattern(uint32_t offset) {
+    if(Compressible == 1) {
+        return 'A';
+    }
+    if(Compressible == 2) {
+        const uint16_t counts[] = {1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144};
+        for(unsigned i = 0; i < 12; ++i) {
+            if(offset < counts[i]) {
+                return i;
+            }
+            offset -= counts[i];
+        }
+        return 'Z';
+    }
+    return offset * 13 + (offset >> 8) * 7;
+}
+
 static FileInfo_t SourceInfo;
 static void* BoundData;
 static uint32_t BoundLength, BoundCapacity, BoundPosition;
@@ -49,7 +69,7 @@ static int32_t Create(void) {
     uint8_t bytes[256] __attribute__((aligned(2)));
     for(uint32_t offset = 0; offset < 131072; offset += sizeof bytes) {
         for(unsigned i = 0; i < sizeof bytes; ++i) {
-            bytes[i] = (offset + i) * 13 + ((offset + i) >> 8) * 7;
+            bytes[i] = Pattern(offset + i);
         }
         if(FileWriteBuffer(SourceId, bytes, sizeof bytes, FILE_WRITE_APPEND) != sizeof bytes) {
             return -104;
@@ -142,10 +162,31 @@ static int32_t Run(void) {
         return status;
     }
     ArchiveRecord record;
-    if(!ArchiveStoreFind(&Service.store, 0, &record) || record.address != Published ||
-       !ArchiveRecordVerify(&record) || record.native.saved != 131072 ||
-       record.native.length != 65539 || record.native.position != 17 || record.native.tag != 0x2d ||
-       record.native.opaque != 0x5a || strcmp(record.native.password, "secret")) {
+    if(!ArchiveStoreFind(&Service.store, 0, &record)) {
+        return -122;
+    }
+    Mail()[8] = 0x56465931;
+    bool verified = ArchiveRecordVerify(&record);
+    Mail()[8] = 0x56465932;
+    ArchiveDecoder decoder;
+    uint8_t decoded[256];
+    Mail()[8] = 0x44434431;
+    if(!ArchiveDecodeBegin(&decoder, &record)) {
+        return -122;
+    }
+    for(uint32_t i = 0; i < record.extent; i += sizeof decoded) {
+        if(!ArchiveDecodeRead(&decoder, decoded, sizeof decoded)) {
+            return -122;
+        }
+    }
+    Mail()[8] = 0x44434432;
+    Mail()[9] = record.codec;
+    Mail()[10] = record.stored;
+    if(record.address != Published || !verified ||
+       record.codec != (Compressible ? ARCHIVE_HUFFMAN : ARCHIVE_RAW) ||
+       record.native.saved != 131072 || record.native.length != 65539 ||
+       record.native.position != 17 || record.native.tag != 0x2d || record.native.opaque != 0x5a ||
+       strcmp(record.native.password, "secret")) {
         return -122;
     }
     if(FileDelete(SourceId)) {
@@ -245,6 +286,24 @@ static int32_t VerifyInterrupted(uint32_t restored) {
 void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
     *result = 0;
     uint32_t request = (uint32_t)message & 0x00ffffff;
+    if(request == 0xf3) {
+        uint32_t app = AppletFindById(TEST_ID);
+        FileSetFolder(app, NULL);
+        int32_t status = 0;
+        if(!param) {
+            int32_t id = FileFindByTag(0x81);
+            status = id <= 0 ? -150 : ArchiveFileEntry(app, id, &SourceEntry);
+        } else if(param == 1) {
+            status = ArchiveStoreBackup(&Service.store, TEST_ID, SourceEntry, NULL, NULL, NULL);
+            status = status == FLASH_ENGINE_RANGE ? 0 : -151;
+        } else {
+            const FileInfo_t* n = (const FileInfo_t*)(uintptr_t)SourceEntry;
+            status = ArchiveMemoryCRC(n->data_address, 131072) == SourceDataCRC ? Witness() : -152;
+        }
+        Mail()[1] = status;
+        Mail()[0] = 0x41524348;
+        return;
+    }
     if(request == 0xf2) {
         static bool active = true;
         int32_t status = 0;
@@ -275,6 +334,9 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
     ClearScreen();
     SetCursorMode(CURSOR_MODE_HIDE);
     PutString("Archive acceptance");
+    if(request == 0xf0) {
+        Compressible = param;
+    }
     int32_t status = request == 0xf0 ? Run() : VerifyInterrupted(param);
     Mail()[1] = status;
     Mail()[0] = 0x41524348;

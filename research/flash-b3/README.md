@@ -17,6 +17,9 @@ The earlier [scanner experiments](archive-envelopes-and-scanner-gate.md)
 test removed applets and footer repair. The [warm-start trace](startup-header-reads/README.md)
 shows when firmware consults cached applet addresses.
 
+The [codec comparison](compression/on-device.md) measures workspace,
+encoded size and native 68000 speed for RLE, LZSS and Huffman coding.
+
 ## Hardware and firmware investigations
 
 See [archive options, geometry, endurance and latency](archive-options.md) for

@@ -23,11 +23,66 @@ local registerNames = {
     "PC",
 }
 local fault = nil
+local timings = {}
+taps[#taps + 1] = mem:install_read_tap(
+    codecEntry,
+    codecEntry + 1,
+    "low-stack-codec-entry",
+    function()
+        if lowStack and fixtureStarted then
+            fault = "low-stack backup entered compression"
+        end
+    end
+)
+taps[#taps + 1] = mem:install_write_tap(
+    reserve + 32,
+    reserve + 35,
+    "archive-codec-time",
+    function(a, data, mask)
+        if a ~= reserve + 34 then
+            return
+        end
+        local word = data & 65535
+        if word == 0x5931 then
+            timings.verify = machine.time:as_double()
+        end
+        if word == 0x5932 and timings.verify then
+            timings.verify = machine.time:as_double() - timings.verify
+        end
+        if word == 0x4431 then
+            timings.decode = machine.time:as_double()
+        end
+        if word == 0x4432 and timings.decode then
+            timings.decode = machine.time:as_double() - timings.decode
+        end
+    end
+)
 local function RestoreFixture()
     if not fixtureStarted or fixtureFinished or mem:read_u32(reserve + 64) ~= 0x54455354 then
         return
     end
     local status = mem:read_u32(reserve + 4)
+    if timings.decode and timings.verify then
+        print(
+            string.format(
+                "CODEC kind=%d stored=%d decoded=131072 decode_seconds=%.6f verify_seconds=%.6f",
+                mem:read_u32(reserve + 36),
+                mem:read_u32(reserve + 40),
+                timings.decode,
+                timings.verify
+            )
+        )
+        Save(
+            "codec-time.json",
+            string.format(
+                '{"kind":%d,"stored":%d,"decoded":131072,"decodeSeconds":%.9f,"verifySeconds":%.9f}',
+                mem:read_u32(reserve + 36),
+                mem:read_u32(reserve + 40),
+                timings.decode,
+                timings.verify
+            )
+        )
+    end
     for i = 1, #savedStack do
         mem:write_u8(reserve + i - 1, savedStack[i])
     end
@@ -45,6 +100,9 @@ taps[#taps + 1] = mem:install_write_tap(
     function(a, data, mask)
         if not fixtureStarted then
             return
+        end
+        if lowStack then
+            fault = "low-stack backup issued a flash command"
         end
         local pc = cpu.state.PC.value
         if pc < reserve or pc >= ramEnd then
@@ -121,7 +179,7 @@ emu.register_frame_done(function()
                 mem:write_u16(helper + (i - 1) * 2, word)
             end
             mem:write_u32(reserve + 64, 0)
-            cpu.state.SP.value = ramEnd - 256
+            cpu.state.SP.value = lowStack and reserve + 0x1700 or ramEnd - 256
             cpu.state.PC.value = helper
         end
         RestoreFixture()

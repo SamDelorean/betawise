@@ -1,4 +1,5 @@
 #include "ArchiveStore.h"
+#include "ArchiveCodec.h"
 #include "UsbFiles.h"
 
 static uint16_t Read16(uint32_t address) {
@@ -173,6 +174,53 @@ static int32_t ProgramArchiveBytes(const FlashDevice* device, uint32_t address, 
     return completed == count ? 0 : FLASH_ENGINE_VERIFY;
 }
 #endif
+typedef struct {
+    ArchiveStore* store;
+    ArchiveRecord* record;
+    const ArchiveEncoding* encoding;
+    ArchiveProgress progress;
+    void* context;
+    uint32_t offset, crc;
+    int32_t status;
+    uint16_t used;
+    uint8_t buffer[256] __attribute__((aligned(2)));
+} Writer;
+
+static bool FlushPayload(Writer* writer) {
+    if(!writer->used) {
+        return true;
+    }
+    uint32_t address = writer->record->address + ARCHIVE_HEADER_BYTES + writer->offset -
+                       writer->used - ArchiveRecordInline(writer->record);
+    writer->status =
+        ProgramArchiveBytes(&writer->store->device, address, writer->buffer, writer->used);
+    if(writer->status) {
+        return false;
+    }
+    writer->used = 0;
+    if(writer->progress) {
+        writer->progress(writer->offset, writer->record->stored, writer->context);
+    }
+    return true;
+}
+
+static bool EmitPayloadByte(void* context, uint8_t byte) {
+    Writer* writer = context;
+    if(writer->offset >= writer->record->stored) {
+        return false;
+    }
+    writer->crc = ArchiveCRCByte(writer->crc, byte);
+    if(writer->offset < ArchiveRecordInline(writer->record)) {
+        if(byte != writer->encoding->prefix[writer->offset]) {
+            return false;
+        }
+    } else {
+        writer->buffer[writer->used++] = byte;
+    }
+    ++writer->offset;
+    return writer->used < sizeof writer->buffer || FlushPayload(writer);
+}
+
 int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeEntry,
                            ArchiveProgress progress, void* context, uint32_t* published) {
     if(published) {
@@ -193,6 +241,24 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
                                                 store->layout.ramTop, &record, &data)) {
         return ARCHIVE_STORE_SOURCE;
     }
+#ifndef ARCHIVE_STORE_HOST
+    uint32_t stack;
+    __asm__ volatile("move.l %%sp,%0" : "=d"(stack) : : "cc");
+    /* The checked 3.3 KiB tree plus preparation/call margin must fit before
+     * any histogram traversal. Its frame is gone before the flash worker. */
+    if(store->device.ramEnd < 0x2800 || stack < store->device.ramEnd - 0x2800 + 3400 + 128 + 768) {
+        return FLASH_ENGINE_RANGE;
+    }
+#endif
+    ArchiveEncoding encoding;
+    if(!ArchiveCodecPrepare(data, record.extent, &encoding)) {
+        return ARCHIVE_STORE_SOURCE;
+    }
+    record.codec = encoding.codec;
+    record.stored = encoding.stored;
+    record.checksum = encoding.checksum;
+    record.storedChecksum = encoding.storedChecksum;
+    record.size = ArchiveRecordSize(record.stored, record.layout);
     if(!ContainsRange(store->layout.begin, store->limit, record.address, record.size)) {
         return ARCHIVE_STORE_FULL;
     }
@@ -203,35 +269,25 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
         store->dirty = true;
         return ARCHIVE_STORE_DIRTY;
     }
-    record.checksum = record.storedChecksum = ArchiveMemoryCRC(data, record.extent);
     uint8_t header[ARCHIVE_HEADER_BYTES] __attribute__((aligned(2)));
-    uint8_t buffer[256] __attribute__((aligned(2)));
     uint32_t prefix = ArchiveRecordInline(&record);
-    for(unsigned i = 0; i < prefix; ++i) {
-        buffer[i] = UsbFilesMemoryByte(data + i);
-    }
-    if(!ArchiveRecordBuild(header, &record, buffer)) {
+    if(!ArchiveRecordBuild(header, &record, encoding.prefix)) {
         return ARCHIVE_STORE_SOURCE;
     }
     int32_t status = 0;
     store->dirty = true;
-    for(uint32_t offset = prefix; offset < record.stored;) {
-        uint32_t count = record.stored - offset;
-        if(count > sizeof buffer) {
-            count = sizeof buffer;
-        }
-        for(unsigned i = 0; i < count; ++i) {
-            buffer[i] = UsbFilesMemoryByte(data + offset + i);
-        }
-        status = ProgramArchiveBytes(
-            &store->device, record.address + ARCHIVE_HEADER_BYTES + offset - prefix, buffer, count);
-        if(status) {
-            return status;
-        }
-        offset += count;
-        if(progress) {
-            progress(offset, record.stored, context);
-        }
+    Writer writer = {.store = store,
+                     .record = &record,
+                     .encoding = &encoding,
+                     .progress = progress,
+                     .context = context,
+                     .crc = 0xffffffff};
+    if(!ArchiveCodecEmit(data, record.extent, &encoding, EmitPayloadByte, &writer) ||
+       !FlushPayload(&writer)) {
+        return writer.status ? writer.status : FLASH_ENGINE_VERIFY;
+    }
+    if(writer.offset != record.stored || ~writer.crc != record.storedChecksum) {
+        return FLASH_ENGINE_VERIFY;
     }
     uint32_t crc = 0xffffffff;
     for(uint32_t offset = 0; offset < record.stored; ++offset) {
@@ -241,7 +297,7 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
                 : UsbFilesMemoryByte(record.address + ARCHIVE_HEADER_BYTES + offset - prefix);
         crc = ArchiveCRCByte(crc, byte);
     }
-    if(~crc != record.checksum) {
+    if(~crc != record.storedChecksum) {
         return FLASH_ENGINE_VERIFY;
     }
     status = ProgramArchiveBytes(&store->device, record.address + 4, header + 4, sizeof header - 4);

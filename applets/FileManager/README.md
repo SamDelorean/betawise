@@ -59,6 +59,7 @@ keys. Backups retain native metadata and passwords. Passwords do not encrypt
 the data. See the [archive format](../../research/flash-b3/archive-record-v0.md).
 
 New records use up to 20 spare header bytes. Older contiguous records remain readable.
+File Manager uses Huffman compression only when it reduces the complete record size.
 
 ## Implementation and tests
 
@@ -77,4 +78,5 @@ native tests need the private firmware fixtures and workspace MAME.
 python3 applets/FileManager/tests/archive/check.py
 python3 applets/FileManager/tests/archive/run.py
 python3 applets/FileManager/tests/archive/check-ui.py
+python3 applets/FileManager/tests/archive/run.py --compressed
 ```

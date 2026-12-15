@@ -1,4 +1,5 @@
 #include "ArchiveFiles.h"
+#include "ArchiveCodec.h"
 #include "UsbFiles.h"
 #include "os3k.h"
 #include "os3k_applet_internal.h"
@@ -147,13 +148,18 @@ int32_t ArchiveFileRestore(ArchiveStore* store, uint32_t address, uint16_t repla
     }
     target->data_address_mirror = target->length_mirror = 0;
     target->capacity_mirror = target->position_mirror = 0;
+    ArchiveDecoder decoder;
+    if(!ArchiveDecodeBegin(&decoder, &record)) {
+        status = ARCHIVE_RECORD_INVALID;
+        goto Finish;
+    }
     uint8_t buffer[256] __attribute__((aligned(2)));
     for(uint32_t offset = 0; offset < record.extent;) {
         uint32_t count = record.extent - offset;
         if(count > sizeof buffer) {
             count = sizeof buffer;
         }
-        if(!ArchiveRecordBytes(&record, offset, buffer, count)) {
+        if(!ArchiveDecodeRead(&decoder, buffer, count)) {
             status = ARCHIVE_RECORD_INVALID;
             goto Finish;
         }

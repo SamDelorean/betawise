@@ -56,6 +56,7 @@ with tempfile.TemporaryDirectory(prefix="fm-record-") as temporary:
             "-Werror",
             "-I" + str(APP),
             str(APP / "ArchiveRecord.c"),
+            str(APP / "ArchiveCodec.c"),
             str(out / "Stub.c"),
             "-o",
             str(so),
@@ -220,7 +221,7 @@ with tempfile.TemporaryDirectory(prefix="fm-record-") as temporary:
     r, image = Build(1024)
     for field, value in [
         ("layout", 2),
-        ("codec", 1),
+        ("codec", 2),
         ("state", 0),
         ("size", 140),
         ("extent", 1023),

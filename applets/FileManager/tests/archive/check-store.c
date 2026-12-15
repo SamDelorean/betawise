@@ -124,6 +124,27 @@ int main(void) {
                    r.native.length == n / 2);
         }
     }
+    Source(512);
+    memset(Memory + 0x8000, 'A', 512);
+    assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd));
+    assert(!ArchiveStoreBackup(&s, 0xa000, 0x1000, 0, 0, 0));
+    assert(ArchiveStoreFind(&s, 0, &r) && r.codec == ARCHIVE_HUFFMAN && r.stored == 97 &&
+           ArchiveRecordVerify(&r));
+    unsigned compressedTotal = changed;
+    for(unsigned cut = 0; cut <= compressedTotal; ++cut) {
+        Source(512);
+        memset(Memory + 0x8000, 'A', 512);
+        limit = cut;
+        assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd));
+        int32_t result = ArchiveStoreBackup(&s, 0xa000, 0x1000, 0, 0, 0);
+        assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd));
+        assert(Read(0x1004) == 256 && Read(0x1008) == 512 && Memory[0x8000] == 'A');
+        if(cut < compressedTotal) {
+            assert(result && !s.records);
+        } else {
+            assert(!result && ArchiveStoreFind(&s, 0, &r) && ArchiveRecordVerify(&r));
+        }
+    }
     Source(0);
     assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd));
     assert(!ArchiveStoreBackup(&s, 0xa000, 0x1000, 0, 0, 0));

@@ -1,4 +1,5 @@
 #include "ArchiveRecord.h"
+#include "ArchiveCodec.h"
 #include "UsbFiles.h"
 
 /* Header offsets shared by encoding, validation and CRC coverage.
@@ -146,12 +147,17 @@ static bool HasValidNativeMetadata(const ArchiveRecord* record) {
 static bool IsValidRecord(const ArchiveRecord* record) {
     return record && record->serial && record->address >= 0x400000 && !(record->address & 1) &&
            record->address <= 0x800000 && record->size <= 0x800000 - record->address &&
-           record->layout <= 1 && record->codec == ARCHIVE_RAW &&
-           record->stored == record->extent &&
+           record->layout <= 1 && record->codec <= ARCHIVE_HUFFMAN &&
+           (record->codec != ARCHIVE_RAW ||
+            (record->stored == record->extent && record->checksum == record->storedChecksum)) &&
+           (record->codec != ARCHIVE_HUFFMAN ||
+            (record->extent && record->stored >= 34 &&
+             ArchiveRecordSize(record->stored, record->layout) <
+                 ArchiveRecordSize(record->extent, record->layout))) &&
            (record->state == ARCHIVE_LIVE || record->state == ARCHIVE_DELETED) &&
            record->stored <= 0x80000 &&
            record->size == ArchiveRecordSize(record->stored, record->layout) &&
-           record->checksum == record->storedChecksum && HasValidNativeMetadata(record);
+           HasValidNativeMetadata(record);
 }
 
 bool ArchiveRecordBuild(uint8_t header[ARCHIVE_HEADER_BYTES], const ArchiveRecord* record,
@@ -220,8 +226,8 @@ int32_t ArchiveRecordRead(uint32_t address, uint32_t end, ArchiveRecord* record)
        Read32(header + FORMAT_MAGIC_OFFSET) != ARCHIVE_RECORD_MAGIC) {
         return ARCHIVE_RECORD_OTHER;
     }
-    if(header[VERSION_OFFSET] || header[CODEC_OFFSET] != ARCHIVE_RAW || header[LAYOUT_OFFSET] > 1 ||
-       header[FLAGS_OFFSET]) {
+    if(header[VERSION_OFFSET] || header[CODEC_OFFSET] > ARCHIVE_HUFFMAN ||
+       header[LAYOUT_OFFSET] > 1 || header[FLAGS_OFFSET]) {
         return ARCHIVE_RECORD_UNSUPPORTED;
     }
     if(Read32(header + 8) || Read32(header + 12) || Read32(header + 16) != 0xfe000000 ||
@@ -305,6 +311,31 @@ bool ArchiveRecordVerify(const ArchiveRecord* record) {
         while(span--) {
             crc = ArchiveCRCByte(crc, UsbFilesMemoryByte(address++));
         }
+    }
+    if(~crc != record->storedChecksum) {
+        return false;
+    }
+    if(record->codec == ARCHIVE_RAW) {
+        return record->checksum == record->storedChecksum;
+    }
+    ArchiveDecoder decoder;
+    if(!ArchiveDecodeBegin(&decoder, record)) {
+        return false;
+    }
+    uint8_t bytes[256];
+    crc = 0xffffffff;
+    for(uint32_t offset = 0; offset < record->extent;) {
+        uint32_t count = record->extent - offset;
+        if(count > sizeof bytes) {
+            count = sizeof bytes;
+        }
+        if(!ArchiveDecodeRead(&decoder, bytes, count)) {
+            return false;
+        }
+        for(unsigned i = 0; i < count; ++i) {
+            crc = ArchiveCRCByte(crc, bytes[i]);
+        }
+        offset += count;
     }
     return ~crc == record->checksum;
 }

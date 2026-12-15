@@ -31,8 +31,9 @@ directory. A separate state byte marks deleted versions.
    RAM files. Verify the destination before removing a source.
 5. [Inline payload](archive-record-v0.md#inline-layout). Use up to 20 bytes
    before the native callback offset. Keep contiguous records readable.
-6. Compression (planned). Choose canonical Huffman only when it saves space
-   after alignment and dictionary overhead. Keep raw fallback.
+6. [Compression](archive-record-v0.md#huffman-codec). Choose canonical Huffman
+   only when it saves space after alignment and dictionary overhead. Keep raw
+   fallback.
 7. Compaction (planned). Reclaim removed applets, deleted versions and
    interrupted appends. Confirm before restarting applets. Current files
    survive, undo and clipboard data do not.

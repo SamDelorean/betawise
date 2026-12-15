@@ -1,5 +1,5 @@
 OBJ = build/FileManager.o build/Space.o build/AppletWalk.o build/Flash.o build/FlashWorker.o \
-      build/ArchiveRecord.o build/ArchiveStore.o build/ArchiveFiles.o build/ArchiveService.o build/ArchiveUI.o \
+      build/ArchiveRecord.o build/ArchiveCodec.o build/ArchiveStore.o build/ArchiveFiles.o build/ArchiveService.o build/ArchiveUI.o \
       build/FlashEngine.o build/FlashCatalog.o build/FirmwareDiscovery.o build/BootstrapInstall.o \
       build/Usb.o build/UsbNeo.o build/UsbUpload.o build/Mtp.o build/UsbFiles.o build/UsbText.o
 TARGET = build/FileManager.OS3KApp
@@ -34,3 +34,7 @@ build/ArchiveFiles.o: ArchiveFiles.h ArchiveStore.h UsbFiles.h
 build/ArchiveService.o: ArchiveService.h BootstrapInstall.h FlashCatalog.h UsbFiles.h
 
 build/ArchiveUI.o: ArchiveUI.h ArchiveService.h ArchiveFiles.h
+
+build/ArchiveCodec.o: ArchiveCodec.h ArchiveRecord.h UsbFiles.h
+build/ArchiveCodec.o: CFLAGS += -fstack-usage
+build/ArchiveRecord.o build/ArchiveStore.o build/ArchiveFiles.o: ArchiveCodec.h
