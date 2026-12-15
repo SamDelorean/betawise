@@ -1,10 +1,16 @@
-# Intel 28F008B3 driver investigation
+# FileManager flash research
 
-The [current layout and compaction decisions](layout-and-compaction.md) record
-the AS3000 capacity budget, alignment-independent archive direction, shared
-scratch workspace and the separation of collection from history retention.
-They qualify the earlier whole-sector placement proposals below; mixed-sector
-rewrites remain gated on independent recovery and interruption testing.
+Start with the [implementation plan](implementation-plan.md) for the current
+archive format, recovery contract and validation status. FileManager uses a
+[private RAM worker](../../applets/FileManager/tests/flash-engine/README.md)
+for Intel and AMD command sets. Physical flash programming remains unqualified.
+
+The [backup policy analysis](archive-format-and-backup-policy.md) compares
+record identifiers, USB streaming, snapshots and deltas. The earlier
+[layout analysis](layout-and-compaction.md) explains sector alignment and
+workspace costs.
+
+## Hardware and firmware investigations
 
 See [archive options, geometry, endurance and latency](archive-options.md) for
 the design report and datasheet references. The experimental driver lives
@@ -36,16 +42,15 @@ identifies the 2013 package's 116-KiB erased-value run, its firmware/trailer
 erase-block constraints, and bounded compressed/differential record options.
 Read-only package inspection and host sizing scripts reproduce the findings.
 
-The File Manager UI does **not yet call the driver**; the normal manager image
-reserves no archive capacity, retains no unused RAM worker, and performs no
-flash command writes.
+## Original Intel B3 probe
 
-Production `FlashOpen` returns `FLASH_NO_STORAGE` on supported hardware until
-a firmware-enforced partition policy is implemented. The probe compiles
+The following tests exercise the earlier Intel-only `Flash.c` probe.
+Its `FlashOpen` guard returns `FLASH_NO_STORAGE` in normal builds.
+This guard applies only to the legacy driver. The probe compiles
 `Flash.c` with `FILE_MANAGER_FLASH_PROBE`, authorizing only the model's virtual
 `0x410000..0x41FFFF` region. This is not real flash ownership or a reservation.
 
-## Validation
+### Probe validation
 
 ```sh
 make -C os3k
@@ -57,13 +62,12 @@ Use a new output directory. The probe uses private test applet ID `FF03` and is 
 normal applet build target. It is inert unless explicitly armed by a RAM cookie
 and then given `p`. **Never install the probe on physical hardware.**
 
-The stock AS3000 MAME driver maps flash as read-only/no-op-write memory, not a
-flash device. `model.lua` installs scoped byte-command taps as a **CUI fixture**;
+The original AS3000 fixture used a read-only flash mapping. `model.lua` installs scoped byte-command taps as a **CUI fixture**;
 actual linked 68000 driver/worker code, firmware startup, applet RAM relocation,
 stack, CPU flags and instruction execution remain real emulator behavior.
 It supports just the commands used by the probe, not a full flash model.
 
-The local EZ328 emulation also assigns `m_csa = data` in `csa_w`, ignoring the
+The original EZ328 fixture assigned `m_csa = data` in `csa_w`, ignoring the
 byte-write mask. Native boot leaves `CSA=8080` despite SmallROM's `8007` setup.
 The explicit CUI fixtures seed `8007` before opening storage. The stock-MAME
 negative case does not seed or emulate anything and correctly refuses the
