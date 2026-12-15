@@ -7,6 +7,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 APP = HERE.parents[1]
 runpy.run_path(str(HERE / "check-record.py"))
+runpy.run_path(str(HERE / "check-receipt.py"))
 runpy.run_path(str(HERE / "check-codec.py"))
 runpy.run_path(str(HERE / "check-stack.py"))
 with tempfile.TemporaryDirectory(prefix="fm-store-") as temporary:

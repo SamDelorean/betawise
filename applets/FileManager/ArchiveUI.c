@@ -1,6 +1,8 @@
 #include "ArchiveUI.h"
 #include "ArchiveService.h"
 #include "ArchiveFiles.h"
+#include "Compaction.h"
+#include "os3k_applet_internal.h"
 #include "os3k.h"
 #include "os3k_applet_internal.h"
 static ArchiveService g_archiveService;
@@ -133,6 +135,52 @@ static bool EnsureArchiveReady(void) {
     return true;
 }
 
+/* Keep the sector plan on a separate stack frame: ordinary list drawing and
+ * file codecs do not need to reserve it. Preparation is entirely read-only. */
+static __attribute__((noinline)) void ConfirmCompaction(uint32_t action, uint16_t owner,
+                                                        uint16_t file) {
+    Compaction plan;
+    int32_t status = CompactionPrepare(&plan, &g_archiveService, action, owner, file);
+    if(status == COMPACTION_NOTHING) {
+        ShowNotice("Nothing to compact", "No reclaimable flash space", "", false);
+        return;
+    }
+    if(status) {
+        ShowArchiveError(status);
+        return;
+    }
+    if(!ShowNotice("Compact applets and archive?", "Apps restart; files are kept",
+                   "Undo and clipboard are cleared", true)) {
+        return;
+    }
+    BeginProgress("Preparing flash recovery");
+    status = CompactionPublish(&plan, UpdateProgress, NULL);
+    if(status) {
+        ShowArchiveError(status);
+        return;
+    }
+    CompactionStart(&g_archiveService);
+}
+
+static void ResumeArchiveAction(const bool* active) {
+    g_active = active;
+    g_expectedEpoch = g_focusEpoch;
+    if(ArchiveServiceInspect(&g_archiveService)) {
+        return;
+    }
+    if(!CompactionPending(&g_archiveService, NULL)) {
+        return;
+    }
+    BeginProgress("Resuming file backup");
+    int32_t status = CompactionResume(&g_archiveService, UpdateProgress, NULL);
+    if(status == ARCHIVE_STORE_SOURCE) {
+        ShowNotice("Backup was not resumed", "Source changed or is unavailable",
+                   "Existing copies are retained", false);
+    } else if(status) {
+        ShowArchiveError(status);
+    }
+}
+
 static bool AuthorizeRecord(const ArchiveRecord* record) {
     if(!record->native.password[0] || !FileGetPasswordProtection()) {
         return true;
@@ -203,6 +251,10 @@ static void BackupFile(uint16_t applet, uint16_t id, bool move, const bool* acti
     uint32_t published = 0;
     int32_t status =
         ArchiveStoreBackup(&g_archiveService.store, owner, entry, UpdateProgress, NULL, &published);
+    if(status == ARCHIVE_STORE_FULL || status == ARCHIVE_STORE_DIRTY) {
+        ConfirmCompaction(move ? RECOVERY_ACTION_ARCHIVE : RECOVERY_ACTION_BACKUP, owner, id);
+        return;
+    }
     if(status) {
         ShowArchiveError(status);
         return;
@@ -505,6 +557,26 @@ void ArchiveUIInfo(char* text, uint32_t* freeBytes, uint32_t* totalBytes) {
     const bool* previous = g_active;
     uint32_t expected = g_expectedEpoch;
     GetArchiveSpace(text, freeBytes, totalBytes);
+    g_active = previous;
+    g_expectedEpoch = expected;
+}
+
+void ArchiveUICompact(const bool* active) {
+    const bool* previous = g_active;
+    uint32_t expected = g_expectedEpoch;
+    g_active = active;
+    g_expectedEpoch = g_focusEpoch;
+    if(HasFocus() && EnsureArchiveReady()) {
+        ConfirmCompaction(0, 0, 0);
+    }
+    g_active = previous;
+    g_expectedEpoch = expected;
+}
+
+void ArchiveUIResume(const bool* active) {
+    const bool* previous = g_active;
+    uint32_t expected = g_expectedEpoch;
+    ResumeArchiveAction(active);
     g_active = previous;
     g_expectedEpoch = expected;
 }

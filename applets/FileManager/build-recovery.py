@@ -5,6 +5,7 @@ from pathlib import Path
 import argparse
 import importlib.util
 import subprocess
+import zlib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -39,14 +40,24 @@ def Build(out):
         "-Wall",
         "-Wextra",
         "-Werror",
+        "-flto",
         "-I" + str(out),
     ]
     objects = []
-    for name in ["Recovery", "FlashEngine", "FlashEngineWorker"]:
+    for name in ["Recovery", "RecoveryDisplay", "FlashEngine", "FlashEngineWorker"]:
         obj = out / (name + ".o")
         objects.append(str(obj))
         subprocess.run(
-            [prefix + "gcc", *flags, "-c", str(HERE / (name + ".c")), "-o", str(obj)], check=True
+            [
+                prefix + "gcc",
+                *flags,
+                *(["-DFLASH_RECOVERY_ONLY"] if name == "FlashEngineWorker" else []),
+                "-c",
+                str(HERE / (name + ".c")),
+                "-o",
+                str(obj),
+            ],
+            check=True,
         )
     script = out / "Recovery.lds"
     script.write_text(
@@ -56,13 +67,10 @@ def Build(out):
     binary = out / "Recovery.bin"
     subprocess.run(
         [
-            prefix + "ld",
-            "--gc-sections",
-            "--emit-relocs",
-            "-e",
-            "RecoveryExecute",
-            "-T",
-            str(script),
+            prefix + "gcc",
+            *flags,
+            "-nostdlib",
+            "-Wl,--gc-sections,--emit-relocs,-e,RecoveryExecute,-T," + str(script),
             *objects,
             "-o",
             str(elf),
@@ -84,7 +92,12 @@ def Build(out):
     ), symbols
     subprocess.run([prefix + "objcopy", "-O", "binary", str(elf), str(binary)], check=True)
     size = binary.stat().st_size
-    assert size <= 16384 and not size & 1
+    assert size <= 6900 and not size & 1
+    (out / "RecoveryBlob.h").write_text(
+        "#ifndef FILE_MANAGER_RECOVERY_BLOB_H\n#define FILE_MANAGER_RECOVERY_BLOB_H\nstatic const unsigned char RecoveryBlob[] = {"
+        + ",".join("0x%02x" % b for b in binary.read_bytes())
+        + "};\n#define RECOVERY_BLOB_CRC 0x%08xu\n#endif\n" % zlib.crc32(binary.read_bytes())
+    )
     print("Recovery capsule:", size, "bytes; no external code or writable globals", flush=True)
     return binary
 

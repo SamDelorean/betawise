@@ -52,6 +52,7 @@ The AS3000 button can cut power even with interrupts masked.
 | Archive | Enter | Restore a RAM copy |
 | Archive | R | Restore and remove the archive after verification |
 | Archive | D | Mark a version deleted without immediately reclaiming flash |
+| Local browser | C | Reclaim deleted records and interrupted uploads |
 
 Restoring over a matching name asks before deleting the RAM copy. If restore
 fails, the backup remains available. New editor files do not take over File
@@ -60,6 +61,11 @@ the data. See the [archive format](../../research/flash-b3/archive-record-v0.md)
 
 New records use up to 20 spare header bytes. Older contiguous records remain readable.
 File Manager uses Huffman compression only when it reduces the complete record size.
+
+When a backup runs out of space, File Manager offers [compaction](../../research/flash-b3/compaction-publication.md).
+Confirming restarts applets and preserves current files and live backups.
+Undo history and clipboard data are lost. File Manager checks the original
+file before resuming a pending backup. Declining cancels the operation.
 
 ## Implementation and tests
 
@@ -79,4 +85,7 @@ python3 applets/FileManager/tests/archive/check.py
 python3 applets/FileManager/tests/archive/run.py
 python3 applets/FileManager/tests/archive/check-ui.py
 python3 applets/FileManager/tests/archive/run.py --compressed
+python3 applets/FileManager/tests/compaction/run.py --all-cuts
+python3 applets/FileManager/tests/journal/run.py
+python3 applets/FileManager/tests/recovery-display/run.py
 ```

@@ -48,6 +48,10 @@ def Build(out):
         check=True,
     )
     names = [
+        "Compaction",
+        "ArchiveJournal",
+        "ArchiveReceipt",
+        "Recovery",
         "ArchiveCodec",
         "ArchiveRecord",
         "ArchiveStore",
@@ -92,7 +96,11 @@ def Build(out):
         for line in symbols.splitlines()
         if line.split()[-1] == "ArchiveCodecPrepare"
     )
-    return image.read_bytes()
+    data = image.read_bytes()
+    assert struct.unpack_from(">I", data, 4)[0] == len(data), (
+        "native fixture has data outside its applet extent"
+    )
+    return data
 
 
 def Prepare(run, model, image):
@@ -153,9 +161,12 @@ def Execute(
     reserve = ramEnd - 0x2800
     recordStart = c["target"] + len(image)
     recordEnd = recordStart + RecordSize(compressed)
+    receiptBegin = 0x7DE000 if neo else 0x47E000
     cuts = {
+        "intent-body": (receiptBegin + 4, 0),
+        "intent-magic": (receiptBegin, 0x52 if neo else 0x46),
         "data": (recordStart + 136 + 4097 - 20, 0 if compressed else 0x7D),
-        "header": (recordStart + 4, 2 if neo and not compressed else 0),
+        "header": (recordStart + 12, 0),
         "footer": (recordEnd - 4, 0xFE if neo else 0xCA),
         "signature-first": (recordStart, 0xFF if neo else 0xC0),
         "signature-last": (recordStart + 2, 0xAD),
@@ -171,6 +182,7 @@ def Execute(
         hookOperand=c["patch"],
         recordStart=recordStart,
         recordEnd=recordEnd,
+        receiptBegin=(0x7D0000 + 0x10000 - 8192) if neo else 0x460000 + 0x20000 - 8192,
         requestMessage=request,
         requestParam=1
         if request == 0xF1 and (run / "cut-mode").read_text() == "delete"
@@ -251,6 +263,13 @@ def CheckNOR(c, nor, before, image, complete, compressed=False):
         (entry, smallEnd),
         (c["patch"] - 0x400000, c["patch"] - 0x400000 + 4),
         (record, record + size),
+        (
+            (0x7D0000 + 0x10000 - 8192 if c["driver"] == "asneo" else 0x460000 + 0x20000 - 8192)
+            - 0x400000,
+            (0x7D0000 + 0x10000 - 8192 if c["driver"] == "asneo" else 0x460000 + 0x20000 - 8192)
+            - 0x400000
+            + 32,
+        ),
     ]:
         expected[a:b] = after[a:b]
     assert after == expected, "collateral NOR changes (including disconnected legacy bytes)"
@@ -267,6 +286,8 @@ def Main():
         "--case",
         choices=[
             "complete",
+            "intent-body",
+            "intent-magic",
             "data",
             "header",
             "footer",
@@ -293,6 +314,8 @@ def Main():
                 if args.case
                 else [
                     "complete",
+                    "intent-body",
+                    "intent-magic",
                     "data",
                     "header",
                     "footer",

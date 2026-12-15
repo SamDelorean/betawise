@@ -39,12 +39,12 @@ static __attribute__((noinline)) void SendCommand(const FlashCommand* command, u
 static __attribute__((noinline)) void RestoreReadArray(const FlashCommand* command) {
     SendCommand(command, command->base, command->family == FLASH_ENGINE_INTEL ? 0xff : 0xf0);
 }
-
+#ifndef FLASH_RECOVERY_ONLY
 static __attribute__((noinline)) void ResetBoth(const FlashCommand* command) {
     WriteBus(command, command->base, command->width == 1 ? 0xf0 : 0xf0f0);
     WriteBus(command, command->base, command->width == 1 ? 0xff : 0xffff);
 }
-
+#endif
 static __attribute__((noinline)) void UnlockAmd(const FlashCommand* command) {
     SendCommand(command, command->base + command->unlock1, 0xaa);
     SendCommand(command, command->base + command->unlock2, 0x55);
@@ -98,6 +98,7 @@ __attribute__((section(".entry"))) int32_t FlashWorker(FlashCommand* command) {
     command->status = 0;
     command->late = 0;
     int32_t result = 0;
+#ifndef FLASH_RECOVERY_ONLY
     if(command->operation == FLASH_ENGINE_IDENTIFY) {
         ResetBoth(command);
         if(command->family == FLASH_ENGINE_AMD) {
@@ -134,7 +135,9 @@ __attribute__((section(".entry"))) int32_t FlashWorker(FlashCommand* command) {
             result = FLASH_ENGINE_DEVICE;
         }
         command->completed = command->length;
-    } else if(command->operation == FLASH_ENGINE_ERASE) {
+    } else
+#endif
+        if(command->operation == FLASH_ENGINE_ERASE) {
         if(command->family == FLASH_ENGINE_INTEL) {
             SendCommand(command, command->base, 0x50);
             SendCommand(command, command->address, 0x20);
@@ -205,11 +208,12 @@ __attribute__((section(".entry"))) int32_t FlashWorker(FlashCommand* command) {
     } else {
         result = FLASH_ENGINE_RANGE;
     }
+#ifndef FLASH_RECOVERY_ONLY
     if(command->operation == FLASH_ENGINE_IDENTIFY || command->operation == FLASH_ENGINE_QUERY) {
         ResetBoth(command);
-    } else {
+    } else
+#endif
         RestoreReadArray(command);
-    }
     WORD(0xfffff110u) = chipSelect;
 #ifdef FLASH_ENGINE_TEST
     FlashTestSR = savedStatus;

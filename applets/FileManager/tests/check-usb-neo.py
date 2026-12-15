@@ -326,21 +326,33 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run):
                     ["Mode changed: reconnect USB", "UTF-8 text; raw export ON"],
                 ),
                 "local": Render(
-                    rom, "File Manager: applets", "Enter:files U:USB V:archive I:space", entries, 0
+                    rom,
+                    "File Manager: applets",
+                    "Enter:files U:USB V:arc C:compact I:space",
+                    entries,
+                    0,
                 ),
                 "list-end": Render(
-                    rom, "File Manager: applets", "Enter:files U:USB V:archive I:space", entries, 6
+                    rom,
+                    "File Manager: applets",
+                    "Enter:files U:USB V:arc C:compact I:space",
+                    entries,
+                    6,
                 ),
                 "list-up": Render(
                     rom,
                     "File Manager: applets",
-                    "Enter:files U:USB V:archive I:space",
+                    "Enter:files U:USB V:arc C:compact I:space",
                     entries,
                     5,
                     first=2,
                 ),
                 "list-home": Render(
-                    rom, "File Manager: applets", "Enter:files U:USB V:archive I:space", entries, 0
+                    rom,
+                    "File Manager: applets",
+                    "Enter:files U:USB V:arc C:compact I:space",
+                    entries,
+                    0,
                 ),
             }
             capacity = Capacity("space-info")

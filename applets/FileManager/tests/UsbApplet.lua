@@ -154,7 +154,8 @@ emu.register_frame_done(function()
                 lines[#lines + 1] = line
             end
             assert(lines[1]:sub(29, 39) == "Enter:files", "right-side file shortcut")
-            assert(lines[3]:sub(29, 35) == "I:space", "right-side space shortcut")
+            assert(lines[3]:sub(29, 37) == "C:compact", "right-side compact shortcut")
+            assert(lines[4]:sub(29, 35) == "I:space", "right-side space shortcut")
             assert(lines[4]:sub(1, 28) == string.rep(" ", 28), "bottom content row available")
             assert(memory:read_u32(Address('g_stats')+4) == 0, 'I2C NACK')
             for tag, bytes in pairs(saved.cgram) do

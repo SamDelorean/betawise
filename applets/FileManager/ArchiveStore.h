@@ -12,12 +12,16 @@ enum {
 };
 
 typedef void (*ArchiveProgress)(uint32_t completed, uint32_t total, void* context);
+typedef int32_t (*ArchiveIntent)(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint16_t,
+                                 ArchiveProgress, void*);
 
 typedef struct {
     FlashDevice device;
     AppletLayout layout;
     uint32_t limit, append, cleanEnd, records, deleted, damaged, nextSerial;
     bool dirty;
+    ArchiveIntent intent;
+    void* intentContext;
 } ArchiveStore;
 
 bool ArchiveNativeRead(uint32_t address, uint32_t ramBegin, uint32_t ramEnd, ArchiveRecord* record,

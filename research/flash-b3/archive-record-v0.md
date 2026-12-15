@@ -48,8 +48,8 @@ before the four-byte native signature is published last. Interrupted writes stop
 the native scanner at the previous tail. They never remove the RAM original.
 A later append cannot overwrite programmed orphan bytes, or land the next scanner
 header on their embedded contents: four FF bytes remain before any nonblank tail.
-Deletion only clears the independent live byte. Erasing/reclaiming is a separate
-compaction operation; it is not yet wired into this stage of the UI.
+Deletion only clears the independent live byte. Use **C** for
+[compaction](compaction-publication.md) to reclaim the space.
 
 Archive moves delete RAM only after verified publication. Unarchive deletes its
 archive source only after verified restoration. Replacement removes the old RAM

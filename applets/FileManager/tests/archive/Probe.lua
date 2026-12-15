@@ -119,7 +119,12 @@ taps[#taps + 1] = mem:install_write_tap(
         end
         local installer = a >= bootstrap and a < smallEnd
             or a >= hookOperand and a < hookOperand + 4
-        if not command and not installer and not (a >= recordStart and a < recordEnd) then
+        if
+            not command
+            and not installer
+            and not (a >= receiptBegin and a < receiptBegin + 32)
+            and not (a >= recordStart and a < recordEnd)
+        then
             fault = string.format("unowned flash write %x", a)
         end
         if cutAddress ~= 0 and a == (cutAddress & 0xfffffe) and data & 255 == cutValue then

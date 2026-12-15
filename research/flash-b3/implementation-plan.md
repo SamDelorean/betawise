@@ -34,9 +34,9 @@ directory. A separate state byte marks deleted versions.
 6. [Compression](archive-record-v0.md#huffman-codec). Choose canonical Huffman
    only when it saves space after alignment and dictionary overhead. Keep raw
    fallback.
-7. Compaction (planned). Reclaim removed applets, deleted versions and
-   interrupted appends. Confirm before restarting applets. Current files
-   survive, undo and clipboard data do not.
+7. [Compaction](compaction-publication.md). Reclaim removed applets, deleted
+   versions and interrupted appends. Confirm before restarting applets.
+   Current files survive, undo and clipboard data do not.
 8. Archive export (planned). Export complete public backups as read-only
    objects. Report zero writable space on this volume.
 9. Applet installation (planned). Require on-device consent. Stream to blank

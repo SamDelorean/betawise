@@ -1,7 +1,8 @@
 #ifndef FILE_MANAGER_RECOVERY_H
 #define FILE_MANAGER_RECOVERY_H
 #include "FlashEngine.h"
-/* Private, big-endian on-flash ABI. All fields are 32-bit; no RAM pointers.
+/* Private, big-endian on-flash ABI. All wire fields are 32-bit. Retained-RAM
+ * addresses are validated before use.
  * Two journal banks alternate. Never erase the newest committed bank until
  * its transaction is complete and a successor bank has been committed. */
 #define RECOVERY_MAGIC 0x46524A32u
@@ -38,6 +39,21 @@ typedef struct {
     uint32_t source, offset, length;
 } RecoveryPart;
 
+#define RECOVERY_EXTRA_MAGIC 0x46585031u
+
+enum { RECOVERY_ACTION_NONE = 0, RECOVERY_ACTION_BACKUP = 1, RECOVERY_ACTION_ARCHIVE = 2 };
+
+/* Plan-version one extension, after the catalog. The immutable loader's
+ * envelope ABI is unchanged; only its replaceable capsule interprets this. */
+typedef struct {
+    uint32_t magic, bytes, mirrorOffset, mirrorCount, metadataEnd;
+    uint32_t action, owner, file, extent, checksum, semantic, serial, originalStartup;
+} RecoveryExtra;
+
+typedef struct {
+    uint32_t address, id;
+} RecoveryMirror;
+
 enum { RECOVERY_INVALID = -20, RECOVERY_DEPENDENCY = -21, RECOVERY_SOURCE = -22 };
 
 uint32_t RecoveryCRC(const volatile void* bytes, uint32_t length);
@@ -45,6 +61,7 @@ uint32_t RecoveryImageCRC(const RecoveryImage* image);
 uint32_t RecoveryEnvelopeCRC(const RecoveryImage* image);
 /* Caller bounds the mapped journal bank before calling. Does not write. */
 int32_t RecoveryValidate(const RecoveryImage* image, uint32_t address);
+int32_t RecoveryValidateStaged(const RecoveryImage* image, uint32_t address);
 
 /* Entire capsule must execute from RAM. Does not call ROM, SDK or A5 state.
  * Commits each scratch before target erase, and each target before scratch

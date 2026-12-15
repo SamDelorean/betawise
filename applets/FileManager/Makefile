@@ -1,5 +1,5 @@
 OBJ = build/FileManager.o build/Space.o build/AppletWalk.o build/Flash.o build/FlashWorker.o \
-      build/ArchiveRecord.o build/ArchiveCodec.o build/ArchiveStore.o build/ArchiveFiles.o build/ArchiveService.o build/ArchiveUI.o \
+      build/ArchiveRecord.o build/ArchiveCodec.o build/ArchiveStore.o build/ArchiveFiles.o build/ArchiveService.o build/ArchiveUI.o build/ArchiveJournal.o build/ArchiveReceipt.o build/Recovery.o build/Compaction.o \
       build/FlashEngine.o build/FlashCatalog.o build/FirmwareDiscovery.o build/BootstrapInstall.o \
       build/Usb.o build/UsbNeo.o build/UsbUpload.o build/Mtp.o build/UsbFiles.o build/UsbText.o
 TARGET = build/FileManager.OS3KApp
@@ -38,3 +38,16 @@ build/ArchiveUI.o: ArchiveUI.h ArchiveService.h ArchiveFiles.h
 build/ArchiveCodec.o: ArchiveCodec.h ArchiveRecord.h UsbFiles.h
 build/ArchiveCodec.o: CFLAGS += -fstack-usage
 build/ArchiveRecord.o build/ArchiveStore.o build/ArchiveFiles.o: ArchiveCodec.h
+
+build/RecoveryBlob.h: build-recovery.py build-flash-worker.py Recovery.c Recovery.h RecoveryDisplay.c RecoveryDisplay.h FlashEngine.c FlashEngineWorker.c FlashEngine.h $(OS3K_COMPILER_STAMP)
+	python3 build-recovery.py build/recovery
+	cp build/recovery/RecoveryBlob.h $@
+
+build/ArchiveJournal.o: ArchiveJournal.h ArchiveReceipt.h Recovery.h build/RecoveryBlob.h
+build/ArchiveJournal.o: CFLAGS += -Ibuild
+build/ArchiveReceipt.o: ArchiveReceipt.h ArchiveRecord.h UsbFiles.h
+build/Recovery.o: Recovery.h RecoveryDisplay.h
+build/Recovery.o: CFLAGS += -DRECOVERY_VALIDATION_ONLY
+build/ArchiveService.o: ArchiveJournal.h
+
+build/Compaction.o: Compaction.h ArchiveJournal.h ArchiveFiles.h ArchiveCodec.h

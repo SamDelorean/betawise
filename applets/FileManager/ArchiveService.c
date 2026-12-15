@@ -1,4 +1,5 @@
 #include "ArchiveService.h"
+#include "ArchiveJournal.h"
 #include "UsbFiles.h"
 #include "os3k.h"
 #include "os3k_applet_internal.h"
@@ -93,8 +94,22 @@ int32_t ArchiveServiceInspect(ArchiveService* service) {
     FlashDevice device = service->identity.device;
     device.ownedBegin = service->firmware.applets.begin;
     device.ownedEnd = service->workspace.bank0;
-    return ArchiveStoreOpen(&service->store, &device, &service->firmware.applets,
-                            service->workspace.bank0);
+    status = ArchiveStoreOpen(&service->store, &device, &service->firmware.applets,
+                              service->workspace.bank0);
+    if(status) {
+        return status;
+    }
+    const RecoveryImage* current;
+    status = ArchiveJournalCurrent(service, &current);
+    if(status) {
+        return status;
+    }
+    if(current && current->done) {
+        return ARCHIVE_JOURNAL_PENDING;
+    }
+    service->store.intent = ArchiveJournalIntent;
+    service->store.intentContext = service;
+    return 0;
 }
 
 int32_t ArchiveServiceInstall(ArchiveService* service) {

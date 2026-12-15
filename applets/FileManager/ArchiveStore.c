@@ -275,7 +275,23 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
         return ARCHIVE_STORE_SOURCE;
     }
     int32_t status = 0;
+    if(store->intent) {
+        uint32_t headerCRC = (uint32_t)header[0x30] << 24 | (uint32_t)header[0x31] << 16 |
+                             (uint32_t)header[0x32] << 8 | header[0x33];
+        status = store->intent(store->intentContext, record.address, record.size, headerCRC,
+                               record.checksum, owner, progress, context);
+        if(status) {
+            return status;
+        }
+    }
     store->dirty = true;
+    /* Publish the bounded, checksummed intent before any body bytes. Native
+     * enumeration still stops at the FF signature. Compaction can now reclaim
+     * the entire interrupted body without guessing past unknown ROM data. */
+    status = ProgramArchiveBytes(&store->device, record.address + 4, header + 4, sizeof header - 4);
+    if(status) {
+        return status;
+    }
     Writer writer = {.store = store,
                      .record = &record,
                      .encoding = &encoding,
@@ -299,10 +315,6 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
     }
     if(~crc != record.storedChecksum) {
         return FLASH_ENGINE_VERIFY;
-    }
-    status = ProgramArchiveBytes(&store->device, record.address + 4, header + 4, sizeof header - 4);
-    if(status) {
-        return status;
     }
     const uint8_t footer[4] __attribute__((aligned(2))) = {0xca, 0xfe, 0xfe, 0xed};
     status = ProgramArchiveBytes(&store->device, record.address + record.size - 4, footer,

@@ -1,13 +1,17 @@
 #include "Recovery.h"
+#include "RecoveryDisplay.h"
 #include <stddef.h>
 extern int32_t FlashWorker(FlashCommand* command);
 #define AT(a) ((const volatile uint8_t*)(uintptr_t)(a))
 
 static uint32_t UpdateCrc(uint32_t crc, uint8_t byte) {
-    static const uint32_t nibble[16] __attribute__((section(".recovery.crc.table"))) = {
-        0x00000000, 0x1db71064, 0x3b6e20c8, 0x26d930ac, 0x76dc4190, 0x6b6b51f4,
-        0x4db26158, 0x5005713c, 0xedb88320, 0xf00f9344, 0xd6d6a3e8, 0xcb61b38c,
-        0x9b64c2b0, 0x86d3d2d4, 0xa00ae278, 0xbdbdf21c};
+    static const uint32_t nibble[16]
+#ifndef RECOVERY_VALIDATION_ONLY
+        __attribute__((section(".recovery.crc.table")))
+#endif
+        = {0x00000000, 0x1db71064, 0x3b6e20c8, 0x26d930ac, 0x76dc4190, 0x6b6b51f4,
+           0x4db26158, 0x5005713c, 0xedb88320, 0xf00f9344, 0xd6d6a3e8, 0xcb61b38c,
+           0x9b64c2b0, 0x86d3d2d4, 0xa00ae278, 0xbdbdf21c};
     crc ^= byte;
     crc = (crc >> 4) ^ nibble[crc & 15];
     return (crc >> 4) ^ nibble[crc & 15];
@@ -28,6 +32,13 @@ static const RecoveryStep* GetStep(const RecoveryImage* plan, unsigned i) {
 
 static const RecoveryPart* GetPart(const RecoveryImage* plan, unsigned i) {
     return (const RecoveryPart*)((const uint8_t*)plan + plan->partOffset) + i;
+}
+
+static const RecoveryExtra* GetRecoveryExtra(const RecoveryImage* plan) {
+    return plan->planVersion == 1
+               ? (const RecoveryExtra*)((const uint8_t*)plan + plan->catalogOffset +
+                                        plan->catalogCount * sizeof(RecoveryCatalog))
+               : 0;
 }
 
 uint32_t RecoveryImageCRC(const RecoveryImage* plan) {
@@ -102,12 +113,12 @@ static int IsWholeSector(const FlashDevice* device, uint32_t begin, uint32_t len
            sector.end - sector.begin == length;
 }
 
-int32_t RecoveryValidate(const RecoveryImage* plan, uint32_t address) {
+static int32_t ValidatePlan(const RecoveryImage* plan, uint32_t address, bool staged) {
     if(!plan || (uintptr_t)plan != address || (address & 1) || plan->magic != RECOVERY_MAGIC ||
-       plan->version || plan->planVersion || plan->commit != RECOVERY_COMMIT ||
-       plan->bytes < sizeof *plan || plan->bytes > 0x10000 || plan->regionCount > 4 ||
-       plan->family > 255 || plan->width > 255 || plan->commandMask > 65535 ||
-       plan->managerId > 65535 || plan->previousStartup > 65535 ||
+       plan->version || plan->planVersion > 1 ||
+       plan->commit != (staged ? 0xffffffffu : RECOVERY_COMMIT) || plan->bytes < sizeof *plan ||
+       plan->bytes > 0x10000 || plan->regionCount > 4 || plan->family > 255 || plan->width > 255 ||
+       plan->commandMask > 65535 || plan->managerId > 65535 || plan->previousStartup > 65535 ||
        (plan->handoff != 0xffffffffu && plan->handoff != RECOVERY_ACK &&
         plan->handoff != RECOVERY_RETIRING)) {
         return RECOVERY_INVALID;
@@ -158,12 +169,42 @@ int32_t RecoveryValidate(const RecoveryImage* plan, uint32_t address) {
         if((catalog[i].address & 1) ||
            !ContainsRange(plan->ownedBegin, plan->ownedEnd, catalog[i].address, 0x8c) ||
            !catalog[i].id || catalog[i].id > 65535 || catalog[i].ram > plan->ramEnd ||
-           (catalog[i].flags & 0xff000000u) != 0xff000000u ||
-           (i && catalog[i].address <= catalog[i - 1].address)) {
+           (catalog[i].flags & 0xff000000u) != 0xff000000u) {
             return RECOVERY_INVALID;
         }
+        /* Preserve logical directory order, which need not be physical order.
+         * Retained native file folders are indexed by this directory. */
         for(unsigned j = 0; j < i; ++j) {
-            if(catalog[i].id == catalog[j].id) {
+            if(catalog[i].id == catalog[j].id || catalog[i].address == catalog[j].address) {
+                return RECOVERY_INVALID;
+            }
+        }
+    }
+    if(plan->planVersion == 1) {
+        uint32_t offset = plan->catalogOffset + plan->catalogCount * sizeof(RecoveryCatalog);
+        const RecoveryExtra* extra = GetRecoveryExtra(plan);
+        if(!ContainsRange(0, plan->bytes, offset, sizeof *extra) ||
+           extra->magic != RECOVERY_EXTRA_MAGIC || extra->bytes < sizeof *extra ||
+           extra->bytes > plan->bytes - offset || extra->mirrorCount > 4096 ||
+           (extra->mirrorOffset & 1) || extra->mirrorOffset < offset + sizeof *extra ||
+           extra->mirrorOffset > offset + extra->bytes ||
+           extra->mirrorCount * sizeof(RecoveryMirror) >
+               offset + extra->bytes - extra->mirrorOffset ||
+           extra->metadataEnd < 0x400 || extra->metadataEnd > plan->ramEnd - 0x2800 ||
+           extra->originalStartup > 65535 || extra->action > RECOVERY_ACTION_ARCHIVE ||
+           (extra->action &&
+            (!extra->owner || extra->owner > 65535 || !extra->file || extra->file > 65535 ||
+             extra->file == 0xcb || !extra->serial || extra->extent > 0x80000 ||
+             plan->previousStartup != plan->managerId))) {
+            return RECOVERY_INVALID;
+        }
+        const RecoveryMirror* mirrors =
+            (const RecoveryMirror*)((const uint8_t*)plan + extra->mirrorOffset);
+        for(unsigned i = 0; i < extra->mirrorCount; ++i) {
+            if((mirrors[i].address & 1) ||
+               !ContainsRange(0x400, extra->metadataEnd, mirrors[i].address, 72) ||
+               !mirrors[i].id || mirrors[i].id > 65535 || mirrors[i].id == 0xcb ||
+               (i && mirrors[i].address <= mirrors[i - 1].address)) {
                 return RECOVERY_INVALID;
             }
         }
@@ -215,6 +256,14 @@ int32_t RecoveryValidate(const RecoveryImage* plan, uint32_t address) {
     return 0;
 }
 
+int32_t RecoveryValidate(const RecoveryImage* plan, uint32_t address) {
+    return ValidatePlan(plan, address, false);
+}
+
+int32_t RecoveryValidateStaged(const RecoveryImage* plan, uint32_t address) {
+    return ValidatePlan(plan, address, true);
+}
+#ifndef RECOVERY_VALIDATION_ONLY
 static int32_t RunFlashCommand(const RecoveryImage* plan, unsigned operationCode, uint32_t address,
                                const void* source, uint32_t length) {
     FlashCommand command;
@@ -297,6 +346,23 @@ __attribute__((section(".entry"))) int32_t RecoveryExecute(const RecoveryImage* 
             }
         }
         if(*(volatile uint16_t*)(uintptr_t)plan->ramFullInit == 0x0d89) {
+            const RecoveryExtra* extra = GetRecoveryExtra(plan);
+            if(extra) {
+                const RecoveryMirror* mirrors =
+                    (const RecoveryMirror*)((const uint8_t*)plan + extra->mirrorOffset);
+                for(unsigned i = 0; i < extra->mirrorCount; ++i) {
+                    if(*(volatile uint16_t*)(uintptr_t)(mirrors[i].address + 68) != mirrors[i].id) {
+                        return RECOVERY_SOURCE;
+                    }
+                }
+                for(unsigned i = 0; i < extra->mirrorCount; ++i) {
+                    volatile uint32_t* fields =
+                        (volatile uint32_t*)(uintptr_t)(mirrors[i].address + 36);
+                    for(unsigned j = 0; j < 4; ++j) {
+                        fields[j] = 0;
+                    }
+                }
+            }
             volatile uint32_t* directory = (volatile uint32_t*)(uintptr_t)plan->ramDirectory;
             for(unsigned i = 1; i < 32; ++i) {
                 directory[i] = i <= plan->catalogCount ? catalog[i - 1].address : 0;
@@ -305,17 +371,21 @@ __attribute__((section(".entry"))) int32_t RecoveryExecute(const RecoveryImage* 
             *(volatile uint8_t*)(uintptr_t)plan->ramProgress = 0;
             *(volatile uint16_t*)(uintptr_t)plan->ramStartup = plan->previousStartup;
         }
+        /* ROM work is now complete. A follow-up backup may change sectors,
+         * so subsequent boots must not replay or reverify the finished plan. */
         return WriteHandoff(plan, RECOVERY_ACK);
     }
     if(operation != RECOVERY_RESUME) {
         return RECOVERY_INVALID;
     }
+    RecoveryDisplay(plan->ramEnd, 0, plan->stepCount, true);
     for(unsigned i = 0; i < plan->stepCount; ++i) {
         const RecoveryStep* step = GetStep(plan, i);
         if(step->applied == 0) {
             if(RecoveryCRC(AT(step->target), step->length) != step->checksum) {
                 return RECOVERY_SOURCE;
             }
+            RecoveryDisplay(plan->ramEnd, i + 1, plan->stepCount, false);
             continue;
         }
         if(plan->done == 0) {
@@ -363,6 +433,8 @@ __attribute__((section(".entry"))) int32_t RecoveryExecute(const RecoveryImage* 
         if(result) {
             return result;
         }
+        RecoveryDisplay(plan->ramEnd, i + 1, plan->stepCount, false);
     }
     return plan->done == 0 ? 0 : ClearProgressWord(plan, &plan->done);
 }
+#endif

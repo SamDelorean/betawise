@@ -99,7 +99,7 @@ static void PaintListRow(const FontHeader_t* font, SmallListItem item,
 
 static void DrawSmallBrowser(void) {
     char title[38] __attribute__((aligned(2)));
-    const char* footer = "Enter:files U:USB V:archive I:space";
+    const char* footer = "Enter:files U:USB V:arc C:compact I:space";
     strcpy(title, "File Manager: applets");
     unsigned count = g_state.appletCount;
     const SmallListState* state = &g_state.appletList;
@@ -116,8 +116,8 @@ static void DrawSmallBrowser(void) {
 
 /* Four help rows at the right leave the last content row available. */
 static void DrawBrowserHelp(void) {
-    const char* const applets[] = {"Enter:files", "U:USB V:arc", "I:space", "Esc:back"};
-    const char* const files[] = {"R:name B:bk", "M:move A:arc", "D:del V:arc", "I:space Esc"};
+    const char* const applets[] = {"Enter:files", "U:USB V:arc", "C:compact", "I:space Esc"};
+    const char* const files[] = {"R:name B:bk", "M:move A:arc", "D:del V:arc", "I:space C:cl"};
     for(unsigned row = 0; row < 4; ++row) {
         SetCursor(row + 1, 29, CURSOR_MODE_HIDE);
         PutString(g_state.files ? files[row] : applets[row]);
@@ -511,7 +511,10 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
         }
         SmallListBeginIndexed(&g_state.appletList, 0, g_state.appletCount, SMALL_LIST_ROWS);
         RedrawScreen();
-        if(recovered) RunUsb(true);
+        ArchiveUIResume(&g_state.active);
+        if(recovered && g_state.active) {
+            RunUsb(true);
+        }
         RedrawScreen();
         return;
     }
@@ -526,6 +529,19 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
     uint32_t epoch = ArchiveUIEpoch();
     if(message == MSG_CHAR && (param == 'u' || param == 'U')) {
         RunUsb(false);
+        RedrawScreen();
+        return;
+    }
+    if(message == MSG_CHAR && (param == 'c' || param == 'C')) {
+        CancelScanTimer();
+        UsbStop();
+        g_modal = true;
+        ArchiveUICompact(&g_state.active);
+        if(!g_state.active || epoch != ArchiveUIEpoch()) {
+            return;
+        }
+        g_modal = false;
+        ScheduleScan();
         RedrawScreen();
         return;
     }

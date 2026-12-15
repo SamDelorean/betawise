@@ -3,6 +3,8 @@
 #include "ArchiveFiles.h"
 #include "ArchiveUI.h"
 #include "ArchiveCodec.h"
+#include "Compaction.h"
+#include "UsbFiles.h"
 #define TEST_ID 0xa1f1
 APPLET_HEADER_BEGIN
     APPLET_ID(TEST_ID)
@@ -271,8 +273,24 @@ static int32_t VerifyInterrupted(uint32_t restored) {
     ArchiveRecord record;
     status = ArchiveRecordRead(BackupAddress, Service.store.limit, &record);
     if(status) {
-        if(restored || Service.store.records || !Service.store.dirty) {
+        if(restored || Service.store.records) {
             return -143;
+        }
+        /* A cut before the first header data byte leaves the entire tail
+         * blank. An absent/torn/committed receipt alone is not dirty data. */
+        if(!Service.store.dirty) {
+            if(Service.store.append != BackupAddress) {
+                return -143;
+            }
+            uint32_t bytes = ArchiveRecordSize(Compressible == 1   ? 16417
+                                               : Compressible == 2 ? 16551
+                                                                   : 131072,
+                                               1);
+            for(uint32_t i = 0; i < bytes; ++i) {
+                if(UsbFilesMemoryByte(BackupAddress + i) != 255) {
+                    return -143;
+                }
+            }
         }
     } else {
         if(!ArchiveRecordVerify(&record) || record.checksum != SourceDataCRC ||
@@ -283,9 +301,187 @@ static int32_t VerifyInterrupted(uint32_t restored) {
     return 0;
 }
 
+static __attribute__((noinline)) int32_t StageCompaction(void) {
+    int32_t status = ArchiveServiceInspect(&Service);
+    if(status == ARCHIVE_SETUP_NEEDED) {
+        status = ArchiveServiceInstall(&Service);
+    }
+    if(status) {
+        return status;
+    }
+    Compressible = 1;
+    status = Create();
+    if(status) {
+        return status;
+    }
+    uint32_t first;
+    status = ArchiveStoreBackup(&Service.store, TEST_ID, SourceEntry, NULL, NULL, &first);
+    if(status) {
+        return status;
+    }
+    status = ArchiveStoreBackup(&Service.store, TEST_ID, SourceEntry, NULL, NULL, &Published);
+    if(status) {
+        return status;
+    }
+    return ArchiveStoreDelete(&Service.store, first);
+}
+
+static __attribute__((noinline)) int32_t StartCompaction(uint32_t action) {
+    int32_t status = ArchiveServiceInspect(&Service);
+    if(status) {
+        return status;
+    }
+    Compaction plan;
+    FileSetFolder(AppletFindById(TEST_ID), NULL);
+    SourceId = FileFindByTag(0x2d);
+    status = CompactionPrepare(&plan, &Service, action, TEST_ID, SourceId);
+    Mail()[14] = plan.catalogMapped;
+    Mail()[15] = plan.image.catalogCount;
+    Mail()[21] = (uintptr_t)FileAccessName(FILE_ID_CLIPBOARD, NULL, 0);
+    Mail()[22] = plan.extra.metadataEnd;
+    Mail()[11] = plan.image.stepCount;
+    Mail()[12] = plan.changed;
+    Mail()[13] = plan.image.partCount;
+    if(status) {
+        return status;
+    }
+    status = CompactionPublish(&plan, NULL, NULL);
+    if(status) {
+        return status;
+    }
+    CompactionStart(&Service);
+}
+
+static __attribute__((noinline)) int32_t VerifyCompaction(void) {
+    int32_t status = ArchiveServiceInspect(&Service);
+    if(status) {
+        return status;
+    }
+    const RecoveryExtra* extra;
+    const RecoveryImage* pending = CompactionPending(&Service, &extra);
+    uint32_t action = pending ? extra->action : 0;
+    if(action) {
+        status = CompactionResume(&Service, NULL, NULL);
+        if(status) {
+            return status;
+        }
+        status = ArchiveServiceInspect(&Service);
+        if(status) {
+            return status;
+        }
+    }
+    if(Service.store.records != (action ? 2u : 1u) || Service.store.deleted) {
+        return -160;
+    }
+    if(action) {
+        ArchiveRecord latest;
+        if(!ArchiveStoreFind(&Service.store, 1, &latest) || latest.serial != 3 ||
+           latest.extent != 65539 || !ArchiveRecordVerify(&latest)) {
+            return -166;
+        }
+    }
+    ArchiveRecord r;
+    if(!ArchiveStoreFind(&Service.store, 0, &r) || r.serial != 2 || !ArchiveRecordVerify(&r)) {
+        return -161;
+    }
+    uint32_t app = AppletFindById(TEST_ID);
+    FileSetFolder(app, NULL);
+    int32_t id = FileFindByTag(0x2d);
+    uint32_t entry;
+    if(action == RECOVERY_ACTION_ARCHIVE) {
+        if(id > 0) {
+            return -167;
+        }
+    } else {
+        if(id <= 0 || ArchiveFileEntry(app, id, &entry)) {
+            return -162;
+        }
+        const FileInfo_t* n = (const FileInfo_t*)(uintptr_t)entry;
+        if(n->length != 65539 || n->saved_length != 65539 || n->position != 17 ||
+           strcmp(n->password, "secret") || n->data_address_mirror || n->length_mirror ||
+           n->capacity_mirror || n->position_mirror) {
+            return -163;
+        }
+        uint32_t currentCRC = 0xffffffff;
+        for(unsigned i = 0; i < 65539; ++i) {
+            currentCRC = ArchiveCRCByte(currentCRC, 'A');
+        }
+        if(ArchiveMemoryCRC(n->data_address, 65539) != ~currentCRC) {
+            return -163;
+        }
+    }
+    const FileInfo_t* n;
+    id = FileFindByTag(0x2e);
+    if(id <= 0 || ArchiveFileEntry(app, id, &entry)) {
+        return -164;
+    }
+    n = (const FileInfo_t*)(uintptr_t)entry;
+    uint32_t crc = 0xffffffff;
+    for(unsigned i = 0; i < 512; ++i) {
+        crc = ArchiveCRCByte(crc, (i & 255) ^ 0x5a);
+    }
+    return n->length == 64 && n->saved_length == 64 &&
+                   ArchiveMemoryCRC(n->data_address, 512) == ~crc
+               ? 0
+               : -165;
+}
+
+static __attribute__((noinline)) int32_t JournalRollover(void) {
+    int32_t status = ArchiveServiceInspect(&Service);
+    if(status == ARCHIVE_SETUP_NEEDED) {
+        status = ArchiveServiceInstall(&Service);
+    }
+    if(status) {
+        return status;
+    }
+    for(unsigned i = 0; i < 257; ++i) {
+        status = ArchiveJournalIntent(&Service, Service.store.append, 140, 0x12340000 + i, i,
+                                      TEST_ID, NULL, NULL);
+        if(status) {
+            return status;
+        }
+    }
+    const RecoveryImage* image;
+    status = ArchiveJournalCurrent(&Service, &image);
+    if(status || !image || image->generation != 1 || image->done ||
+       image->handoff != RECOVERY_ACK) {
+        return -170;
+    }
+    uint32_t end;
+    status = ArchiveJournalExtent(&Service, Service.store.append, &end);
+    return status ? status : end == Service.store.append + 140 ? 0 : -171;
+}
+
+static __attribute__((noinline)) int32_t LimitCompaction(void) {
+    int32_t status = ArchiveServiceInspect(&Service);
+    Compaction plan;
+    if(!status) {
+        status = CompactionPrepare(&plan, &Service, 0, 0, 0);
+    }
+    return status == COMPACTION_LIMIT ? 0 : -172;
+}
+
 void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
     *result = 0;
     uint32_t request = (uint32_t)message & 0x00ffffff;
+    if(request == 0xf9) {
+        Mail()[1] = LimitCompaction();
+        Mail()[0] = 0x41524348;
+        return;
+    }
+    if(request == 0xf7) {
+        Mail()[1] = JournalRollover();
+        Mail()[0] = 0x41524348;
+        return;
+    }
+    if(request == 0xf4 || request == 0xf5) {
+        int32_t status = request == 0xf5 ? VerifyCompaction()
+                         : param         ? StartCompaction(param - 1)
+                                         : StageCompaction();
+        Mail()[1] = status;
+        Mail()[0] = 0x41524348;
+        return;
+    }
     if(request == 0xf3) {
         uint32_t app = AppletFindById(TEST_ID);
         FileSetFolder(app, NULL);

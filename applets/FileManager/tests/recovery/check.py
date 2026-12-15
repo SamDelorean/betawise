@@ -45,7 +45,11 @@ with tempfile.TemporaryDirectory(prefix="fm-recovery-check-") as temporary:
     for usage in out.glob("*.su"):
         for line in usage.read_text().splitlines():
             fields = line.split("\t")
-            if fields[0].split(":")[-1] in symbols:
+            if any(
+                symbol == fields[0].split(":")[-1]
+                or symbol.startswith(fields[0].split(":")[-1] + ".")
+                for symbol in symbols
+            ):
                 assert int(fields[1]) <= 320, line
     print("PASS capsule helper/relocation/global audit and bounded stack frames")
     spec = importlib.util.spec_from_file_location("bootstrap_builder", APP / "build-bootstrap.py")
