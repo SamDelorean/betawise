@@ -2,11 +2,10 @@
 #include "ArchiveService.h"
 #include "ArchiveFiles.h"
 #include "Compaction.h"
-#include "os3k_applet_internal.h"
 #include "os3k.h"
 #include "os3k_applet_internal.h"
 static ArchiveService g_archiveService;
-static const bool* g_active;
+static const bool* g_browserActive;
 static uint32_t g_focusEpoch, g_expectedEpoch;
 
 void ArchiveUIReset(void) {
@@ -18,7 +17,7 @@ uint32_t ArchiveUIEpoch(void) {
 }
 
 static bool HasFocus(void) {
-    return g_expectedEpoch == g_focusEpoch && (!g_active || *g_active);
+    return g_expectedEpoch == g_focusEpoch && (!g_browserActive || *g_browserActive);
 }
 
 static void DrawTextRow(uint8_t row, const char* text) {
@@ -163,7 +162,7 @@ static __attribute__((noinline)) void ConfirmCompaction(uint32_t action, uint16_
 }
 
 static void ResumeArchiveAction(const bool* active) {
-    g_active = active;
+    g_browserActive = active;
     g_expectedEpoch = g_focusEpoch;
     if(ArchiveServiceInspect(&g_archiveService)) {
         return;
@@ -220,7 +219,7 @@ static bool AuthorizeRecord(const ArchiveRecord* record) {
 }
 
 static void BackupFile(uint16_t applet, uint16_t id, bool move, const bool* active) {
-    g_active = active;
+    g_browserActive = active;
     g_expectedEpoch = g_focusEpoch;
     if(!HasFocus() || !EnsureArchiveReady()) {
         return;
@@ -439,7 +438,7 @@ static void RestoreRecord(uint32_t ordinal, bool move) {
 }
 
 static void BrowseArchive(const bool* active) {
-    g_active = active;
+    g_browserActive = active;
     g_expectedEpoch = g_focusEpoch;
     if(!HasFocus() || !EnsureArchiveReady()) {
         return;
@@ -500,11 +499,11 @@ static void BrowseArchive(const bool* active) {
             SmallListNavigateIndexed(&state, action, count, SMALL_LIST_ROWS);
         }
     }
-    g_active = NULL;
+    g_browserActive = NULL;
 }
 
 static void GetArchiveSpace(char* text, uint32_t* freeBytes, uint32_t* totalBytes) {
-    g_active = NULL;
+    g_browserActive = NULL;
     g_expectedEpoch = g_focusEpoch;
     if(freeBytes) {
         *freeBytes = UINT32_MAX;
@@ -538,45 +537,60 @@ static void GetArchiveSpace(char* text, uint32_t* freeBytes, uint32_t* totalByte
 /* Restore a suspended caller's epoch as well as its borrowed active flag.
  * A nested focus change must not make an older modal operation current again. */
 void ArchiveUIBackup(uint16_t app, uint16_t id, bool move, const bool* active) {
-    const bool* previous = g_active;
+    const bool* previous = g_browserActive;
     uint32_t expected = g_expectedEpoch;
     BackupFile(app, id, move, active);
-    g_active = previous;
+    g_browserActive = previous;
     g_expectedEpoch = expected;
 }
 
 void ArchiveUIBrowse(const bool* active) {
-    const bool* previous = g_active;
+    const bool* previous = g_browserActive;
     uint32_t expected = g_expectedEpoch;
     BrowseArchive(active);
-    g_active = previous;
+    g_browserActive = previous;
     g_expectedEpoch = expected;
 }
 
 void ArchiveUIInfo(char* text, uint32_t* freeBytes, uint32_t* totalBytes) {
-    const bool* previous = g_active;
+    const bool* previous = g_browserActive;
     uint32_t expected = g_expectedEpoch;
     GetArchiveSpace(text, freeBytes, totalBytes);
-    g_active = previous;
+    g_browserActive = previous;
     g_expectedEpoch = expected;
 }
 
 void ArchiveUICompact(const bool* active) {
-    const bool* previous = g_active;
+    const bool* previous = g_browserActive;
     uint32_t expected = g_expectedEpoch;
-    g_active = active;
+    g_browserActive = active;
     g_expectedEpoch = g_focusEpoch;
     if(HasFocus() && EnsureArchiveReady()) {
         ConfirmCompaction(0, 0, 0);
     }
-    g_active = previous;
+    g_browserActive = previous;
     g_expectedEpoch = expected;
 }
 
 void ArchiveUIResume(const bool* active) {
-    const bool* previous = g_active;
+    const bool* previous = g_browserActive;
     uint32_t expected = g_expectedEpoch;
     ResumeArchiveAction(active);
-    g_active = previous;
+    g_browserActive = previous;
     g_expectedEpoch = expected;
+}
+
+bool ArchiveUIAppletMode(const bool* active) {
+    const bool* previous = g_browserActive;
+    uint32_t expected = g_expectedEpoch;
+    g_browserActive = active;
+    g_expectedEpoch = g_focusEpoch;
+    bool allowed = HasFocus() &&
+                   ShowNotice("Enable applet installation?", "Direct flash; do not turn off",
+                              "Apps restart; undo/clipboard cleared", true) &&
+                   EnsureArchiveReady();
+    allowed = allowed && HasFocus();
+    g_browserActive = previous;
+    g_expectedEpoch = expected;
+    return allowed;
 }

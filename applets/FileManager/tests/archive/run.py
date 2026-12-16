@@ -24,7 +24,7 @@ CODEC_ENTRY = 0
 PREFIX = str(ROOT / "toolchain/build/install/bin/m68k-elf-")
 
 
-def Build(out):
+def Build(out, padding=2):
     subprocess.run(["make", "-s", "-C", str(ROOT / "os3k")], check=True)
     subprocess.run(["make", "-s", "-C", str(APP)], check=True)
     subprocess.run(
@@ -37,6 +37,7 @@ def Build(out):
             "-Wextra",
             "-Werror",
             "-Wno-override-init",
+            "-DINSTALL_PADDING=" + str(padding),
             "-I" + str(ROOT / "os3k"),
             "-I" + str(ROOT / "os3k/build"),
             "-I" + str(APP),
@@ -48,6 +49,7 @@ def Build(out):
         check=True,
     )
     names = [
+        "AppletInstall",
         "Compaction",
         "ArchiveJournal",
         "ArchiveReceipt",

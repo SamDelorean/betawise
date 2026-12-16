@@ -3,7 +3,8 @@
 `Usb.c` owns EP0 and the AS3000 PDIUSBD11 backend; `UsbNeo.c` owns the
 Neo ISP1763 backend; `Mtp.c` handles object
 transactions; `UsbFiles.c` reads native metadata; `UsbText.c` adapts the ROM
-text scanner and plain-text mapping to UTF-8. The Files volume uses ordinary applet RAM and the standard SDK linker and CRT.
+text scanner and plain-text mapping to UTF-8. The **AlphaSmart Files**
+volume uses ordinary applet RAM and the standard SDK linker and CRT.
 The device exposes objects over USB without mounting a block device.
 
 ## Additional volumes
@@ -12,6 +13,11 @@ The [Archive volume](../../research/flash-b3/archive-usb.md) exports complete
 public backups as read-only `.fma` objects. Protected and deleted entries
 are hidden. The host sees the total size of the exported objects and zero
 writable space. This volume does not require recovery setup.
+
+Press **A** on the USB screen to enable or disable **Applets**. Review
+the warning and reconnect. In write mode an upload streams to flash.
+Activation restarts applets and clears undo and clipboard data. The host
+must retry after cleanup if space ran out. See [installation and recovery](../../research/flash-b3/applet-installation.md).
 
 ## Using it
 
@@ -111,9 +117,9 @@ deleted file are both invalidated. Raw aliases are always immutable. Ordinary
 converted text can be deleted despite native editor flag 04; unresolved special
 bits 01/08 still block deletion. Other objects retain the earlier 0Dh guard.
 
-The session has 256 file handles, including aliases and tombstones; native file
+The RAM volume has 256 file handles, including aliases and tombstones; native file
 slots are a separate limit. Cancellation, reset, session close and exit discard
-only volatile transfer state. An interrupted upload remains an ordinary empty
+only volatile transfer state. An interrupted RAM upload remains an ordinary empty
 file; complete uploads have their logical length published at completion.
 Completed host deletion is immediate. No concurrent native writer may run during
 a session, and the small event queue is not a complete external-change notifier.
@@ -138,7 +144,7 @@ GPIO, folder, idle-sleep and automatic-off settings are restored on exit.
 Physical On/Off is not blocked. Restoration does not resume an old host
 configuration: unplug before returning to native USB operation.
 
-## Interrupted transfers
+## Interrupted RAM file transfers
 
 On/Off is not blocked and may bypass KillFocus. Reopen FileManager and reconnect
 USB after interruption. The old session and handles are discarded. Transfers
@@ -150,8 +156,8 @@ cancelled or interrupted upload remains an ordinary empty file, including when
 it replaced an existing document. A final response can be lost after completion,
 so inspect the destination before retrying. Empty files are not automatically
 removed: they are indistinguishable from legitimate empty documents. Their
-reserved RAM may remain occupied until they are deleted or replaced. No journal,
-last-upload record or hidden staging file is created. Allocation can fail after
+reserved RAM may remain occupied until they are deleted or replaced. RAM uploads create no
+journal, last-upload record or hidden staging file. Allocation can fail after
 an original has been deleted; native filesystem operations are not atomic against
 power loss. This is a basic transfer contract, not an old-file backup guarantee.
 

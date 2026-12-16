@@ -61,6 +61,7 @@ class Firmware(C.Structure):
             "ramFullInit",
             "ramProgress",
             "ramStartup",
+            "ramIds",
         ]
     ]
 
@@ -232,6 +233,15 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
                 + struct.pack(">I", init)
                 + bytes.fromhex("6700018c"),
             )
+            Put(base + 0x1040, bytes.fromhex("2039") + struct.pack(">I", startup - 8))
+            Put(
+                base + 0x1300,
+                bytes.fromhex("207c")
+                + struct.pack(">I", directory + 128 + 64)
+                + bytes.fromhex("21ac00107800207c")
+                + struct.pack(">I", directory + 128 + 192)
+                + bytes.fromhex("21ac00807800"),
+            )
             Put(
                 base + 0x1100,
                 bytes.fromhex("33fc2675") + struct.pack(">I", init) + bytes.fromhex("423900003d6a"),
@@ -301,10 +311,12 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
                     "ramInit",
                     "ramProgress",
                     "ramStartup",
+                    "ramIds",
                 ]
             ],
             flush=True,
         )
+        assert result.ramIds in (directory + 128, directory + 136)
         assert result.smallEnd == expected[0] and result.trampoline == expected[1]
         assert (result.original & result.trampoline) == result.trampoline
         for address in [

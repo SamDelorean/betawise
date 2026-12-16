@@ -1,5 +1,5 @@
 OBJ = build/FileManager.o build/Space.o build/AppletWalk.o build/Flash.o build/FlashWorker.o \
-      build/ArchiveRecord.o build/ArchiveCodec.o build/ArchiveStore.o build/ArchiveFiles.o build/ArchiveService.o build/ArchiveUsb.o build/ArchiveUI.o build/ArchiveJournal.o build/ArchiveReceipt.o build/Recovery.o build/Compaction.o \
+      build/ArchiveRecord.o build/ArchiveCodec.o build/ArchiveStore.o build/ArchiveFiles.o build/ArchiveService.o build/AppletInstall.o build/ArchiveUsb.o build/ArchiveUI.o build/ArchiveJournal.o build/ArchiveReceipt.o build/Recovery.o build/Compaction.o \
       build/FlashEngine.o build/FlashCatalog.o build/FirmwareDiscovery.o build/BootstrapInstall.o \
       build/Usb.o build/UsbNeo.o build/UsbUpload.o build/Mtp.o build/UsbFiles.o build/UsbText.o
 TARGET = build/FileManager.OS3KApp
@@ -54,3 +54,7 @@ build/Compaction.o: Compaction.h ArchiveJournal.h ArchiveFiles.h ArchiveCodec.h
 
 build/ArchiveUsb.o: ArchiveUsb.h ArchiveService.h ArchiveRecord.h AppletWalk.h
 build/Mtp.o: ArchiveUsb.h
+
+build/AppletInstall.o: AppletInstall.h Compaction.h ArchiveJournal.h UsbFiles.h
+
+build/Mtp.o build/FileManager.o: AppletInstall.h

@@ -9,6 +9,7 @@
 #include "UsbText.h"
 #include "UsbUpload.h"
 #include "ArchiveUsb.h"
+#include "AppletInstall.h"
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
@@ -27,10 +28,11 @@ static u16 used, built, opcode;
 static u32 transaction, session, params[5], remaining, txoff, txsize, file_address;
 static u8 phase, source, need_zlp, response_zlp;
 enum { COMMAND, OUTPUT, INPUT };
-enum { BUFFER, FILE_BYTES, HANDLES, TEXT_BYTES };
+
+enum { BUFFER, FILE_BYTES, HANDLES, TEXT_BYTES, APPLET_BYTES };
 enum { NATIVE_VIEW, TEXT_VIEW, RAW_VIEW };
 
-static u32 filter_parent, filter_format, filter_storage, filter_ram_count;
+static u32 filter_parent, filter_format, filter_storage, filter_ram_count, filter_archive_count;
 static u16 response_len, response_off;
 #if WRITABLE
 static u16 result;
@@ -46,7 +48,7 @@ static u32 handle_count;
 static struct {
     u32 size, handle, rawHandle;
     u16 app, id, index;
-    u8 valid, created, converted;
+    u8 valid, created, converted, applet;
     char name[16];
 } upload;
 static u8 write_buffer[128];
@@ -218,6 +220,13 @@ static bool ArchiveMatches(void) {
            (!filter_parent || filter_parent == 0xffffffffu) &&
            (!filter_format || filter_format == 0x3000);
 }
+
+static bool AppletMatches(void) {
+    return AppletInstallEnabled() &&
+           (filter_storage == APPLET_USB_STORAGE || filter_storage == 0xffffffffu) &&
+           (!filter_parent || filter_parent == 0xffffffffu) &&
+           (!filter_format || filter_format == 0x3000);
+}
 static u32 MatchingCount(void) {
     filter_ram_count = 0;
     if(filter_storage == STORAGE || filter_storage == 0xffffffffu) {
@@ -225,14 +234,19 @@ static u32 MatchingCount(void) {
             ++filter_ram_count;
         }
     }
-    return filter_ram_count + (ArchiveMatches() ? ArchiveUsbCount() : 0);
+    filter_archive_count = ArchiveMatches() ? ArchiveUsbCount() : 0;
+    return filter_ram_count + filter_archive_count + (AppletMatches() ? AppletInstallCount() : 0);
 }
 
 static u32 MatchingHandle(u32 ordinal) {
     if(ordinal < filter_ram_count) {
         return RamHandle(ordinal);
     }
-    return ArchiveMatches() ? ArchiveUsbHandle(ordinal - filter_ram_count) : 0;
+    ordinal -= filter_ram_count;
+    if(ordinal < filter_archive_count) {
+        return ArchiveUsbHandle(ordinal);
+    }
+    return AppletMatches() ? AppletInstallHandle(ordinal - filter_archive_count) : 0;
 }
 static void MakeResponse(u16 code, const u32* p, u8 count) {
     response_len = 12 + 4 * count;
@@ -283,6 +297,10 @@ static void IndicesDeleted(u16 a, u16 i) {
         }
 }
 static void DiscardUpload(void) {
+    if(upload.applet) {
+        AppletInstallAbort();
+    }
+    upload.applet = 0;
     UsbUploadReset();
     UsbTextReset();
     upload.valid = upload.created = 0;
@@ -326,18 +344,85 @@ static int Rebuild(void) {
 static int FlushWrite(void) {
     if(!write_used)
         return 0;
-    if(SelectFolder(upload.app))
+    if(!upload.applet && SelectFolder(upload.app)) {
         return -1;
-    if(upload.converted) {
+    }
+    if(upload.applet) {
+        int32_t error = AppletInstallWrite(write_buffer, write_used);
+        if(error) {
+            return error;
+        }
+    } else if(upload.converted) {
         int error = UsbTextWrite(write_buffer, write_used);
         if(error)
             return error;
-    } else if(UsbUploadWrite(write_buffer, write_used))
+    } else if(UsbUploadWrite(write_buffer, write_used)) {
         return -1;
+    }
     write_used = 0;
     return 0;
 }
+
+static u16 AppletError(int32_t status) {
+    if(!status) {
+        return OK;
+    }
+    if(status == APPLET_INSTALL_BUSY) {
+        return 0x2019;
+    }
+    if(status == ARCHIVE_STORE_FULL || status == ARCHIVE_STORE_DIRTY ||
+       status == APPLET_INSTALL_SLOTS || status == APPLET_INSTALL_RAM) {
+        return 0x200c;
+    }
+    return status == APPLET_INSTALL_INVALID ? 0xa806 : 0x2002;
+}
+
+static u16 AppletUploadInfo(void) {
+    if(!AppletInstallEnabled()) {
+        return 0x2008;
+    }
+    if(params[1] && params[1] != 0xffffffffu) {
+        return 0x201a;
+    }
+    if(used < 53 || Get16(dataset + 4) != 0x3000) {
+        return 0xa806;
+    }
+    u8 chars = dataset[52];
+    char name[64];
+    if(chars < 10 || chars > 64 || used < 53u + 2u * chars) {
+        return 0xa806;
+    }
+    for(unsigned i = 0; i < chars; ++i) {
+        u16 c = Get16(dataset + 53 + i * 2);
+        if(i + 1u == (unsigned)chars ? c != 0 : c < 32 || c > 126 || c == '/' || c == '\\') {
+            return 0xa806;
+        }
+        name[i] = c;
+    }
+    if(!EndsWith(name, ".os3kapp")) {
+        return 0x200b;
+    }
+    u32 size = Get32(dataset + 8), handle;
+    int32_t status = AppletInstallBegin(size, &handle);
+    if(status) {
+        return AppletError(status);
+    }
+    upload.applet = 1;
+    upload.converted = 0;
+    upload.app = 0;
+    upload.size = size;
+    upload.handle = handle;
+    upload.rawHandle = 0;
+    upload.valid = 1;
+    upload.created = 0;
+    write_used = 0;
+    return OK;
+}
 static u16 UploadInfo(void) {
+    if(params[0] == APPLET_USB_STORAGE) {
+        return AppletUploadInfo();
+    }
+    upload.applet = 0;
     if(params[0] == ARCHIVE_USB_STORAGE) {
         return ArchiveUsbReady() ? 0x200f : 0x2008;
     }
@@ -419,6 +504,9 @@ static u16 UploadInfo(void) {
     return OK;
 }
 static u16 CreateUpload(void) {
+    if(upload.applet) {
+        return OK;
+    }
     if(SelectFolder(upload.app)) return 0x201a;
     /* Check unfiltered records too: a protected file must never be replaced. */
     uint16_t count, tag = upload.converted ? 0xFF : 0;
@@ -443,7 +531,10 @@ static u16 CreateUpload(void) {
             for(uint16_t k = 0; k < folder.count; ++k) {
                 struct UsbFilesFile visible;
                 if(UsbFilesFile(upload.app, k, &visible)) return 0x2002;
-                if(visible.id == file.id) { ordinal = k; break; }
+                if(visible.id == file.id) {
+                    ordinal = k;
+                    break;
+                }
             }
             if(FileDelete(file.id) < 0) return 0x2002;
             if(ordinal != 0xFFFF) IndicesDeleted(upload.app, ordinal);
@@ -481,7 +572,15 @@ static u16 CreateUpload(void) {
 static u16 CommitUpload(void) {
     int error = FlushWrite();
     if(error)
-        return error == -2 ? 0xa806 : 0x200c;
+        return upload.applet ? AppletError(error) : error == -2 ? 0xa806 : 0x200c;
+    if(upload.applet) {
+        u16 status = AppletError(AppletInstallFinish());
+        if(status == OK) {
+            QueueEvent(0x4002, upload.handle);
+            upload.valid = upload.created = 0;
+        }
+        return status;
+    }
     if(upload.converted) {
         error = UsbTextFinishWrite();
         if(error) return error == -2 ? 0xa806 : 0x2002;
@@ -496,7 +595,12 @@ static u16 CommitUpload(void) {
     for(unsigned i = 0; i < folder.count; ++i) {
         struct UsbFilesFile candidate;
         if(UsbFilesFile(upload.app, i, &candidate)) return 0x2002;
-        if(candidate.id == upload.id) { upload.index = i; file = candidate; found = true; break; }
+        if(candidate.id == upload.id) {
+            upload.index = i;
+            file = candidate;
+            found = true;
+            break;
+        }
     }
     if(!found) return 0x2002;
     length = file.length;
@@ -520,6 +624,7 @@ static u16 CommitUpload(void) {
 #endif
 void MtpForget(void) {
     ArchiveUsbForget();
+    AppletInstallForget();
 #if WRITABLE
     upload.valid = upload.created = 0;
     write_used = 0;
@@ -582,6 +687,31 @@ static void ArchiveInfo(u32 h) {
     DataStart(BUFFER, built);
 }
 static void ObjectInfo(u32 h) {
+    if(!(h & ARCHIVE_USB_HANDLE) && h & APPLET_USB_HANDLE) {
+        AppletObject object;
+        if(!AppletInstallObject(h, &object)) {
+            Reply(0x2009);
+            return;
+        }
+        built = 0;
+        B32(APPLET_USB_STORAGE);
+        B16(0x3000);
+        B16(1);
+        B32(object.size);
+        B16(0);
+        for(unsigned i = 0; i < 7; ++i) {
+            B32(0);
+        }
+        B16(0);
+        B32(0);
+        B32(0);
+        Str(object.name);
+        B8(0);
+        B8(0);
+        B8(0);
+        DataStart(BUFFER, built);
+        return;
+    }
     if(h & ARCHIVE_USB_HANDLE) {
         ArchiveInfo(h);
         return;
@@ -630,6 +760,10 @@ static void Command(void) {
         params[i] = i < n ? Get32(header + 12 + 4 * i) : 0;
     if(!UsbWritable() && (opcode == 0x100b || opcode == 0x100c || opcode == 0x100d)) {
         Reply(0x2005);
+        return;
+    }
+    if(AppletInstallPending() && (opcode == 0x100b || opcode == 0x100c || opcode == 0x100d)) {
+        Reply(0x2019);
         return;
     }
     if(opcode != 0x1001 && opcode != 0x1002 && !session) {
@@ -710,14 +844,29 @@ static void Command(void) {
         Reply(OK);
         break;
     case 0x1004:
-        B32(ArchiveUsbReady() ? 2 : 1);
+        B32(1 + (ArchiveUsbReady() ? 1 : 0) + (AppletInstallEnabled() ? 1 : 0));
         B32(STORAGE);
         if(ArchiveUsbReady()) {
             B32(ARCHIVE_USB_STORAGE);
         }
+        if(AppletInstallEnabled()) {
+            B32(APPLET_USB_STORAGE);
+        }
         DataStart(BUFFER, built);
         break;
     case 0x1005:
+        if(params[0] == APPLET_USB_STORAGE && AppletInstallEnabled()) {
+            B16(3);
+            B16(2);
+            B16(UsbWritable() ? 0 : 1);
+            B64(AppletInstallCapacity());
+            B64(UsbWritable() ? AppletInstallAvailable() : 0);
+            B32(0xffffffff);
+            Str("Applets (install restarts apps)");
+            Str("ASAPPLETS");
+            DataStart(BUFFER, built);
+            break;
+        }
         if(params[0] == ARCHIVE_USB_STORAGE && ArchiveUsbReady()) {
             B16(1);
             B16(2);
@@ -759,7 +908,8 @@ static void Command(void) {
     case 0x1006:
     case 0x1007:
         if(params[0] != STORAGE && params[0] != 0xffffffffu &&
-           !(params[0] == ARCHIVE_USB_STORAGE && ArchiveUsbReady())) {
+           !(params[0] == ARCHIVE_USB_STORAGE && ArchiveUsbReady()) &&
+           !(params[0] == APPLET_USB_STORAGE && AppletInstallEnabled())) {
             Reply(0x2008);
             break;
         }
@@ -767,7 +917,7 @@ static void Command(void) {
         filter_format = params[1];
         filter_parent = params[2];
         if(filter_parent && filter_parent != 0xffffffffu) {
-            if(filter_storage == ARCHIVE_USB_STORAGE) {
+            if(filter_storage == ARCHIVE_USB_STORAGE || filter_storage == APPLET_USB_STORAGE) {
                 Reply(0x201a);
                 break;
             }
@@ -789,6 +939,16 @@ static void Command(void) {
         ObjectInfo(params[0]);
         break;
     case 0x1009: {
+        if(!(params[0] & ARCHIVE_USB_HANDLE) && params[0] & APPLET_USB_HANDLE) {
+            AppletObject object;
+            if(!AppletInstallObject(params[0], &object)) {
+                Reply(0x2009);
+                break;
+            }
+            file_address = object.address;
+            DataStart(APPLET_BYTES, object.size);
+            break;
+        }
         if(params[0] & ARCHIVE_USB_HANDLE) {
             ArchiveRecord r;
             if(!ArchiveUsbRecord(params[0], &r)) {
@@ -823,6 +983,11 @@ static void Command(void) {
     }
 #if WRITABLE
     case 0x100b: {
+        if(!(params[0] & ARCHIVE_USB_HANDLE) && params[0] & APPLET_USB_HANDLE) {
+            AppletObject object;
+            Reply(AppletInstallObject(params[0], &object) ? 0x200f : 0x2009);
+            break;
+        }
         if(params[0] & ARCHIVE_USB_HANDLE) {
             ArchiveRecord r;
             Reply(ArchiveUsbRecord(params[0], &r) ? 0x200f : 0x2009);
@@ -955,7 +1120,7 @@ void MtpReceive(const u8* p, u8 n) {
             if(write_used == sizeof write_buffer) {
                 int error = FlushWrite();
                 if(error)
-                    result = error == -2 ? 0xa806 : 0x200c;
+                    result = upload.applet ? AppletError(error) : error == -2 ? 0xa806 : 0x200c;
             }
         }
         if(remaining)
@@ -966,7 +1131,8 @@ void MtpReceive(const u8* p, u8 n) {
                 if(result == OK)
                     result = UploadInfo();
                 if(result == OK) {
-                    u32 q[] = {STORAGE, FOLDER(upload.app), upload.handle};
+                    u32 q[] = {upload.applet ? APPLET_USB_STORAGE : STORAGE,
+                               upload.applet ? 0 : FOLDER(upload.app), upload.handle};
                     Reply(OK);
                     MakeResponse(OK, q, 3);
                     if(upload.size == 0) {
@@ -1024,7 +1190,9 @@ int MtpTransmit(u8* p) {
                     p[j] = dataset[o];
                 else if(source == FILE_BYTES)
                     p[j] = UsbFilesMemoryByte(file_address + o);
-                else if(source == TEXT_BYTES) {
+                else if(source == APPLET_BYTES) {
+                    p[j] = AppletInstallByte(file_address, o);
+                } else if(source == TEXT_BYTES) {
                     if(UsbTextRead(p + j, 1) != 1) {
                         Reply(0x2002);
                         return -1;

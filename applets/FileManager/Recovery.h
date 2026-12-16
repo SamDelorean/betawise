@@ -41,7 +41,12 @@ typedef struct {
 
 #define RECOVERY_EXTRA_MAGIC 0x46585031u
 
-enum { RECOVERY_ACTION_NONE = 0, RECOVERY_ACTION_BACKUP = 1, RECOVERY_ACTION_ARCHIVE = 2 };
+enum {
+    RECOVERY_ACTION_NONE = 0,
+    RECOVERY_ACTION_BACKUP = 1,
+    RECOVERY_ACTION_ARCHIVE = 2,
+    RECOVERY_ACTION_INSTALL = 3
+};
 
 /* Plan-version one extension, after the catalog. The immutable loader's
  * envelope ABI is unchanged; only its replaceable capsule interprets this. */

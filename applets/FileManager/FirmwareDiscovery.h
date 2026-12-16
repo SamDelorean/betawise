@@ -8,7 +8,7 @@ typedef struct {
     AppletLayout applets;
     uint32_t system, codeBegin, codeEnd, directory;
     uint32_t smallEnd, hookOperand, original, trampoline, bootstrap;
-    uint32_t ramEnd, ramInit, ramFullInit, ramProgress, ramStartup;
+    uint32_t ramEnd, ramInit, ramFullInit, ramProgress, ramStartup, ramIds;
 } FirmwareLayout;
 
 /* directory is obtained from the native AppletFindById adapter. */

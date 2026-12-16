@@ -2,6 +2,7 @@
 #include "Usb.h"
 #include "Space.h"
 #include "ArchiveUI.h"
+#include "AppletInstall.h"
 static SpaceInfo g_space;
 
 APPLET_HEADER_BEGIN
@@ -77,11 +78,17 @@ static bool ReadListRow(uint16_t index, char* label, void* context) {
     char number[12], hex[5];
     uint16_t tag = 0;
     if(FormatInt32(FileQuerySize(id), 10, number)) {
-        strcat(label, "  "); strcat(label, number); strcat(label, "B");
+        strcat(label, "  ");
+        strcat(label, number);
+        strcat(label, "B");
     }
-    HexText(id, hex); strcat(label, " ID:"); strcat(label, hex);
+    HexText(id, hex);
+    strcat(label, " ID:");
+    strcat(label, hex);
     if(FileAccessTag(id, 0, &tag) == 0) {
-        HexText(tag, hex); strcat(label, " Tag:"); strcat(label, hex);
+        HexText(tag, hex);
+        strcat(label, " Tag:");
+        strcat(label, hex);
     }
     return true;
 }
@@ -125,7 +132,10 @@ static void DrawBrowserHelp(void) {
 }
 
 static void RedrawScreen(void) {
-    if(g_state.smallList) { DrawSmallBrowser(); return; }
+    if(g_state.smallList) {
+        DrawSmallBrowser();
+        return;
+    }
     /* Keep ROM output and compiler-generated aggregate stores word-aligned.
      * A 37-byte initialized array generated MOVE.L to an odd stack address. */
     char name[38] __attribute__((aligned(2)));
@@ -151,7 +161,8 @@ static void RedrawScreen(void) {
         FileAccessName(id, name, 0);
         name[15] = 0;
         DrawRow(2, name);
-        DrawRow(3, "ID:"); DrawHex(id);
+        DrawRow(3, "ID:");
+        DrawHex(id);
         PutString(" Tag:");
         if(FileAccessTag(id, 0, &tag) == 0) DrawHex(tag);
         PutString(" ");
@@ -176,19 +187,43 @@ static void PaintStatusRow(const FontHeader_t* font, SmallListItem item,
     SmallListText(font, 6, y, 258, lines[item]);
 }
 
+static const char* UsbStatusText(void) {
+    if(AppletInstallPending()) {
+        return "Applet verified; Esc restarts apps";
+    }
+    if(AppletInstallNeedsCompact()) {
+        return "Flash cleanup: Esc for compaction";
+    }
+    if(AppletInstallEnabled()) {
+        return "Applets ON; install restarts apps";
+    }
+    return UsbRawEnabled() ? "UTF-8 text; raw export ON" : "UTF-8 text; raw export off";
+}
+
 static void DrawUsbScreen(bool ptp, bool writable, bool changed) {
+    uint32_t done, total;
+    if(AppletInstallProgress(&done, &total)) {
+        ClearScreen();
+        DrawRow(1, "Receiving applet");
+        DrawRow(2, "Do not turn off or remove batteries");
+        DrawRow(3, "Apps restart; files are kept");
+        ProgressBar(4, done, total);
+        return;
+    }
     if(g_state.smallList) {
-        const char* lines[] = {
-            changed ? "Mode changed: reconnect USB" :
-                writable ? "Read/write: connect USB now" : "Read only: connect USB now",
-            UsbRawEnabled() ? "UTF-8 text; raw export ON" : "UTF-8 text; raw export off"
-        };
+        const char* lines[] = {changed    ? "Mode changed: reconnect USB"
+                               : writable ? "Read/write: connect USB now"
+                                          : "Read only: connect USB now",
+                               UsbStatusText()};
         SmallListView view = {
-            ptp ? (writable ? "PTP file transfer (read/write)" : "PTP file transfer (read only)") :
-                  (writable ? "MTP file transfer (read/write)" : "MTP file transfer (read only)"),
-            ptp ? "M:MTP R/W:access X:raw Esc:files" : "P:PTP R/W:access X:raw Esc:files",
-            PaintStatusRow, lines, NULL, 2
-        };
+            ptp ? (writable ? "PTP file transfer (read/write)" : "PTP file transfer (read only)")
+                : (writable ? "MTP file transfer (read/write)" : "MTP file transfer (read only)"),
+            ptp ? "M:MTP R/W:access X:raw A:apps Esc:files"
+                : "P:PTP R/W:access X:raw A:apps Esc:files",
+            PaintStatusRow,
+            lines,
+            NULL,
+            2};
         SmallListState state __attribute__((aligned(2))) = { SMALL_LIST_NO_CHOICE, 0, 0 };
         SmallListDraw(&view, &state);
         return;
@@ -198,14 +233,16 @@ static void DrawUsbScreen(bool ptp, bool writable, bool changed) {
     PutString(writable ? " (read/write)" : " (read only)");
     DrawRow(2, changed ? "Mode changed: reconnect USB" :
                writable ? "Read/write: connect USB now" : "Read only: connect USB now");
-    DrawRow(3, UsbRawEnabled() ? "UTF-8 text; raw export ON" : "UTF-8 text; raw export off");
-    DrawRow(4, ptp ? "M:MTP R/W:access X:raw Esc:files" :
-                     "P:PTP R/W:access X:raw Esc:files");
+    DrawRow(3, UsbStatusText());
+    DrawRow(4, ptp ? "M:MTP R/W:access X:raw A:apps Esc:files"
+                   : "P:PTP R/W:access X:raw A:apps Esc:files");
 }
 
 static void RunUsb(bool automatic) {
     KeyMod_e key;
-    bool ptp = false, writable = true;
+    bool ptp = false, writable = true, pendingShown = false, fullShown = false;
+    uint32_t progressDone = UINT32_MAX;
+    int32_t errorShown = 0;
     if(!UsbStart(ptp, writable)) {
         /* Unsupported hardware keeps the ordinary browser on focus. */
         if(!automatic) DisplayMessage(UsbErrorMessage());
@@ -217,11 +254,56 @@ static void RunUsb(bool automatic) {
      * pump must not enter its keyboard/Manager USB loop. Other IRQs still run. */
     while(UsbActive()) {
         UsbPoll();
+        if(AppletInstallPending() && UsbTransferDrained()) {
+            break;
+        }
+        uint32_t done, total;
+        if(AppletInstallProgress(&done, &total) && done != progressDone) {
+            DrawUsbScreen(ptp, writable, false);
+            progressDone = done;
+        }
+        if(AppletInstallLastError() != errorShown) {
+            errorShown = AppletInstallLastError();
+            if(errorShown) {
+                ClearScreen();
+                DrawRow(1, "Applet rejected; files are kept");
+                DrawRow(2, "Esc:files; retry a valid applet");
+            }
+        }
+        if(AppletInstallPending() && !pendingShown) {
+            DrawUsbScreen(ptp, writable, false);
+            pendingShown = true;
+        }
+        if(AppletInstallNeedsCompact() && !fullShown) {
+            DrawUsbScreen(ptp, writable, false);
+            fullShown = true;
+        }
         ScanKeyboard();
         key = GetKey(false);
         if(key & KEY_MOD_KEY_UP) continue;
         key &= 255;
         if(key == KEY_ESC) break;
+        if(AppletInstallPending()) {
+            continue;
+        }
+        if(key == KEY_A) {
+            UsbStop();
+            bool enable = !AppletInstallEnabled();
+            if(!enable || ArchiveUIAppletMode(&g_state.active)) {
+                int32_t status = AppletInstallEnable(enable);
+                if(status < 0) {
+                    DisplayMessage("Applet mode unavailable");
+                }
+            }
+            if(!g_state.active) {
+                return;
+            }
+            if(!UsbStart(ptp, writable)) {
+                break;
+            }
+            DrawUsbScreen(ptp, writable, true);
+            continue;
+        }
         if((key == KEY_P && !ptp) || (key == KEY_M && ptp) ||
            (key == KEY_R && writable) || (key == KEY_W && !writable) || key == KEY_X) {
             /* A personality/access change ends the old session. Reconnection
@@ -238,6 +320,12 @@ static void RunUsb(bool automatic) {
         }
     }
     UsbStop();
+    if(AppletInstallPending()) {
+        AppletInstallRestart();
+    }
+    if(AppletInstallNeedsCompact()) {
+        ArchiveUICompact(&g_state.active);
+    }
     if(g_state.files) RefreshFiles();
 }
 
@@ -250,7 +338,10 @@ static void ScanFiles(void) {
         uint16_t id = (uint16_t)g_state.scanCursor;
         if(id != FILE_ID_CLIPBOARD && !(id >= 0xFC && id <= 0xFF) &&
            FileResolveId(id & 255, id >> 8) == id) {
-            if(g_state.count == 255) { g_state.scanCursor = 65536; break; }
+            if(g_state.count == 255) {
+                g_state.scanCursor = 65536;
+                break;
+            }
             g_state.ids[g_state.count++] = id;
         }
     }
@@ -353,7 +444,10 @@ static uint32_t DestinationAt(unsigned choice, char* label) {
         char name[38] __attribute__((aligned(2)));
         if(!AppletGetName(app, name)) continue;
         if(found++ == choice) {
-            if(label) { name[36] = 0; strcpy(label, name); }
+            if(label) {
+                name[36] = 0;
+                strcpy(label, name);
+            }
             return app;
         }
     }
@@ -362,7 +456,8 @@ static uint32_t DestinationAt(unsigned choice, char* label) {
 
 static void PaintDestinationRow(const FontHeader_t* font, SmallListItem item,
                                 uint16_t y, bool selected, void* context) {
-    (void)selected; (void)context;
+    (void)selected;
+    (void)context;
     char label[38] __attribute__((aligned(2)));
     if(DestinationAt(item, label)) SmallListText(font, 6, y, 258, label);
 }
@@ -378,7 +473,10 @@ static uint32_t SelectSmallDestination(void) {
     while(g_state.active) {
         SmallListDraw(&view, &state);
         KeyMod_e key;
-        do { ScanKeyboard(); key = GetKey(true); } while(key == KEY_NONE);
+        do {
+            ScanKeyboard();
+            key = GetKey(true);
+        } while(key == KEY_NONE);
         SmallListAction action = SmallListDecode(MSG_KEY, key);
         if(action == SMALL_LIST_CANCEL) return 0;
         if(action == SMALL_LIST_ACCEPT) return DestinationAt(state.choice, NULL);
@@ -511,7 +609,20 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
         }
         SmallListBeginIndexed(&g_state.appletList, 0, g_state.appletCount, SMALL_LIST_ROWS);
         RedrawScreen();
+        uint32_t focusEpoch = ArchiveUIEpoch();
+        int32_t installed = AppletInstallRecover();
+        if(installed > 0) {
+            AppletInstallEnable(true);
+        } else if(installed < 0) {
+            DisplayMessage("Applet recovery verification failed");
+        }
+        if(!g_state.active || focusEpoch != ArchiveUIEpoch()) {
+            return;
+        }
         ArchiveUIResume(&g_state.active);
+        if(!g_state.active || focusEpoch != ArchiveUIEpoch()) {
+            return;
+        }
         if(recovered && g_state.active) {
             RunUsb(true);
         }
@@ -522,6 +633,9 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
         ArchiveUIReset();
         CancelScanTimer();
         UsbStop();
+        if(AppletInstallPending()) {
+            AppletInstallRestart();
+        }
         g_state.active = false;
         return;
     }
@@ -588,10 +702,17 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
             RefreshFiles();
         }
         /* Draw files only inside the selected folder below. */
-        if(!g_state.files) { RedrawScreen(); return; }
+        if(!g_state.files) {
+            RedrawScreen();
+            return;
+        }
     }
     previous = FileSetFolder(g_state.folder, NULL);
-    if(previous < 0) { g_state.files = false; DisplayMessage("Folder unavailable"); return; }
+    if(previous < 0) {
+        g_state.files = false;
+        DisplayMessage("Folder unavailable");
+        return;
+    }
     if(message == MSG_IDLE && g_state.scanCursor <= 65535) {
         CancelScanTimer();
         ScanFiles();
@@ -600,31 +721,42 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
     if(message == MSG_KEY && !(param & KEY_MOD_KEY_UP)) {
         SmallListAction action = SmallListDecode(message, param);
         SmallListNavigateIndexed(&g_state.fileList, action, g_state.count, SMALL_LIST_ROWS);
-        if(action == SMALL_LIST_CANCEL) { g_state.files = false; CancelScanTimer(); }
+        if(action == SMALL_LIST_CANCEL) {
+            g_state.files = false;
+            CancelScanTimer();
+        }
     }
     if(message == MSG_CHAR && g_state.count) {
         CancelScanTimer();
         g_modal = true;
         uint16_t id = g_state.ids[g_state.fileList.choice];
         switch(param) {
-        case 'r': case 'R': RenameFile(id); break;
-        case 'm': case 'M': MoveFile(id); break;
-        case 'a':
-        case 'A':
-        case 'b':
-        case 'B':
-            ArchiveUIBackup(g_state.folder, id, param == 'a' || param == 'A', &g_state.active);
-            if(!g_state.active || epoch != ArchiveUIEpoch()) {
-                return;
-            }
-            RefreshFiles();
-            break;
-        case 'd': case 'D':
-            if(AuthorizeFile(id) && ConfirmAction("Delete selected file?")) {
-                if(FileDelete(id) < 0) DisplayMessage("Delete failed");
+            case 'r':
+            case 'R':
+                RenameFile(id);
+                break;
+            case 'm':
+            case 'M':
+                MoveFile(id);
+                break;
+            case 'a':
+            case 'A':
+            case 'b':
+            case 'B':
+                ArchiveUIBackup(g_state.folder, id, param == 'a' || param == 'A', &g_state.active);
+                if(!g_state.active || epoch != ArchiveUIEpoch()) {
+                    return;
+                }
                 RefreshFiles();
-            }
-            break;
+                break;
+            case 'd':
+            case 'D':
+                if(AuthorizeFile(id) && ConfirmAction("Delete selected file?")) {
+                    if(FileDelete(id) < 0)
+                        DisplayMessage("Delete failed");
+                    RefreshFiles();
+                }
+                break;
         }
     }
     if(!g_state.active || epoch != ArchiveUIEpoch()) {

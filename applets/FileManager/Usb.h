@@ -17,6 +17,8 @@ bool UsbStart(bool ptp, bool writable);
 void UsbPoll(void);
 void UsbStop(void);
 bool UsbActive(void);
+/* Bulk producer and both FIFOs are empty after the final host acknowledgement. */
+bool UsbTransferDrained(void);
 bool UsbIsPtp(void);
 bool UsbWritable(void);
 bool UsbRawEnabled(void);

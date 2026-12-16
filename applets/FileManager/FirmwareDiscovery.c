@@ -27,8 +27,22 @@ static bool ContainsRange(uint32_t address, uint32_t begin, uint32_t end, uint32
     return !(address & 1) && address >= begin && address <= end && length <= end - address;
 }
 
+static bool VerifyNativeCaches(const FirmwareLayout* firmware) {
+    unsigned count = 0;
+    for(uint32_t address = firmware->codeBegin; address + 24 <= firmware->codeEnd; address += 2) {
+        if(Read16(address) == 0x207c && Read32(address + 2) == firmware->ramIds + 64 &&
+           Read16(address + 6) == 0x21ac && Read16(address + 8) == 16 &&
+           Read16(address + 12) == 0x207c && Read32(address + 14) == firmware->ramIds + 192 &&
+           Read16(address + 18) == 0x21ac && Read16(address + 20) == 128) {
+            ++count;
+        }
+    }
+    return count == 1;
+}
+
 static bool FindStartupState(FirmwareLayout* firmware) {
     unsigned init = 0, progress = 0, startup = 0;
+    uint32_t heapSlot = 0;
     for(uint32_t address = firmware->codeBegin; address + 32 <= firmware->codeEnd; address += 2) {
         if(Read16(address) == 0x287c && Read32(address + 2) == firmware->directory &&
            Read16(address + 6) == 0x247c &&
@@ -51,6 +65,10 @@ static bool FindStartupState(FirmwareLayout* firmware) {
             }
             if(full && stack) {
                 ++init;
+                if(Read16(address + 32) == 0x2039) {
+                    heapSlot = Read32(address + 34);
+                }
+                firmware->ramIds = Read32(address + 8);
                 firmware->ramInit = marker;
                 firmware->ramFullInit = marker - 2;
             }
@@ -93,7 +111,8 @@ static bool FindStartupState(FirmwareLayout* firmware) {
     }
     return progress >= 1 && startup == 1 && firmware->ramStartup != firmware->ramInit &&
            firmware->ramProgress != firmware->ramInit &&
-           firmware->ramProgress != firmware->ramStartup;
+           firmware->ramProgress != firmware->ramStartup && heapSlot == firmware->ramStartup - 8 &&
+           VerifyNativeCaches(firmware);
 }
 
 static unsigned CountSetBits(uint32_t value) {

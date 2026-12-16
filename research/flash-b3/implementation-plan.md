@@ -10,6 +10,7 @@ Each private ID identifies a record kind. Multiple records can share an ID.
 | `F101` | Snapshot manifest (reserved) |
 | `F102` | Persistent settings (reserved) |
 | `F103` | Delta (reserved) |
+| `F104` | Applet upload receipt kind (journal only) |
 
 The format, compression method and payload layout have separate bytes.
 The FileManager release can change without changing the record format.
@@ -39,8 +40,9 @@ directory. A separate state byte marks deleted versions.
    Current files survive, undo and clipboard data do not.
 8. [Archive export](archive-usb.md). Export complete public backups as
    read-only objects. Report zero writable space on this volume.
-9. Applet installation (planned). Require on-device consent. Stream to blank
-   flash, verify the image and journal activation before restarting.
+9. [Applet installation](applet-installation.md). Require on-device consent.
+   Stream to blank flash, verify the image and journal activation before
+   restarting.
 
 ## Limits
 

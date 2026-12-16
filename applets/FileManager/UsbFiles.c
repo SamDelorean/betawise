@@ -112,6 +112,16 @@ static int ReadRecord(uint32_t record, struct UsbFilesFile* out, char password[7
     }
     return 0;
 }
+
+bool UsbFilesClipboard(uint32_t* entry) {
+    uint32_t a = Be32(CLIPBOARD);
+    struct UsbFilesFile file;
+    if(!entry || a != FIRST_FILE || Be16(a + 0x44) != 0xcb || ReadRecord(a, &file, NULL)) {
+        return false;
+    }
+    *entry = a;
+    return true;
+}
 int UsbFilesRawCount(uint16_t app, uint16_t* count) {
     uint32_t table;
     return RawFolder(app, &table, count);
@@ -204,4 +214,22 @@ uint32_t UsbFilesFreeSlots(void) {
         --slots;
     }
     return slots;
+}
+
+/* Applet growth cannot consume reclaimable slack until native startup. Use
+ * actual unallocated tail here, so clearing new A5 never touches file bytes. */
+bool UsbFilesRamTail(uint32_t* used, uint32_t* limit, uint32_t* slot) {
+    uint32_t last = Be32(LAST_FILE), heap = Be32(HEAP_END);
+    if(last < FIRST_FILE || last > HEAP_START - STRIDE || (last - FIRST_FILE) % STRIDE ||
+       heap < HEAP_START || heap > RAM_END - 0x2800) {
+        return false;
+    }
+    uint32_t address = Be32(last), capacity = Be32(last + 12);
+    if(address < HEAP_START || address > heap || capacity > heap - address) {
+        return false;
+    }
+    *used = address + capacity;
+    *limit = heap;
+    *slot = HEAP_END;
+    return true;
 }

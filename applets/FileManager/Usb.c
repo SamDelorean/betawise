@@ -21,7 +21,9 @@ typedef uint32_t u32;
 #define IPENDING REG32(0xfffff310)
 
 /* All state belongs to the installed applet's ordinary A5 allocation. */
-static struct { u32 polls, i2c_errors, resets, setups, tx, rx, errors; } g_stats;
+static struct {
+    u32 polls, i2c_errors, resets, setups, tx, rx, errors;
+} g_stats;
 #define T g_stats
 static u8 g_active, g_ptp, g_writable;
 static bool g_raw, g_neo;
@@ -175,12 +177,19 @@ static u8 Last(u8 ep) {
     return Rd();
 }
 static void ClearFifo(u8 ep) {
-    if(g_neo) { UsbNeoClear(ep); return; }
+    if(g_neo) {
+        UsbNeoClear(ep);
+        return;
+    }
     Cmd(ep);
     Cmd(0xf2);
 }
 static void Transmit(u8 ep, const u8* p, u8 n) {
-    if(g_neo) { UsbNeoTransmit(ep, p, n); ++T.tx; return; }
+    if(g_neo) {
+        UsbNeoTransmit(ep, p, n);
+        ++T.tx;
+        return;
+    }
     Cmd(ep);
     Cmd(0xf0);
     Start();
@@ -194,7 +203,10 @@ static void Transmit(u8 ep, const u8* p, u8 n) {
     T.tx++;
 }
 static u8 Receive(u8 ep, u8* p) {
-    if(g_neo) { ++T.rx; return UsbNeoReceive(ep, p); }
+    if(g_neo) {
+        ++T.rx;
+        return UsbNeoReceive(ep, p);
+    }
     Cmd(ep);
     Cmd(0xf0);
     Start();
@@ -416,6 +428,10 @@ static void ControlPoll(void) {
             control_status = 2;
         }
     }
+}
+
+bool UsbTransferDrained(void) {
+    return !MtpHasOutput() && (!configuration || (!Full(4) && !Full(5)));
 }
 static void BulkPoll(void) {
     u8 p[64];

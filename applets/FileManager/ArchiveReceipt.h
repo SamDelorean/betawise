@@ -2,6 +2,7 @@
 #define FILE_MANAGER_ARCHIVE_RECEIPT_H
 #include <stdint.h>
 #include <stdbool.h>
+#define ARCHIVE_APPLET_KIND 0xf104u
 #define ARCHIVE_RECEIPT_BYTES 32u
 #define ARCHIVE_RECEIPT_AREA 8192u
 #define ARCHIVE_RECEIPT_MAGIC 0x46525031u

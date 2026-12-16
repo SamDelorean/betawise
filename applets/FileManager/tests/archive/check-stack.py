@@ -12,7 +12,7 @@ prefix = str(ROOT / "toolchain/build/install/bin/m68k-elf-")
 with tempfile.TemporaryDirectory(prefix="fm-codec-stack-") as temporary:
     out = Path(temporary)
     frames = {}
-    for name in ["ArchiveCodec", "ArchiveStore", "ArchiveFiles"]:
+    for name in ["ArchiveCodec", "ArchiveStore", "ArchiveFiles", "AppletInstall"]:
         obj = out / (name + ".o")
         subprocess.run(
             [
@@ -37,6 +37,19 @@ with tempfile.TemporaryDirectory(prefix="fm-codec-stack-") as temporary:
             assert kind in ["static", "dynamic,bounded"], line
             function = function.split(":")[-1].split(".")[0]
             frames[function] = int(bytes_)
+        if name == "AppletInstall":
+            symbols = subprocess.check_output(
+                [prefix + "nm", "-S", str(obj)], text=True
+            ).splitlines()
+            assert not any(
+                x.split()[-1] in ["malloc", "calloc", "realloc", "alloca"] for x in symbols
+            ), symbols
+            retained = sum(
+                int(x.split()[1], 16)
+                for x in symbols
+                if len(x.split()) == 4 and x.split()[2] in ["b", "B", "d", "D", "C"]
+            )
+            assert retained <= 768, retained
         if name == "ArchiveCodec":
             symbols = subprocess.check_output([prefix + "nm", str(obj)], text=True).splitlines()
             assert not any(
@@ -53,8 +66,16 @@ with tempfile.TemporaryDirectory(prefix="fm-codec-stack-") as temporary:
         ("ArchiveDecodeRead", 96),
         ("ArchiveStoreBackup", 1600),
         ("ArchiveFileRestore", 1400),
+        ("ValidateHeader", 640),
+        ("PublishInstallPlan", 1152),
+        ("AppletInstallWrite", 64),
+        ("AppletInstallFinish", 96),
+        ("AppletInstallRecover", 416),
     ]:
         assert frames[name] <= maximum, (name, frames[name], maximum)
     # BuildHuffmanCodes is noinline and returns before Emit can call a flash sink. The
     # 3.2 KiB tree is absent while the private 2 KiB RAM worker is live.
-    print("PASS codec transient-stack budgets; no writable globals or heap calls", frames)
+    print(
+        "PASS codec/installer stack budgets; bounded installer state, no codec globals or heap calls",
+        frames,
+    )

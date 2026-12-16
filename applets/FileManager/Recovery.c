@@ -160,7 +160,7 @@ static int32_t ValidatePlan(const RecoveryImage* plan, uint32_t address, bool st
        plan->ramFullInit != plan->ramInit - 2 ||
        !ContainsRange(0x400, 0x8000, plan->ramFullInit, 2) ||
        !ContainsRange(0x400, 0x8000, plan->ramProgress, 1) ||
-       !ContainsRange(0x400, 0x8000, plan->ramStartup, 2) || (plan->ramStartup & 1)) {
+       !ContainsRange(0x408, 0x8000, plan->ramStartup, 2) || (plan->ramStartup & 1)) {
         return RECOVERY_INVALID;
     }
     const RecoveryCatalog* catalog =
@@ -191,11 +191,20 @@ static int32_t ValidatePlan(const RecoveryImage* plan, uint32_t address, bool st
            extra->mirrorCount * sizeof(RecoveryMirror) >
                offset + extra->bytes - extra->mirrorOffset ||
            extra->metadataEnd < 0x400 || extra->metadataEnd > plan->ramEnd - 0x2800 ||
-           extra->originalStartup > 65535 || extra->action > RECOVERY_ACTION_ARCHIVE ||
+           extra->originalStartup > 65535 || extra->action > RECOVERY_ACTION_INSTALL ||
            (extra->action &&
-            (!extra->owner || extra->owner > 65535 || !extra->file || extra->file > 65535 ||
-             extra->file == 0xcb || !extra->serial || extra->extent > 0x80000 ||
-             plan->previousStartup != plan->managerId))) {
+            (!extra->owner || extra->owner > 65535 || plan->previousStartup != plan->managerId)) ||
+           (extra->action && extra->action != RECOVERY_ACTION_INSTALL &&
+            (!extra->file || extra->file > 65535 || extra->file == 0xcb || !extra->serial ||
+             extra->extent > 0x80000))) {
+            return RECOVERY_INVALID;
+        }
+        if(extra->action == RECOVERY_ACTION_INSTALL &&
+           ((extra->file & 1) || !ContainsRange(0x400, extra->metadataEnd, extra->file, 320) ||
+            (extra->serial & 1) ||
+            !ContainsRange(plan->ownedBegin, plan->ownedEnd, extra->serial, extra->extent) ||
+            extra->extent < 154 || (extra->semantic & 1) || extra->semantic < extra->metadataEnd ||
+            extra->semantic > plan->ramEnd - 0x2800)) {
             return RECOVERY_INVALID;
         }
         const RecoveryMirror* mirrors =
@@ -203,7 +212,7 @@ static int32_t ValidatePlan(const RecoveryImage* plan, uint32_t address, bool st
         for(unsigned i = 0; i < extra->mirrorCount; ++i) {
             if((mirrors[i].address & 1) ||
                !ContainsRange(0x400, extra->metadataEnd, mirrors[i].address, 72) ||
-               !mirrors[i].id || mirrors[i].id > 65535 || mirrors[i].id == 0xcb ||
+               !mirrors[i].id || mirrors[i].id > 65535 ||
                (i && mirrors[i].address <= mirrors[i - 1].address)) {
                 return RECOVERY_INVALID;
             }
@@ -360,6 +369,19 @@ __attribute__((section(".entry"))) int32_t RecoveryExecute(const RecoveryImage* 
                         (volatile uint32_t*)(uintptr_t)(mirrors[i].address + 36);
                     for(unsigned j = 0; j < 4; ++j) {
                         fields[j] = 0;
+                    }
+                }
+            }
+            if(extra && extra->action == RECOVERY_ACTION_INSTALL) {
+                volatile uint16_t* ids = (volatile uint16_t*)(uintptr_t)extra->file;
+                volatile uint32_t* flags = (volatile uint32_t*)(uintptr_t)(extra->file + 64);
+                volatile uint32_t* usage = (volatile uint32_t*)(uintptr_t)(extra->file + 192);
+                *(volatile uint32_t*)(uintptr_t)(plan->ramStartup - 8) = extra->semantic;
+                for(unsigned i = 0; i < plan->catalogCount; ++i) {
+                    if(catalog[i].id == extra->owner) {
+                        ids[i + 1] = extra->owner;
+                        flags[i + 1] = catalog[i].flags;
+                        usage[i + 1] = 0; /* SDK-style INSTALL admits no ROM file allocation. */
                     }
                 }
             }

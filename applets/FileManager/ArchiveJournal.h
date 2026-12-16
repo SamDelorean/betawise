@@ -20,5 +20,8 @@ int32_t ArchiveJournalPublish(ArchiveService* service, RecoveryImage* image, Jou
 int32_t ArchiveJournalIntent(void* service, uint32_t address, uint32_t bytes, uint32_t headerCRC,
                              uint32_t checksum, uint16_t owner, ArchiveProgress progress,
                              void* context);
+int32_t ArchiveJournalIntentKind(ArchiveService* service, uint32_t address, uint32_t bytes,
+                                 uint32_t headerCRC, uint32_t checksum, uint16_t kind,
+                                 uint16_t owner, ArchiveProgress progress, void* context);
 int32_t ArchiveJournalExtent(const ArchiveService* service, uint32_t address, uint32_t* end);
 #endif

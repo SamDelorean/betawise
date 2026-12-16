@@ -15,6 +15,8 @@ typedef struct {
 } Compaction;
 
 /* Read-only until the caller confirms. action zero is manual cleanup. */
+bool CompactionMirrors(ArchiveService* service, uint32_t metadataEnd, JournalSink sink,
+                       void* context, uint32_t* count);
 int32_t CompactionPrepare(Compaction* plan, ArchiveService* service, uint32_t action,
                           uint16_t owner, uint16_t file);
 int32_t CompactionPublish(Compaction* plan, ArchiveProgress progress, void* context);

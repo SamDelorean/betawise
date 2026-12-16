@@ -42,5 +42,6 @@ bool ArchiveReceiptRead(uint32_t address, uint32_t generation, uint32_t begin, u
     return !(receipt->address & 1) && !(receipt->bytes & 1) && receipt->bytes >= 140 &&
            receipt->address >= begin && receipt->address <= end &&
            receipt->bytes <= end - receipt->address &&
-           (receipt->kindOwner >> 16) == ARCHIVE_FILE_KIND;
+           ((receipt->kindOwner >> 16) == ARCHIVE_FILE_KIND ||
+            (receipt->kindOwner >> 16) == ARCHIVE_APPLET_KIND);
 }

@@ -26,7 +26,7 @@ or **X** to show read-only native exports. Reconnect after changing modes.
 Finish transfers and unplug before pressing **Esc** to browse locally.
 **U** returns to USB. See [USB support and tests](USB.md).
 
-The Files volume converts AlphaWord and BetaWriter documents to and from
+The **AlphaSmart Files** volume converts AlphaWord and BetaWriter documents to and from
 UTF-8 text or Markdown. **Replacing a RAM file deletes the old copy when
 reception starts.** An interrupted upload can leave an empty file.
 
@@ -39,6 +39,20 @@ native bytes and a JSON sidecar from the repository root, run
 python3 applets/FileManager/tools/unpack-archive.py backup.fma --directory recovered
 ```
 
+### Installing applets
+
+Press **A** on the USB screen, review the warning and complete recovery setup.
+Reconnect and copy one compatible `.OS3KApp` to **Applets**. The volume also
+supports readback. Uploads stream into flash and activate after verification.
+Activation restarts applets, keeps current files and clears undo and clipboard
+data. A verified upload can release undo data even if activation then fails.
+
+An interrupted upload stays hidden. If space runs out, leave USB, confirm
+cleanup and retry from the host. Images requesting initial file allocations
+and individual applet deletion are unsupported. Self-upgrades require the
+FileManager compatibility marker. See the [installation contract](../../research/flash-b3/applet-installation.md)
+and [native tests](tests/applet-install/README.md).
+
 ## Space and backups
 
 **I** shows free and total file RAM and applet flash, plus archive status.
@@ -49,7 +63,7 @@ Unknown capacities show a question mark. See [applet discovery](../../research/f
 SmallROM and reserves two journal banks and a scratch sector. An interrupted
 hook update may prevent normal boot. Opening File Manager does not install
 the hook. Vendor Manager erase or compaction can destroy backups and the
-workspace. Keep power connected and leave On/Off alone during writes.
+workspace. Do not turn off the device or remove batteries during writes.
 The AS3000 button can cut power even with interrupts masked.
 
 | View | Key | Action |

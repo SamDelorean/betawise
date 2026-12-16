@@ -5,6 +5,12 @@
 #include "ArchiveCodec.h"
 #include "Compaction.h"
 #include "UsbFiles.h"
+#include "AppletInstall.h"
+#ifndef INSTALL_PADDING
+#define INSTALL_PADDING 2
+#endif
+static volatile uint8_t InstallPadding[INSTALL_PADDING];
+static volatile uint32_t InitCookie;
 #define TEST_ID 0xa1f1
 APPLET_HEADER_BEGIN
     APPLET_ID(TEST_ID)
@@ -19,6 +25,14 @@ static ArchiveService Service;
 static uint32_t Phase, SourceEntry, SourceDataCRC, WitnessCRC, Published, BackupAddress;
 static uint16_t SourceId;
 static uint32_t Compressible;
+
+static uint32_t Memory32(uint32_t a) {
+    uint32_t v = 0;
+    for(unsigned i = 0; i < 4; ++i) {
+        v = v << 8 | UsbFilesMemoryByte(a + i);
+    }
+    return v;
+}
 
 static uint8_t Pattern(uint32_t offset) {
     if(Compressible == 1) {
@@ -39,6 +53,8 @@ static uint8_t Pattern(uint32_t offset) {
 
 static FileInfo_t SourceInfo;
 static void* BoundData;
+static void* ClipboardData;
+static uint32_t ClipboardLength, ClipboardCapacity, ClipboardPosition;
 static uint32_t BoundLength, BoundCapacity, BoundPosition;
 
 static volatile uint32_t* Mail(void) {
@@ -126,6 +142,10 @@ static int32_t Create(void) {
     }
     ((FileInfo_t*)(uintptr_t)entry)->saved_length = 512;
     SourceDataCRC = ArchiveMemoryCRC(SourceInfo.data_address, 131072);
+    if(!FileBindState(FILE_ID_CLIPBOARD, &ClipboardData, &ClipboardLength, &ClipboardCapacity,
+                      &ClipboardPosition)) {
+        return -116;
+    }
     return Witness();
 }
 
@@ -417,6 +437,14 @@ static __attribute__((noinline)) int32_t VerifyCompaction(void) {
     }
     n = (const FileInfo_t*)(uintptr_t)entry;
     uint32_t crc = 0xffffffff;
+    uint32_t clipboard;
+    if(!UsbFilesClipboard(&clipboard)) {
+        return -168;
+    }
+    const FileInfo_t* cb = (const FileInfo_t*)(uintptr_t)clipboard;
+    if(cb->data_address_mirror || cb->length_mirror || cb->capacity_mirror || cb->position_mirror) {
+        return -169;
+    }
     for(unsigned i = 0; i < 512; ++i) {
         crc = ArchiveCRCByte(crc, (i & 255) ^ 0x5a);
     }
@@ -461,9 +489,174 @@ static __attribute__((noinline)) int32_t LimitCompaction(void) {
     return status == COMPACTION_LIMIT ? 0 : -172;
 }
 
+static __attribute__((noinline)) int32_t VerifyInstallation(bool retired) {
+    if(InstallPadding[INSTALL_PADDING - 1]) {
+        return -180;
+    }
+    int32_t status = AppletInstallRecover();
+    if(status < 0 || (!retired && status != 1)) {
+        return status ? status : -181;
+    }
+    if(ArchiveServiceInspect(&Service)) {
+        return -182;
+    }
+    if(Service.store.records != 1 || Service.store.deleted != 1) {
+        return -183;
+    }
+    ArchiveRecord r;
+    if(!ArchiveStoreFind(&Service.store, 0, &r) || !ArchiveRecordVerify(&r)) {
+        return -184;
+    }
+    uint32_t app = AppletFindById(TEST_ID);
+    FileSetFolder(app, NULL);
+    uint32_t entry;
+    int32_t id = FileFindByTag(0x2d);
+    if(id <= 0 || ArchiveFileEntry(app, id, &entry)) {
+        return -185;
+    }
+    const FileInfo_t* n = (const FileInfo_t*)(uintptr_t)entry;
+    uint32_t crc = 0xffffffff;
+    for(unsigned i = 0; i < 65539; ++i) {
+        crc = ArchiveCRCByte(crc, 'A');
+    }
+    if(n->length != 65539 || n->saved_length != 65539 || n->position != 17 ||
+       strcmp(n->password, "secret") || ArchiveMemoryCRC(n->data_address, 65539) != ~crc ||
+       n->data_address_mirror || n->length_mirror || n->capacity_mirror || n->position_mirror) {
+        return -186;
+    }
+    uint32_t cb;
+    if(!UsbFilesClipboard(&cb)) {
+        return -187;
+    }
+    n = (const FileInfo_t*)(uintptr_t)cb;
+    if(n->length || n->data_address_mirror || n->length_mirror || n->capacity_mirror ||
+       n->position_mirror) {
+        return -188;
+    }
+    id = FileFindByTag(0x2e);
+    if(id <= 0 || ArchiveFileEntry(app, id, &entry)) {
+        return -189;
+    }
+    n = (const FileInfo_t*)(uintptr_t)entry;
+    crc = 0xffffffff;
+    for(unsigned i = 0; i < 512; ++i) {
+        crc = ArchiveCRCByte(crc, (i & 255) ^ 0x5a);
+    }
+    if(n->length != 64 || n->saved_length != 64 || ArchiveMemoryCRC(n->data_address, 512) != ~crc) {
+        return -190;
+    }
+    return 0;
+}
+
 void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
     *result = 0;
+    if(message == MSG_INIT) {
+        InitCookie = 0xabc00000 | ((const volatile AppletHeader_t*)&__header)->id;
+        return;
+    }
     uint32_t request = (uint32_t)message & 0x00ffffff;
+    if(request >= 0xfa && request <= 0xfe) {
+        int32_t status = 0;
+        if(request == 0xfa) {
+            InstallPadding[INSTALL_PADDING - 1] = 0xa5;
+            status = StageCompaction();
+            if(!status) {
+                status = AppletInstallEnable(true);
+            }
+        } else if(request == 0xfb) {
+            uint32_t handle;
+            status = AppletInstallBegin(param, &handle);
+            Mail()[2] = handle & ~APPLET_USB_HANDLE;
+        } else if(request == 0xfc) {
+            status = AppletInstallWrite((const uint8_t*)Mail() + 0x400, param);
+        } else if(request == 0xfd) {
+            if(param) {
+                AppletInstallRestart();
+            } else {
+                status = AppletInstallFinish();
+            }
+        } else {
+            status = VerifyInstallation(param != 0);
+        }
+        Mail()[1] = status;
+        Mail()[0] = 0x41524348;
+        return;
+    }
+    if(request == 0xf6) {
+        uint32_t hw = 0;
+        CallSysInt(0, SYS_INT_GET_HW_LEVEL, &hw);
+        UsbFilesSetNeo(hw == 2);
+        uint32_t used, heap, slot;
+        bool valid = UsbFilesRamTail(&used, &heap, &slot);
+        uint32_t expected = slot == 0x35de ? 0x7d800 : 0x3d800;
+        uint32_t directory = slot == 0x35de ? 0xe0a : 0xd82;
+        for(unsigned i = 1; i < 32; ++i) {
+            uint32_t a = Memory32(directory + i * 4);
+            if(a) {
+                expected -= Memory32(a + 8);
+            }
+            if(a && (Memory32(a + 20) >> 16) == param) {
+                uint32_t ids = directory + (hw == 2 ? 136 : 128);
+                if((Memory32(ids + i * 2) >> 16) != param ||
+                   Memory32(ids + 64 + i * 4) != Memory32(a + 16) || Memory32(ids + 192 + i * 4)) {
+                    valid = false;
+                }
+            }
+        }
+        int32_t status =
+            InitCookie == (0xabc00000u | param) && valid && heap == expected && used <= heap ? 0
+                                                                                             : -191;
+        if(!status && param == 0xb123) {
+            FileClose();
+            FileSetFolder(AppletFindById(param), NULL);
+            int32_t id = FileCreate(0, "Installed child", 0, 512);
+            uint32_t entry;
+            static const char text[] = "New folder works";
+            if(id <= 0 ||
+               FileWriteBuffer(id, text, sizeof text, FILE_WRITE_APPEND) != sizeof text ||
+               FileAccessTag(id, 0x31, NULL) ||
+               ArchiveFileEntry(AppletFindById(param), id, &entry)) {
+                status = -194;
+            } else {
+                const FileInfo_t* n = (const FileInfo_t*)(uintptr_t)entry;
+                if(n->length != sizeof text || ArchiveMemoryCRC(n->data_address, sizeof text) !=
+                                                   ArchiveCRC(text, sizeof text)) {
+                    status = -195;
+                }
+            }
+        }
+        Mail()[1] = status;
+        return;
+    }
+    if(request == 0xf8) {
+        int32_t status = AppletInstallRecover();
+        uint32_t entry;
+        if(!status) {
+            status = ArchiveServiceInspect(&Service);
+        }
+        FileSetFolder(AppletFindById(TEST_ID), NULL);
+        int32_t id = FileFindByTag(0x2d);
+        if(!status && (id <= 0 || ArchiveFileEntry(AppletFindById(TEST_ID), id, &entry))) {
+            status = -192;
+        }
+        if(!status) {
+            const FileInfo_t* n = (const FileInfo_t*)(uintptr_t)entry;
+            uint32_t crc = 0xffffffff;
+            for(unsigned i = 0; i < 65539; ++i) {
+                crc = ArchiveCRCByte(crc, 'A');
+            }
+            if(InstallPadding[INSTALL_PADDING - 1] != 0xa5 || n->length != 65539 ||
+               n->saved_length != (param ? 65539u : 131072u) ||
+               ArchiveMemoryCRC(n->data_address, param ? 65539 : 131072) !=
+                   (param ? ~crc : SourceDataCRC) ||
+               !n->data_address_mirror || Service.store.records != 1 ||
+               Service.store.deleted != 1) {
+                status = -193;
+            }
+        }
+        Mail()[1] = status;
+        return;
+    }
     if(request == 0xf9) {
         Mail()[1] = LimitCompaction();
         Mail()[0] = 0x41524348;

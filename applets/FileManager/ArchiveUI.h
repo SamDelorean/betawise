@@ -2,6 +2,7 @@
 #define FILE_MANAGER_ARCHIVE_UI_H
 #include <stdint.h>
 #include <stdbool.h>
+bool ArchiveUIAppletMode(const bool* active);
 void ArchiveUIReset(void);
 uint32_t ArchiveUIEpoch(void);
 void ArchiveUIBackup(uint16_t applet, uint16_t id, bool move, const bool* active);

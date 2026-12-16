@@ -24,6 +24,9 @@ struct UsbFilesFile {
 int UsbFilesFolder(uint16_t app, struct UsbFilesFolder* out);
 int UsbFilesFile(uint16_t app, uint16_t index, struct UsbFilesFile* out);
 /* Unfiltered records for collision checks, including protected files. */
+/* Validated global clipboard descriptor, separate from ordinary folders. */
+bool UsbFilesRamTail(uint32_t* used, uint32_t* limit, uint32_t* slot);
+bool UsbFilesClipboard(uint32_t* entry);
 int UsbFilesRawCount(uint16_t app, uint16_t* count);
 int UsbFilesRawFile(uint16_t app, uint16_t index, struct UsbFilesFile* out, char password[7]);
 uint8_t UsbFilesNameByte(const struct UsbFilesName* name, uint16_t index);

@@ -1,6 +1,7 @@
 #ifndef USB_TEST_OS3K_H
 #define USB_TEST_OS3K_H
 #include <stdint.h>
+#define FILE_LENGTH_SNAPSHOT_ALL (-4)
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>

@@ -194,8 +194,12 @@ typedef struct {
     uint8_t count[32], next[32];
 } Folders;
 
-static bool FolderMatches(Compaction* plan, unsigned app, uint32_t table, uint16_t count) {
-    if(!Read32(plan->service->firmware.directory + app * 4)) {
+static bool FolderMatches(ArchiveService* service, uint32_t metadataEnd, unsigned app,
+                          uint32_t table, uint16_t count) {
+    if(!count) {
+        return true; /* resource/empty applets need no file-folder selection */
+    }
+    if(!Read32(service->firmware.directory + app * 4)) {
         return true; /* orphaned files remain opaque */
     }
     int32_t previous = FileSetFolder(app, NULL);
@@ -216,7 +220,7 @@ static bool FolderMatches(Compaction* plan, unsigned app, uint32_t table, uint16
                 continue;
             }
             uintptr_t name = (uintptr_t)FileAccessName(id, NULL, 0);
-            if(name < 52 || name > plan->extra.metadataEnd - 20 || Read16(name + 16) != id) {
+            if(name < 52 || name > metadataEnd - 20 || Read16(name + 16) != id) {
                 break;
             }
             uint32_t descriptor = name - 52;
@@ -232,7 +236,8 @@ static bool FolderMatches(Compaction* plan, unsigned app, uint32_t table, uint16
     return valid && found == ordinary;
 }
 
-static bool Mirrors(Compaction* plan, JournalSink sink, void* context, uint32_t* count) {
+bool CompactionMirrors(ArchiveService* service, uint32_t metadataEnd, JournalSink sink,
+                       void* context, uint32_t* count) {
     Folders folders = {0};
     for(unsigned app = 1; app < 32; ++app) {
         struct UsbFilesFolder folder;
@@ -240,19 +245,25 @@ static bool Mirrors(Compaction* plan, JournalSink sink, void* context, uint32_t*
         if(UsbFilesFolder(app, &folder) || UsbFilesRawCount(app, &n) || n > 255) {
             return false;
         }
-        if(n &&
-           (folder.table < 0x400 || (folder.table & 1) || folder.table > plan->extra.metadataEnd ||
-            (uint32_t)n * 72 > plan->extra.metadataEnd - folder.table)) {
+        if(n && (folder.table < 0x400 || (folder.table & 1) || folder.table > metadataEnd ||
+                 (uint32_t)n * 72 > metadataEnd - folder.table)) {
             return false;
         }
-        if(!FolderMatches(plan, app, folder.table, n)) {
+        if(!FolderMatches(service, metadataEnd, app, folder.table, n)) {
             return false;
         }
         folders.table[app] = folder.table;
         folders.count[app] = n;
     }
     uint32_t previous = 0;
-    *count = 0;
+    if(!UsbFilesClipboard(&previous) || previous > metadataEnd - 72) {
+        return false;
+    }
+    RecoveryMirror clipboard = {previous, FILE_ID_CLIPBOARD};
+    *count = 1;
+    if(sink && !ArchiveJournalWords(&clipboard, sizeof clipboard, sink, context)) {
+        return false;
+    }
     for(;;) {
         unsigned app = 0;
         uint32_t address = 0xffffffff;
@@ -270,14 +281,16 @@ static bool Mirrors(Compaction* plan, JournalSink sink, void* context, uint32_t*
         }
         struct UsbFilesFile file;
         char password[7];
-        if(UsbFilesRawFile(app, folders.next[app]++, &file, password) || address <= previous ||
-           !file.id) {
+        if(UsbFilesRawFile(app, folders.next[app]++, &file, password) || !file.id) {
             return false;
         }
-        previous = address;
         if(file.id == FILE_ID_CLIPBOARD) {
             continue;
         }
+        if(address <= previous) {
+            return false;
+        }
+        previous = address;
         RecoveryMirror mirror = {address, file.id};
         ++*count;
         if(sink && !ArchiveJournalWords(&mirror, sizeof mirror, sink, context)) {
@@ -409,7 +422,7 @@ int32_t CompactionPrepare(Compaction* plan, ArchiveService* service, uint32_t ac
                                plan->image.catalogCount * sizeof(RecoveryCatalog) +
                                sizeof(RecoveryExtra);
     uint32_t mirrors;
-    if(!Mirrors(plan, NULL, NULL, &mirrors)) {
+    if(!CompactionMirrors(service, plan->extra.metadataEnd, NULL, NULL, &mirrors)) {
         return COMPACTION_CHANGED;
     }
     if(mirrors > 4096) {
@@ -467,7 +480,8 @@ static bool EmitCompactionPlan(void* context, const RecoveryImage* image, Journa
            ArchiveJournalWords(plan->catalog, image->catalogCount * sizeof(RecoveryCatalog), sink,
                                output) &&
            ArchiveJournalWords(&plan->extra, sizeof plan->extra, sink, output) &&
-           Mirrors(plan, sink, output, &count) && count == plan->extra.mirrorCount;
+           CompactionMirrors(plan->service, plan->extra.metadataEnd, sink, output, &count) &&
+           count == plan->extra.mirrorCount;
 }
 
 int32_t CompactionPublish(Compaction* plan, ArchiveProgress progress, void* context) {
@@ -505,7 +519,8 @@ const RecoveryImage* CompactionPending(ArchiveService* service, const RecoveryEx
         return NULL;
     }
     const RecoveryExtra* extension = ArchiveJournalExtra(plan);
-    if(!extension || !extension->action) {
+    if(!extension || (extension->action != RECOVERY_ACTION_BACKUP &&
+                      extension->action != RECOVERY_ACTION_ARCHIVE)) {
         return NULL;
     }
     if(extra) {

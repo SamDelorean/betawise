@@ -324,7 +324,9 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
             assert nor.read_bytes() == flash, "USB export changed NOR"
             rom = (roms/'os3kneorom.os3kos').read_bytes()
             usb_title = ('PTP' if personality == 'p' else 'MTP')+' file transfer '+('(read/write)' if access == 'w' else '(read only)')
-            usb_footer = ('M:MTP' if personality == 'p' else 'P:PTP')+' R/W:access X:raw Esc:files'
+            usb_footer = (
+                "M:MTP" if personality == "p" else "P:PTP"
+            ) + " R/W:access X:raw A:apps Esc:files"
             entries = ['File Manager', 'Text codec fixture'] + [f'List fixture {i}' for i in range(1, 6)]
 
             def Capacity(name):

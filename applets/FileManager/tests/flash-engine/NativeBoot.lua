@@ -97,6 +97,9 @@ local function Key(name, pressed)
             R = { 13, 8 },
             N = { 15, 0x80 },
             I = { 0, 8 },
+            A = { 12, 4 },
+            Enter = { 9, 0x40 },
+            Escape = { 4, 0x80 },
         }
         local k = assert(mapping[name], name)
         for _, f in pairs(machine.ioport.ports[":COL." .. k[1]].fields) do

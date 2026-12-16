@@ -91,8 +91,10 @@ def Build(out):
         for line in symbols.splitlines()
     ), symbols
     subprocess.run([prefix + "objcopy", "-O", "binary", str(elf), str(binary)], check=True)
+    # The immutable loader reserves 8 KiB: keep 1 KiB capsule stack and
+    # 128 bytes above the loader stack marker. It rechecks actual SP at runtime.
     size = binary.stat().st_size
-    assert size <= 6900 and not size & 1
+    assert size <= 8192 - 1024 - 128 and not size & 1
     (out / "RecoveryBlob.h").write_text(
         "#ifndef FILE_MANAGER_RECOVERY_BLOB_H\n#define FILE_MANAGER_RECOVERY_BLOB_H\nstatic const unsigned char RecoveryBlob[] = {"
         + ",".join("0x%02x" % b for b in binary.read_bytes())

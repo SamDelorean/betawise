@@ -356,11 +356,13 @@ static int32_t FindReceiptLog(const ArchiveService* service, uint32_t* base, uin
     return 0;
 }
 
-int32_t ArchiveJournalIntent(void* serviceContext, uint32_t address, uint32_t bytes,
-                             uint32_t headerCRC, uint32_t checksum, uint16_t owner,
-                             ArchiveProgress progress, void* context) {
-    ArchiveService* service = serviceContext;
+int32_t ArchiveJournalIntentKind(ArchiveService* service, uint32_t address, uint32_t bytes,
+                                 uint32_t headerCRC, uint32_t checksum, uint16_t kind,
+                                 uint16_t owner, ArchiveProgress progress, void* context) {
     uint32_t base, generation;
+    if(kind != ARCHIVE_FILE_KIND && kind != ARCHIVE_APPLET_KIND) {
+        return ARCHIVE_JOURNAL_INVALID;
+    }
     if(service->store.readOnly) {
         return ARCHIVE_STORE_READ_ONLY;
     }
@@ -382,7 +384,7 @@ int32_t ArchiveJournalIntent(void* serviceContext, uint32_t address, uint32_t by
                 continue;
             }
             ArchiveReceipt r = {generation, address,  bytes,
-                                headerCRC,  checksum, (uint32_t)ARCHIVE_FILE_KIND << 16 | owner};
+                                headerCRC,  checksum, (uint32_t)kind << 16 | owner};
             uint8_t wire[32] __attribute__((aligned(2)));
             ArchiveReceiptBuild(wire, &r);
             FlashDevice device = service->identity.device;
@@ -425,4 +427,11 @@ int32_t ArchiveJournalExtent(const ArchiveService* service, uint32_t address, ui
         }
     }
     return found ? 0 : ARCHIVE_RECORD_OTHER;
+}
+
+int32_t ArchiveJournalIntent(void* service, uint32_t address, uint32_t bytes, uint32_t headerCRC,
+                             uint32_t checksum, uint16_t owner, ArchiveProgress progress,
+                             void* context) {
+    return ArchiveJournalIntentKind(service, address, bytes, headerCRC, checksum, ARCHIVE_FILE_KIND,
+                                    owner, progress, context);
 }

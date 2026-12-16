@@ -68,7 +68,11 @@ class Peer:
         if payload is not None:
             self.Send(Container(2, code, self.tid, payload))
         result = self.Drain()
-        assert result[-1][:3] == (3, want, self.tid), (hex(code), result)
+        assert result[-1][:3] == (3, want, self.tid), (
+            hex(code),
+            result,
+            self.lib.AppletInstallLastError(),
+        )
         return result
 
 
@@ -85,7 +89,13 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
             "-fPIC",
             "-DASFS_HOST",
             "-DAPPLET_WALK_HOST",
+            "-DAPPLET_INSTALL_HOST",
+            "-DARCHIVE_STORE_HOST",
+            "-DFLASH_ENGINE_HOST",
             "-I" + str(HERE / "stubs"),
+            str(APP / "AppletInstall.c"),
+            str(APP / "ArchiveStore.c"),
+            str(APP / "FlashEngine.c"),
             str(APP / "ArchiveUsb.c"),
             str(APP / "ArchiveRecord.c"),
             str(APP / "ArchiveCodec.c"),
@@ -412,4 +422,235 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
     peer.Op(0x1007, [0x20001, 0, 0x10001], want=0x201A)
     print(
         "PASS 1000 archive handles: sequential cursor, repeated enumeration and storage-parent isolation"
+    )
+
+    from AppletFixtures import Image
+
+    lib.FixtureFlashByte.argtypes = [ctypes.c_uint32]
+    lib.FixtureFlashByte.restype = ctypes.c_uint8
+
+    def Flash(a, n):
+        return bytes(lib.FixtureFlashByte(a + i) for i in range(n))
+
+    def InstallPeer(ptp=0, writable=1):
+        lib.MtpForget()
+        lib.FixtureInstallInit()
+        lib.FixtureInstallAccess(ptp, writable)
+        assert lib.MtpInit() == 0
+        peer = Peer(lib)
+        peer.Op(0x1002, [11])
+        return peer
+
+    def InstallInfo(name, size):
+        data = bytearray(ObjectInfo(name, size))
+        struct.pack_into("<I", data, 0, 0x30001)
+        return bytes(data)
+
+    for ptp in [0, 1]:
+        for writable in [0, 1]:
+            peer = InstallPeer(ptp, writable)
+            assert struct.unpack("<2I", peer.Op(0x1004)[0][3]) == (1, 0x10001)
+            peer.Op(0x1005, [0x30001], want=0x2008)
+            assert lib.AppletInstallEnable(1) == 0
+            assert struct.unpack("<3I", peer.Op(0x1004)[0][3]) == (2, 0x10001, 0x30001)
+            info = peer.Op(0x1005, [0x30001])[0][3]
+            assert struct.unpack_from("<HHHQQI", info) == (
+                3,
+                2,
+                0 if writable else 1,
+                0x58000,
+                0x57000 if writable else 0,
+                0xFFFFFFFF,
+            )
+            old = 0x40408000
+            metadata = peer.Op(0x1008, [old])[0][3]
+            assert struct.unpack_from("<IHHI", metadata) == (0x30001, 0x3000, 1, 4096)
+            assert peer.Op(0x1009, [old])[0][3] == Flash(0x408000, 4096)
+            peer.Op(0x100B, [old], want=0x200F if writable else 0x2005)
+            if not writable:
+                peer.Op(0x100C, [0x30001, 0], want=0x2005)
+                continue
+            image = Image()
+            response = peer.Op(0x100C, [0x30001, 0], InstallInfo("Child.OS3KApp", len(image)))[-1][
+                3
+            ]
+            storage, parent, h = struct.unpack("<3I", response)
+            assert (storage, parent, h) == (0x30001, 0, 0x40409000)
+            peer.Op(0x100D, payload=image)
+            assert lib.FixtureInstallIntents() == 1 and lib.AppletInstallPending()
+            assert (
+                Flash(0x409000, 4) == b"\xff" * 4 and Flash(0x409004, len(image) - 4) == image[4:]
+            )
+            assert peer.Op(0x1009, [h])[0][3] == image
+            for op, args in [(0x100B, [1]), (0x100C, [0x10001, 0x10001]), (0x100D, [])]:
+                peer.Op(op, args, want=0x2019)
+            # Independent application of the published sector/part plan checks
+            # literal placement, complete-sector CRCs and native catalog order.
+            before = Flash(0x400000, 0x100000)
+            lib.FixtureApplyInstall()
+            after = Flash(0x400000, 0x100000)
+            expected = bytearray(before)
+            expected[0x9000:0x9004] = image[:4]
+            assert after == expected
+            lib.MtpForget()
+            assert lib.AppletInstallRecover() == 1
+            assert lib.AppletInstallEnable(1) == 0
+            assert lib.MtpInit() == 0
+            peer = Peer(lib)
+            peer.Op(0x1002, [12])
+            assert peer.Op(0x1009, [h])[0][3] == image
+    # A replacement must retain its logical folder index. The old physical
+    # image survives until activation, and only its high flag byte changes.
+    peer = InstallPeer()
+    assert lib.AppletInstallEnable(1) == 0
+    image = Image(0xA1F1, 8192, 2048, True)
+    peer.Op(0x100C, [0x30001, 0], InstallInfo("FileManager.OS3KApp", len(image)))
+    peer.Op(0x100D, payload=image)
+    assert Flash(0x408010, 1) == b"\xff"
+    before = Flash(0x400000, 0x100000)
+    lib.FixtureApplyInstall()
+    after = Flash(0x400000, 0x100000)
+    expected = bytearray(before)
+    expected[0x9000:0x9004] = image[:4]
+    expected[0x8010] = 254
+    assert after == expected
+    lib.MtpForget()
+    assert lib.AppletInstallRecover() == 1
+    print(
+        "PASS applet USB append/replacement: opt-in, both personalities/access modes, provisional readback, busy freeze, exact header patches and logical catalog"
+    )
+
+    # Admission is tested separately from the packet parser. No input-sized
+    # allocation is used, and a failed header must poison further writes.
+    lib.AppletInstallBegin.argtypes = [ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)]
+    lib.AppletInstallWrite.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
+    lib.FixtureInstallBytes.argtypes = [ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32]
+
+    def BeginImage(image):
+        handle = ctypes.c_uint32()
+        assert lib.AppletInstallBegin(len(image), ctypes.byref(handle)) == 0
+        return handle.value
+
+    bad = []
+    for offset, fmt, value in [
+        (0, "I", 0),
+        (4, "I", 4098),
+        (8, "I", 1025),
+        (8, "I", 0x40000),
+        (12, "I", 135),
+        (12, "I", 4094),
+        (16, "I", 0xFE000040),
+        (20, "H", 0),
+        (20, "H", 0xF100),
+        (22, "B", 2),
+        (23, "B", 1),
+        (128, "I", 512),
+        (132, "I", 0),
+        (132, "I", 149),
+        (132, "I", 4092),
+    ]:
+        image = bytearray(Image())
+        struct.pack_into(">" + fmt, image, offset, value)
+        bad.append((offset, bytes(image)))
+    for label, image in bad:
+        InstallPeer()
+        assert lib.AppletInstallEnable(1) == 0
+        BeginImage(image)
+        before = Flash(0x408000, 0x58000)
+        assert lib.AppletInstallWrite(image, 136) < 0, label
+        assert lib.FixtureInstallWrites() == lib.FixtureInstallIntents() == 0, label
+        assert lib.AppletInstallWrite(image[136:], len(image) - 136) < 0
+        assert Flash(0x408000, 0x58000) == before and not lib.AppletInstallPending()
+    for stage in [0, 1, 135, 136, 257, 4095]:
+        InstallPeer()
+        assert lib.AppletInstallEnable(1) == 0
+        image = Image()
+        BeginImage(image)
+        if stage:
+            assert lib.AppletInstallWrite(image, stage) == 0
+        assert lib.AppletInstallFinish() < 0 and not lib.AppletInstallPending()
+        assert Flash(0x409000, 4) == b"\xff" * 4 and Flash(0x408010, 1) == b"\xff"
+        lib.AppletInstallAbort()
+        assert bool(lib.AppletInstallNeedsCompact()) == (stage >= 136)
+    for image in [Image(0xA1F1), Image()[:-4] + b"bad!"]:
+        InstallPeer()
+        assert lib.AppletInstallEnable(1) == 0
+        BeginImage(image)
+        assert lib.AppletInstallWrite(image, len(image)) == 0
+        assert lib.AppletInstallFinish() < 0 and not lib.AppletInstallPending()
+        assert Flash(0x409000, 4) == b"\xff" * 4 and Flash(0x408010, 1) == b"\xff"
+    InstallPeer()
+    assert lib.AppletInstallEnable(1) == 0
+    lib.FixtureFreeBudget(0)
+    image = Image()
+    BeginImage(image)
+    assert lib.AppletInstallWrite(image, 136) < 0
+    assert lib.FixtureInstallIntents() == 0
+    InstallPeer()
+    lib.FixtureInstallSlots(31)
+    assert lib.AppletInstallEnable(1) == 0
+    image = Image()
+    BeginImage(image)
+    assert lib.AppletInstallWrite(image, 136) < 0
+    assert lib.FixtureInstallIntents() == 0
+    # An upgrade at the slot limit is still admissible.
+    image = Image(0xA1F1, 4096, 256, True)
+    BeginImage(image)
+    assert lib.AppletInstallWrite(image, len(image)) == 0 and lib.AppletInstallFinish() == 0
+    InstallPeer()
+    assert lib.AppletInstallEnable(1) == 0
+    handle = ctypes.c_uint32()
+    for size in [0, 153, 155, 0x58000]:
+        assert lib.AppletInstallBegin(size, ctypes.byref(handle)) < 0
+    assert lib.AppletInstallNeedsCompact() and lib.FixtureInstallWrites() == 0
+    # Large direct streams exceed free RAM while using only bounded chunks.
+    InstallPeer()
+    assert lib.AppletInstallEnable(1) == 0
+    image = Image(size=256 * 1024)
+    BeginImage(image)
+    for i in range(0, len(image), 113):
+        assert lib.AppletInstallWrite(image[i : i + 113], min(113, len(image) - i)) == 0
+    assert lib.AppletInstallFinish() == 0 and lib.AppletInstallPending()
+    assert Flash(0x409004, len(image) - 4) == image[4:]
+    print(
+        "PASS applet admission: malformed headers/footer, incompatible self upgrade, partial uploads, poisoned writers, RAM/slot/full limits and oversized streaming"
+    )
+
+    for size, steps in [(0x17FFE, 2), (0x37FFE, 3)]:
+        InstallPeer()
+        lib.FixtureInstallBytes(0x408004, struct.pack(">I", size), 4)
+        lib.FixtureInstallBytes(0x408000 + size - 4, bytes.fromhex("cafefeed"), 4)
+        assert lib.AppletInstallEnable(1) == 0
+        image = Image(0xA1F1, 4096, 256, True)
+        h = BeginImage(image)
+        for i in range(0, len(image), 127):
+            assert lib.AppletInstallWrite(image[i : i + 127], min(127, len(image) - i)) == 0
+        assert lib.AppletInstallFinish() == 0 and lib.FixturePlanWord(36) == steps
+        before = Flash(0x400000, 0x100000)
+        lib.FixtureApplyInstall()
+        after = Flash(0x400000, 0x100000)
+        expected = bytearray(before)
+        a = (h & ~0x40000000) - 0x400000
+        expected[a : a + 4] = image[:4]
+        expected[0x8010] = 254
+        assert after == expected, "sector-boundary activation damaged unrelated bytes"
+    InstallPeer()
+    assert lib.AppletInstallEnable(1) == 0
+    image = Image()
+    BeginImage(image)
+    lib.FixtureInstallFault()
+    assert lib.AppletInstallWrite(image, 136) < 0
+    assert (
+        not lib.AppletInstallPending() and lib.AppletInstallWrite(image[136:], len(image) - 136) < 0
+    )
+    assert Flash(0x409000, 4) == b"\xff" * 4 and Flash(0x408010, 1) == b"\xff"
+    # The native footer may precede a two-byte alignment pad.
+    InstallPeer()
+    assert lib.AppletInstallEnable(1) == 0
+    image = bytearray(Image())
+    image[-6:] = bytes.fromhex("cafefeedffff")
+    BeginImage(image)
+    assert lib.AppletInstallWrite(bytes(image), len(image)) == 0 and lib.AppletInstallFinish() == 0
+    print(
+        "PASS applet boundary/error cases: split magic, three sectors, alternate footer and poisoned flash failure"
     )
