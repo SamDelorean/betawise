@@ -1,4 +1,5 @@
 #include "os3k.h"
+#include "os3k_applet_internal.h"
 #include "ArchiveService.h"
 #include "ArchiveFiles.h"
 #include "ArchiveUI.h"
@@ -585,7 +586,9 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
     if(request == 0xf6) {
         uint32_t hw = 0;
         CallSysInt(0, SYS_INT_GET_HW_LEVEL, &hw);
-        UsbFilesSetNeo(hw == 2);
+        UsbLayout layout;
+        if(!UsbLayoutDiscover(hw, (uintptr_t)_OS3K_AppletDirectory(), &layout)) return;
+        UsbFilesBind(&layout);
         uint32_t used, heap, slot;
         bool valid = UsbFilesRamTail(&used, &heap, &slot);
         uint32_t expected = slot == 0x35de ? 0x7d800 : 0x3d800;

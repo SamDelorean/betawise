@@ -10,14 +10,15 @@ path; it did not constitute an installed FileManager transfer test.
 Neo System 3.15, hardware level 2, ISP1763 backend (RAM board selector 041A must
 not be 2). The main package SHA256 is
 `32fe55bb50c1b58326bd303f14973b8402ddf8bf6662b210e4d5e9f931c7e6c0`.
-The runtime FNV-1a guard is CEF5154A over 410000..46FFFF; silicon ID must be
-00176320. Older-controller boards and other ROM revisions are rejected before
-takeover. This qualification does not establish physical Neo USB acceptance.
+The runtime checks the native file layout, IRQ5 wrapper, callback
+registration and board dispatch. The ISP1763 silicon ID must be 00176320.
+Older-controller boards remain unsupported. Other ROMs require compatible
+interfaces. Physical Neo USB acceptance is still outstanding.
 Some earlier experiment labels said 3.21; this package is the reviewed 3.15
 image used by the deterministic Neo acceptance harness.
 
 The applet saves the callback at 48B6 under IPL7, accepts only NULL or the stock
-41FF82 callback, and installs an 18-byte RAM thunk. The thunk saves A5, establishes
+callback (41FF82 on the reviewed image), and installs an 18-byte RAM thunk. The thunk saves A5, establishes
 the owning applet's A5, calls its IRQ body, restores A5 and returns with RTS.
 The ROM IRQ5 wrapper at 4203C4 supplies the interrupt frame/RTE. The IRQ body
 only acknowledges and queues controller events; foreground code performs all

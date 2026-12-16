@@ -18,7 +18,9 @@ ROOT = APP.parents[1]
 WS = ROOT.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--roms", action="store_true")
+parser.add_argument("--all-roms", action="store_true", help="Include private intermediate Neo packages")
 args = parser.parse_args()
+args.roms |= args.all_roms
 catalog = runpy.run_path(str(HERE / "check-catalog.py"))
 Device = catalog["Device"]
 Identity = catalog["Identity"]
@@ -98,11 +100,13 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
                     "FlashEngine.c",
                     "FlashCatalog.c",
                     "AppletWalk.c",
+                    "UsbLayout.c",
                     "FirmwareDiscovery.c",
                     "BootstrapInstall.c",
                 ]
             ],
             str(out / "Stub.c"),
+            *globals().get("extra_sources", []),
             "-o",
             str(so),
         ],
@@ -145,11 +149,26 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
         if args.roms
         else {}
     )
+    if args.all_roms:
+        for r in json.loads((ROOT / "research/syscalls/display/rasterop-discovery/intermediate-roms.json").read_text()):
+            inventory.append(r)
+            smalls[r["name"]] = {"path": r["small_path"], "sha256": r["small_sha256"]}
+    # Independent operand expectations for each fixture. None link into the applet.
+    profiles = {
+        "as3000": (0xd82, 0xf42, 0x4226, 0),
+        "neo_3_01": (0xdda, 0xf9a, 0x4360, 0),
+        "neo_3_2": (0xdda, 0xf9a, 0x4360, 0),
+        "neo_3_4": (0xde6, 0xfae, 0x4374, 0xe66),
+        "neo_3_7": (0xde6, 0xfae, 0x4374, 0xe66),
+        "neo_3_8_sc": (0xe08, 0xfd0, 0x43ea, 0xe88),
+        "neo_3_15": (0xe0a, 0xfd2, 0x48b6, 0xe8a),
+    }
     for r in inventory:
         C.memset(C.addressof(memory), 255, len(memory))
         neo = r["name"] != "as3000"
-        new = r["name"] == "neo_3_15"
-        directory = 0xE0A if new else 0xDDA if neo else 0xD82
+        directory, folders, slot, globals_base = profiles[r["name"]]
+        new = bool(globals_base)
+        isp = r["name"] == "neo_3_15"
         if args.roms:
             data = (WS / r["path"]).read_bytes()
             assert hashlib.sha256(data).hexdigest() == r["sha256"]
@@ -162,7 +181,9 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
                 if not address and not length:
                     break
                 Put(address, data[cursor : cursor + length])
-                cursor += length
+                cursor += (length + 1023) & ~1023 if neo else length
+            handler = data.index(bytes.fromhex("206f0002301002800000"))
+            U32(0x28, r["base"] + handler)
             system = r["base"] + int.from_bytes(data[0x48:0x4C], "big")
         else:
             # Deliberately shifted code/data locations: the locator must derive
@@ -271,8 +292,11 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
             )
         U32(directory, system)
         if new:
-            U32(0xE8A, 0x470000)
-            U32(0xE8E, 0x800000)
+            start = r["base"] + int.from_bytes(data[0x54:0x58], "big") if args.roms else 0x470000
+            if args.roms:
+                assert struct.pack(">HII", 0x23fc, start, globals_base) in data
+            U32(globals_base, start)
+            U32(globals_base + 4, 0x800000)
         identity = Identity()
         assert (
             code.FlashCatalogLegacy(
@@ -290,7 +314,72 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
             assert code.FlashCatalogLegacy(1, 0x2249, 2, 0, 0x80000, C.byref(identity)) == 0
         result = Firmware()
         ok = code.FirmwareDiscover(C.byref(identity.device), directory, C.byref(result))
-        assert ok, r["name"]
+        external_hook = r["name"] == "neo_3_8_sc"
+        assert ok == (not external_hook), r["name"]
+        if args.roms:
+            class UsbLayout(C.Structure):
+                _fields_ = [("applets", Layout)] + [
+                    (x, C.c_uint32) for x in ("directory", "folders", "begin", "end", "callback", "slot", "board")
+                ] + [("controller", C.c_bool)]
+
+            def discover():
+                usb = UsbLayout()
+                code.UsbLayoutDiscover.restype = C.c_bool
+                valid = code.UsbLayoutDiscover(2 if neo else 1, directory, C.byref(usb))
+                return usb if valid else None
+
+            usb = discover()
+            assert usb and usb.folders == folders and usb.slot == slot, r["name"]
+            assert usb.applets.begin == (start if new else 0x408000)
+            assert usb.applets.end == (0x800000 if new else r["base"])
+            assert usb.controller == (isp or not neo), r["name"]
+            assert usb.board == (0x41a if isp else 0)
+            # Unrelated package changes pass. Broken folder operands must fail.
+            memory[usb.begin + 0x30] ^= 1
+            assert discover().controller == usb.controller
+            memory[usb.begin + 0x30] ^= 1
+            U32(0x28, usb.end - 2)
+            assert discover() is None
+            U32(0x28, usb.begin + handler)
+            table = int.from_bytes(data[handler+14:handler+18], "big")
+            operand = int.from_bytes(memory[table+126*4:table+127*4], "big") + 17
+            memory[operand] ^= 2
+            assert discover() is None
+            memory[operand] ^= 2
+            if isp:
+                # A plausible but inconsistent IRQ slot must disable takeover.
+                wrapper = usb.begin + data.index(bytes.fromhex("48e7c1c02e38f30c08070014"))
+                for offset in (16, 24):
+                    U32(wrapper + offset, slot + 4)
+                assert not discover().controller
+                for offset in (16, 24):
+                    U32(wrapper + offset, slot)
+                memory[usb.callback + 1] ^= 2
+                assert not discover().controller
+                memory[usb.callback + 1] ^= 2
+                # Relocate the stock callback without changing its ABI.
+                pointer = usb.begin + data.index(bytes.fromhex("48790041ff82")) + 2
+                moved = usb.end - 0x200
+                original = bytes(memory[moved:moved + 26])
+                Put(moved, bytes(memory[usb.callback:usb.callback + 26]))
+                U32(pointer, moved)
+                relocated = discover()
+                assert relocated.controller and relocated.callback == moved
+                U32(pointer, usb.callback)
+                Put(moved, original)
+            print("PASS native table and USB layout", r["name"])
+            if external_hook:
+                # This package boots through its third segment, inside the
+                # applet interval. The current workspace cannot own that code.
+                target = 0x5fff98
+                assert struct.pack(">HIH", 0x4eb9, target, 0x4e75) in small
+                assert usb.applets.begin <= target < usb.applets.end
+                assert bytes(memory[target:target+10]) == bytes(memory[usb.end-104:usb.end-94])
+                print("PASS refusal of external warm-start hook", r["name"])
+                continue
+        if "observe_layout" in globals():
+            observe_layout(globals())
+
         expected = (
             (0x406000, 0x405F98, 0x35F8, 0x35E6)
             if new

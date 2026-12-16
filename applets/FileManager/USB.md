@@ -39,14 +39,38 @@ FileManager from inside an already-running stock keyboard USB loop.
 Unsupported hardware retains local browsing rather than showing a modal error
 on every focus.
 
-The AS3000 backend accepts reviewed **System 3.01**. Source package SHA256:
-`732dca63399d883071ce41cc07ad352fa19c506b7b8c307ace16d5c53e6f8708`.
-Before ROM-specific RAM/GPIO access it checks hardware level and FNV-1a
-`42ECA08F` over `4C0000..4FFFFF`. This is a revision guard, not authentication.
-The Neo backend accepts reviewed **System 3.15 with ISP1763**, guarded by
-FNV-1a `CEF5154A` over `410000..46FFFF`, board selector and chip ID. It uses
-the native IRQ5 callback with a RAM thunk that preserves the interrupted A5.
-Other ROMs and older-controller Neo boards remain unsupported. See the
+The applet follows CPU vector 10 at 0x28, validates the A-line dispatcher
+and reads the table address from its LEA. It checks the directory returned
+by AppletFindById (143), the two folder operands and record stride in
+FileFindByTag (126), and the clipboard operand in FileGetFreeSpace (107).
+The file initializer, heap accounting and applet validator must agree.
+Only the test harness uses firmware hashes to identify its inputs.
+
+Controller takeover also requires agreement between the IRQ5 wrapper and
+the slot computed by the native interrupt registration routine. Neo needs
+the stock callback's dual-backend dispatch, the ISP1763 board selection
+and the silicon ID. The older Neo controller has no driver here.
+
+Run `python3 tests/installer/check-discovery.py --all-roms` from this
+directory with the private ABI inventory and intermediate Manager packages.
+The following are structural results. Only AS3000 3.01 and Neo 3.15 with
+ISP1763 have native USB transfer tests.
+
+| System | Native tables | USB backend | Archive and recovery discovery |
+| --- | --- | --- | --- |
+| AS3000 3.01 | Pass | PDIUSBD11 | Pass |
+| Neo 3.01 and 3.2 US | Pass | Unavailable | Pass |
+| Neo 3.4 and 3.7 US | Pass | Unavailable | Pass |
+| Neo 3.8 SC | Pass | Unavailable | Refused |
+| Neo 3.15 US | Pass | ISP1763 on compatible boards | Pass |
+
+The SC package from the Finnish installer boots through 5FFF98 in its
+third segment. That live address is inside the native applet range.
+The current recovery installer requires the resume target inside main
+firmware. Keep this refusal until the boot segment can be protected
+throughout installation, normal appends, compaction and recovery.
+Recognition of native structures alone does not qualify UI services,
+physical flash or an arbitrary firmware revision. See the
 [Neo integration notes](../../research/usb/file-manager-neo.md).
 Physical USB acceptance remains unfinished.
 

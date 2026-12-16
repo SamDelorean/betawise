@@ -1,15 +1,15 @@
 OBJ = build/FileManager.o build/Space.o build/AppletWalk.o build/Flash.o build/FlashWorker.o \
       build/ArchiveRecord.o build/ArchiveCodec.o build/ArchiveStore.o build/ArchiveFiles.o build/ArchiveService.o build/AppletInstall.o build/ArchiveUsb.o build/ArchiveUI.o build/ArchiveJournal.o build/ArchiveReceipt.o build/Recovery.o build/Compaction.o \
       build/FlashEngine.o build/FlashCatalog.o build/FirmwareDiscovery.o build/BootstrapInstall.o \
-      build/Usb.o build/UsbNeo.o build/UsbUpload.o build/Mtp.o build/UsbFiles.o build/UsbText.o
+      build/UsbLayout.o build/Usb.o build/UsbNeo.o build/UsbUpload.o build/Mtp.o build/UsbFiles.o build/UsbText.o
 TARGET = build/FileManager.OS3KApp
 
 include ../../Makefile.common
 
 $(OBJ): Flash.h Makefile
-build/FileManager.o build/Space.o: Usb.h Space.h UsbFiles.h
+build/FileManager.o build/Space.o: Usb.h Space.h UsbFiles.h UsbLayout.h
 build/Space.o build/AppletWalk.o: AppletWalk.h
-build/Usb.o build/UsbNeo.o build/UsbUpload.o build/Mtp.o build/UsbFiles.o build/UsbText.o: Usb.h UsbNeo.h UsbUpload.h Mtp.h UsbFiles.h UsbText.h
+build/UsbLayout.o build/Usb.o build/UsbNeo.o build/UsbUpload.o build/Mtp.o build/UsbFiles.o build/UsbText.o: UsbLayout.h AppletWalk.h Usb.h UsbNeo.h UsbUpload.h Mtp.h UsbFiles.h UsbText.h
 
 build/FlashWorker.o: FlashWorker.S
 	$(CC) -m68000 -c $< -o $@
@@ -31,7 +31,7 @@ build/FirmwareDiscovery.o: FirmwareDiscovery.h BootstrapInstall.h AppletWalk.h
 build/ArchiveRecord.o: ArchiveRecord.h UsbFiles.h
 build/ArchiveStore.o: ArchiveStore.h ArchiveRecord.h AppletWalk.h FlashEngine.h UsbFiles.h
 build/ArchiveFiles.o: ArchiveFiles.h ArchiveStore.h UsbFiles.h
-build/ArchiveService.o: ArchiveService.h BootstrapInstall.h FlashCatalog.h UsbFiles.h
+build/ArchiveService.o: UsbLayout.h ArchiveService.h BootstrapInstall.h FlashCatalog.h UsbFiles.h
 
 build/ArchiveUI.o: ArchiveUI.h ArchiveService.h ArchiveFiles.h
 

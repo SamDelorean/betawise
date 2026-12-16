@@ -66,6 +66,7 @@ def Build(out, padding=2):
         "BootstrapInstall",
         "AppletWalk",
         "UsbFiles",
+        "UsbLayout",
     ]
     objects = [str(out / "Target.o")] + [str(APP / "build" / (name + ".o")) for name in names]
     elf = out / "Target.elf"

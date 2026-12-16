@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Only after the Neo 3.15 ROM and hardware-backend guard has passed. */
+/* Only after the native IRQ and hardware-backend guard has passed. */
 bool UsbNeoStart(void);
 bool UsbNeoStop(void);
 /* 1: detached our retained hook; 0: fresh native state; -1: foreign owner. */

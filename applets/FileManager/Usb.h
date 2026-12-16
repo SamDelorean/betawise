@@ -9,7 +9,7 @@
 /* Exclusive foreground session. Call before cable attachment; do not pump the
  * native external-link workflow between Start and Stop. AS3000 3.01 / Neo 3.15 (ISP1763). */
 uint8_t UsbPacketSize(void);
-/* Fingerprint-qualified storage layout: 0 unknown, 1 AS3000, 2 Neo 3.15. */
+/* Validated storage family, 0 unknown, 1 AS3000, 2 Neo. */
 uint8_t UsbStorageModel(void);
 /* Reconcile retained software/files with current hardware on focus entry. */
 bool UsbRecover(void);

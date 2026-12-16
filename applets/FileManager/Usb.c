@@ -1,6 +1,7 @@
 #include "os3k.h"
 #include "Usb.h"
 #include "UsbNeo.h"
+#include "os3k_applet_internal.h"
 /* Native-file MTP control plane; AS3000 PDIUSBD11 and Neo ISP1763 backends.
  * GPIO/I2C and EP0 are derived from the qualified MSC experiment. Transaction
  * and native-object handling live in Mtp.c; no disk image is synthesized. */
@@ -52,7 +53,7 @@ const char* UsbErrorMessage(void) {
     case 5:
         return "USB controller did not respond";
     default:
-        return "USB requires AS3000 3.01 or Neo 3.15";
+        return "USB layout or controller unsupported";
     }
 }
 
@@ -453,33 +454,24 @@ static void BulkPoll(void) {
             Transmit(7, p, n);
     }
 }
-/* Hash only the fixed main segment, before touching ROM-specific RAM or GPIO.
- * FNV-1a is an accidental-revision guard, not a cryptographic authenticity check.
- * Source package SHA256 is recorded in USB.md and the regression fixture. */
 static uint8_t g_storageModel;
-
-uint8_t UsbStorageModel(void) {
-    return g_storageModel;
-}
+uint8_t UsbStorageModel(void) { return g_storageModel; }
 
 static bool SupportedRom(void) {
     g_storageModel = 0;
-    u32 hardware = 0, hash = 2166136261u;
+    u32 hardware = 0;
+    UsbLayout layout = {0};
+    UsbFilesBind(&layout);
     g_startError = 1;
-    if(!CallSysInt(0, SYS_INT_GET_HW_LEVEL, &hardware) || (hardware != 1 && hardware != 2))
+    if(!CallSysInt(0, SYS_INT_GET_HW_LEVEL, &hardware) ||
+       !UsbLayoutDiscover(hardware, (uintptr_t)_OS3K_AppletDirectory(), &layout))
         return false;
-    g_neo = hardware == 2;
-    u32 start = g_neo ? 0x410000 : 0x4C0000;
-    u32 end = g_neo ? 0x470000 : 0x500000;
-    for(u32 a = start; a < end; ++a) hash = (hash ^ REG8(a)) * 16777619u;
-    g_startError = 2;
-    if(hash != (g_neo ? 0xCEF5154Au : 0x42ECA08Fu)) return false;
+    UsbFilesBind(&layout);
     g_storageModel = hardware;
-    /* Neo 3.15 chooses the older USB backend for board type 2. Do not probe
-     * ISP1763 registers on that board. Chip identity is checked before takeover. */
-    if(g_neo && REG8(0x41A) == 2) return false;
-    UsbFilesSetNeo(g_neo);
-    return true;
+    g_neo = hardware == 2;
+    g_startError = 2;
+    /* Older Neo boards still have usable native storage. */
+    return layout.controller && (!g_neo || REG8(layout.boardSelector) != 2);
 }
 
 static bool RecoverNeoOwnership(void) {

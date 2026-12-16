@@ -60,13 +60,21 @@ int32_t ArchiveServiceInspect(ArchiveService* service) {
     if(!CallSysInt(0, SYS_INT_GET_HW_LEVEL, &hardware) || (hardware != 1 && hardware != 2)) {
         return ARCHIVE_SETUP_INVALID;
     }
-    UsbFilesSetNeo(hardware == 2);
+    const UsbLayout* native = UsbFilesLayout();
+    uint32_t directory = (uintptr_t)_OS3K_AppletDirectory();
+    if(!directory || native->directory != directory) {
+        UsbLayout layout;
+        if(!UsbLayoutDiscover(hardware, directory, &layout))
+            return ARCHIVE_SETUP_INVALID;
+        UsbFilesBind(&layout);
+    }
     int32_t status = FlashCatalogProbe(hardware, &service->identity);
     if(status) {
         return status;
     }
-    if(!FirmwareDiscover(&service->identity.device, (uintptr_t)_OS3K_AppletDirectory(),
-                         &service->firmware)) {
+    if(!FirmwareDiscover(&service->identity.device, directory, &service->firmware) ||
+       native->applets.begin != service->firmware.applets.begin ||
+       native->applets.end != service->firmware.applets.end) {
         return ARCHIVE_SETUP_INVALID;
     }
     BootstrapTrailer trailer;

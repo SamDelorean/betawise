@@ -1,20 +1,21 @@
-/* AS3000 3.01 / Neo 3.15 native metadata adapter. These addresses are
- * ROM-specific: UsbStart verifies the fixed main-ROM fingerprint before entry.
- * FOLDERS selects the native table, not a copied export directory.
- */
+/* Native file globals verified by UsbLayoutDiscover before use. */
 #include "UsbFiles.h"
 #include <stddef.h>
-static bool g_neoFiles;
-void UsbFilesSetNeo(bool neo) { g_neoFiles = neo; }
-#define RAM_END (g_neoFiles ? 0x80000u : 0x40000u)
-#define FLASH_END (g_neoFiles ? 0x800000u : 0x500000u)
-#define APP_TABLE (g_neoFiles ? 0xE0Au : 0xD82u)
-#define FOLDERS (g_neoFiles ? 0xFD2u : 0xF42u)
-#define CLIPBOARD (g_neoFiles ? 0x34DAu : 0x344Au)
-#define HEAP_END (g_neoFiles ? 0x35DEu : 0x354Eu)
-#define HEAP_START (g_neoFiles ? 0x1509Cu : 0x4558u)
-#define LAST_FILE (g_neoFiles ? 0x34D6u : 0x3446u)
-#define FIRST_FILE (g_neoFiles ? 0x10D2u : 0x1042u)
+static UsbLayout g_layout;
+void UsbFilesBind(const UsbLayout* layout) { g_layout = *layout; }
+const UsbLayout* UsbFilesLayout(void) { return &g_layout; }
+#define RAM_END (g_layout.applets.ramTop + 0x2800)
+#define APP_TABLE g_layout.directory
+#define FOLDERS g_layout.folders
+#define HEAP_START g_layout.applets.ramBase
+static bool HeaderMapped(uint32_t a) {
+    return (a >= g_layout.codeBegin && a + 0x94 <= g_layout.codeEnd && a < g_layout.codeEnd) ||
+           (a >= g_layout.applets.begin && a < g_layout.applets.end && a + 0x94 <= g_layout.applets.end);
+}
+#define FIRST_FILE (FOLDERS + 256)
+#define LAST_FILE (FIRST_FILE + 0x2404)
+#define CLIPBOARD (FIRST_FILE + 0x2408)
+#define HEAP_END (FIRST_FILE + 0x250c)
 #define STRIDE 0x48u
 #ifndef ASFS_HOST
 uint8_t UsbFilesMemoryByte(uint32_t address) {
@@ -45,7 +46,7 @@ static uint8_t BoundedLength(uint32_t a, uint8_t limit) {
     return n;
 }
 static int RawFolder(uint16_t app, uint32_t* table, uint16_t* count) {
-    if(app >= ASFS_APPS)
+    if(!FOLDERS || app >= ASFS_APPS)
         return -1;
     *table = Be32(FOLDERS + (uint32_t)app * 8);
     *count = UsbFilesMemoryByte(FOLDERS + (uint32_t)app * 8 + 4);
@@ -76,7 +77,7 @@ int UsbFilesFolder(uint16_t app, struct UsbFilesFolder* out) {
     out->name.literal = 3; /* APP fallback */
     uint32_t header = Be32(APP_TABLE + (uint32_t)app * 4);
     if(header && header != 0xffffffffu) {
-        if(header < 0x400000u || header > FLASH_END - 0x94u || (header & 1) || Be32(header) != 0xc0ffeeadu)
+        if(!HeaderMapped(header) || (header & 1) || Be32(header) != 0xc0ffeeadu)
             return -1;
         out->app_id = Be16(header + 0x14);
         out->name.address = header + 0x18;
@@ -114,6 +115,7 @@ static int ReadRecord(uint32_t record, struct UsbFilesFile* out, char password[7
 }
 
 bool UsbFilesClipboard(uint32_t* entry) {
+    if(!FOLDERS) return false;
     uint32_t a = Be32(CLIPBOARD);
     struct UsbFilesFile file;
     if(!entry || a != FIRST_FILE || Be16(a + 0x44) != 0xcb || ReadRecord(a, &file, NULL)) {
@@ -208,6 +210,7 @@ uint32_t UsbFilesTotalSpace(void) {
 }
 
 uint32_t UsbFilesFreeSlots(void) {
+    if(!FOLDERS) return false;
     uint32_t last = Be32(LAST_FILE), slots = 127;
     while(last > FIRST_FILE && slots) {
         last -= 72;
@@ -219,6 +222,7 @@ uint32_t UsbFilesFreeSlots(void) {
 /* Applet growth cannot consume reclaimable slack until native startup. Use
  * actual unallocated tail here, so clearing new A5 never touches file bytes. */
 bool UsbFilesRamTail(uint32_t* used, uint32_t* limit, uint32_t* slot) {
+    if(!FOLDERS) return false;
     uint32_t last = Be32(LAST_FILE), heap = Be32(HEAP_END);
     if(last < FIRST_FILE || last > HEAP_START - STRIDE || (last - FIRST_FILE) % STRIDE ||
        heap < HEAP_START || heap > RAM_END - 0x2800) {

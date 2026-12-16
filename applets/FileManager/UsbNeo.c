@@ -1,11 +1,12 @@
 #include "os3k.h"
 #include "UsbNeo.h"
+#include "UsbFiles.h"
 
-/* ISP1763A Rev04, sections 9 and 11. Native Neo 3.15 IRQ5 wrapper calls
- * callback 48B6 with RTS convention; our RAM thunk supplies the applet's A5. */
+/* ISP1763A Rev04, sections 9 and 11. Native IRQ5 wrapper calls
+ * the discovered callback with RTS convention; our RAM thunk supplies the applet's A5. */
 #define USB(offset) (*(volatile uint16_t*)(0x02000000u + (offset)))
 #define IMR (*(volatile uint32_t*)0xFFFFF304u)
-#define CALLBACK (*(volatile uint32_t*)0x48B6u)
+#define CALLBACK (*(volatile uint32_t*)UsbFilesLayout()->callbackSlot)
 #define IRQ_BIT UINT32_C(0x00100000)
 #define INTERRUPTS 0xBD81u
 
@@ -100,11 +101,15 @@ void UsbNeoAddress(uint8_t address) {
     USB(0) = 0x80 | address;
 }
 
+static bool IsIsp1763(void) {
+    return USB(0x70) == 0x6320 && USB(0x72) == 0x0017;
+}
+
 bool UsbNeoStart(void) {
-    if(g_owned || USB(0x70) != 0x6320 || USB(0x72) != 0x0017) return false;
+    if(g_owned || !IsIsp1763()) return false;
     uint16_t sr = Critical();
     g_savedCallback = CALLBACK;
-    if(g_savedCallback && g_savedCallback != 0x41FF82u) {
+    if(g_savedCallback && g_savedCallback != UsbFilesLayout()->stockCallback) {
         Restore(sr);
         return false;
     }
@@ -188,6 +193,7 @@ bool UsbNeoStop(void) {
 }
 
 int UsbNeoRecover(void) {
+    if(!IsIsp1763()) return -1;
     uint16_t sr = Critical();
     uint32_t callback = CALLBACK;
     if(callback == (uint32_t)g_irqEntry && g_ownershipCookie != OWNERSHIP_COOKIE) {
@@ -199,7 +205,7 @@ int UsbNeoRecover(void) {
         USB(0x14) = USB(0x16) = USB(0xD6) = 0;
         USB(0x0C) = 0x80;
         USB(0x18) = USB(0x1A) = 0xFFFF;
-        CALLBACK = 0x41FF82u;
+        CALLBACK = UsbFilesLayout()->stockCallback;
         callback = CALLBACK;
     }
     if(callback == (uint32_t)g_irqEntry) {
@@ -213,7 +219,7 @@ int UsbNeoRecover(void) {
     g_events = 0;
     g_setupPending = g_controlOut = g_controlIn = g_statusIn = g_finishIn = false;
     Restore(sr);
-    return callback && callback != 0x41FF82u ? -1 : 0;
+    return callback && callback != UsbFilesLayout()->stockCallback ? -1 : 0;
 }
 
 uint16_t UsbNeoPoll(void) {

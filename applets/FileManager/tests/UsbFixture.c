@@ -1,3 +1,4 @@
+#include "../UsbFiles.h"
 /* Synthetic metadata and allocator peer; no device or saved session access.
  * The responder and native reader are the production C sources. */
 #include <stdbool.h>
@@ -92,6 +93,10 @@ int32_t FileDelete(uint16_t id) {
 void FixtureArchiveClear(void);
 void FixtureInstallClear(void);
 void FixtureInit(int isPtp, int isWritable) {
+    UsbLayout native = {.applets = {0x408000, 0x4c0000, 0x4558, 0x3d800, 0, 0, 0},
+                        .directory = 0xd82, .folders = 0xf42,
+                        .codeBegin = 0x4c0000, .codeEnd = 0x500000};
+    UsbFilesBind(&native);
     FixtureArchiveClear();
     FixtureInstallClear();
     memset(ram, 0, sizeof ram); memset(flash, 0, sizeof flash);
