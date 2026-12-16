@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Installed Neo 3.15 applet through MAME's ISP1763 packet transport.
+"""Installed Neo 3.15 applet through MAME's ISP1161 or ISP1763 packet transport.
 
 Creates disposable NVRAM/config, drives the real UI, and uses genuine firmware
 file operations. Requires the local USB-capable MAME build and reviewed ROMs.
@@ -80,13 +80,13 @@ async def Transaction(host, code, tid, params=(), payload=None, want=0x2001):
     for _ in range(2):
         data = bytearray()
         while len(data) < 12 or len(data) < struct.unpack_from('<I', data)[0]:
-            part = await host.Packet(5, 1)
+            part = await host.Packet(5, host.bulk_in)
             assert part, 'premature ZLP'
             data.extend(part)
         n, kind, actual_code, actual_tid = struct.unpack_from('<IHHI', data)
         assert n == len(data) and actual_tid == tid
         if n % host.packet_size == 0:
-            assert await host.Packet(5, 1) == b''
+            assert await host.Packet(5, host.bulk_in) == b''
         if kind == 3:
             assert actual_code == want, (hex(code), hex(actual_code))
             return result, bytes(data[12:])
@@ -95,7 +95,7 @@ async def Transaction(host, code, tid, params=(), payload=None, want=0x2001):
     raise AssertionError('missing response')
 
 
-async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData):
+async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData, early):
     accepted = asyncio.get_running_loop().create_future()
     async def Accept(reader, writer):
         assert not accepted.done(), 'unexpected second USB connection'
@@ -103,6 +103,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
     server = await asyncio.start_server(Accept, '127.0.0.1', 0)
     port = server.sockets[0].getsockname()[1]
     lua = 'local out = '+repr(str(run))+'\n'
+    lua += f'local early = {str(early).lower()}\n'
     lua += f'local personality, access = "{personality}", "{access}"\nlocal symbols = {{\n'
     lua += ''.join(f'  {name} = 0x{value:x},\n' for name, value in symbols.items())+'}\n'
     lua += 'local lcd_module = '+repr(str(ROOT/'tests/mame/asneo/NeoLCD.lua'))+'\n'
@@ -144,6 +145,15 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
     PrepareSession(run, roms, 'extra', mame, images)
     nor = run / "nvram/asneo/flashnv"
     flash = bytearray(nor.read_bytes())
+    machine = "asneo1" if early else "asneo"
+    if early:
+        small = (WORKSPACE / "Ghidra/Alphasmart 3000/SmartApplets/SMALLOS3KNeoROM.OS3KOS").read_bytes()
+        assert hashlib.sha256(small).hexdigest() == "485dac693df00c8149da688bb69c9b51494dacdb512e4cfd9dd9e932498bb81d"
+        (run / "roms/asneo/smallos3kneorom-2005.os3kos").write_bytes(small)
+        flash = flash[:0x200000]
+        flash[:0x6000] = small.ljust(0x6000, b"\xff")
+        nor = run / "nvram/asneo1/flashnv"
+        nor.parent.mkdir()
     offset = 0x70000 + sum(p.stat().st_size for p in images)
     archiveRecords, archiveAddresses, nestedArchive = Records(0x400000 + offset)
     for record in archiveRecords:
@@ -152,7 +162,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
     nor.write_bytes(flash)
     link = run/'link.usb'
     link.write_text(f'socket.127.0.0.1:{port}\n')
-    command = [str(mame), 'asneo', '-rompath', str(run/'roms'),
+    command = [str(mame), machine, '-rompath', str(run/'roms'),
                '-nvram_directory', str(run/'nvram'), '-cfg_directory', str(run/'cfg'),
                '-video', 'none', '-sound', 'none', '-nothrottle',
                '-usbc', str(link), '-seconds_to_run', '360',
@@ -179,6 +189,9 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
             assert desc[10] == (0xfd if personality == 'p' else 0xfe)
             await host.Control(0, 5, 7)
             cfg = await host.Control(0x80, 6, 0x200, n=39)
+            assert (cfg[20], cfg[27], cfg[34]) == ((0x82, 1, 0x83) if early else (0x81, 1, 0x82))
+            host.bulk_in = cfg[20] & 15
+            host.event_in = cfg[34] & 15
             assert cfg[14:17] == b'\6\1\1'
             assert cfg[22:24] == cfg[29:31] == cfg[36:38] == b'\100\0'
             assert await host.Control(0x80, 0x7f, n=1, stall=True) is None
@@ -207,12 +220,12 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
                     response = (await Op(0x100c, [0x10001, 0x10001], dataset))[1]
                     handle = struct.unpack('<III', response)[2]
                     await Op(0x100d, payload=payload)
-                    event = await host.Packet(5, 2)
+                    event = await host.Packet(5, host.event_in)
                     assert len(event) == 16 and struct.unpack('<IHHII', event) == (16, 4, 0x4002, tid, handle)
                     assert (await host.Request(5, 2))[0] == 1, 'no spurious event ZLP at 64 bytes'
                     assert (await Op(0x1009, [handle]))[0][0] == payload
                     await Op(0x100b, [handle])
-                    removed = await host.Packet(5, 2)
+                    removed = await host.Packet(5, host.event_in)
                     assert struct.unpack('<IHHII', removed) == (16, 4, 0x4003, tid, handle)
                     await Op(0x1008, [handle], want=0x2009)
                 source = '## Heading\r\n'+'a'*630+' **bold** café “quote” € – °\rfinal\n'
@@ -292,7 +305,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
                         # Leave most of a raw download queued in the device.
                         tid += 1
                         await host.BulkOut(struct.pack('<IHHII', 16, 1, 0x1009, tid, 2))
-                        first = await host.Packet(5, 1)
+                        first = await host.Packet(5, host.bulk_in)
                         assert len(first) == 64 and struct.unpack_from('<I', first)[0] > 64
                     else:
                         dataset = bytearray(52)
@@ -317,7 +330,11 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
                     await Op(0x1002, [3+recovery_case])
                     assert (await Op(0x1009, [1]))[0][0] == native_text
             await Op(0x1003)
-            # Keep VBUS attached while Esc releases callback/controller ownership.
+            # Early firmware enters its own USB loop on return if VBUS is
+            # present. Follow the documented unplug-before-Esc sequence.
+            if early:
+                assert (await host.Request(6))[0] == 0
+                assert (await host.Request(0))[1][:2] == bytes(2)
             (run/'stop').touch()
             await WaitFile(run/'passed', proc, 60)
             await asyncio.to_thread(proc.wait, timeout=10)
@@ -421,6 +438,7 @@ async def Main():
     parser.set_defaults(mame=WORKSPACE/'mame/mame')
     parser.add_argument('--roms', type=Path, default=WORKSPACE/'Ghidra/Alphasmart Neo/SmartApplets')
     parser.add_argument('--output', type=Path, help='retain disposable test artifacts explicitly')
+    parser.add_argument('--neo1', action='store_true')
     parser.add_argument('--case', choices=['m-w', 'p-w', 'p-r'])
     args = parser.parse_args()
     subprocess.run(['make', '-C', str(ROOT/'os3k'), '-j2'], check=True)
@@ -478,6 +496,7 @@ async def Main():
                     owner_id,
                     run,
                     imageData,
+                    args.neo1,
                 )
             except BaseException:
                 if (run / "debug").exists():

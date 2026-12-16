@@ -11,6 +11,8 @@ build/FileManager.o build/Space.o: Usb.h Space.h UsbFiles.h UsbLayout.h
 build/Space.o build/AppletWalk.o: AppletWalk.h
 build/UsbLayout.o build/Usb.o build/UsbNeo.o build/UsbUpload.o build/Mtp.o build/UsbFiles.o build/UsbText.o: UsbLayout.h AppletWalk.h Usb.h UsbNeo.h UsbUpload.h Mtp.h UsbFiles.h UsbText.h
 
+build/UsbNeo.o: Usb1161.h
+
 build/FlashWorker.o: FlashWorker.S
 	$(CC) -m68000 -c $< -o $@
 

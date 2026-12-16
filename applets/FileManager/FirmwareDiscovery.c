@@ -27,6 +27,35 @@ static bool ContainsRange(uint32_t address, uint32_t begin, uint32_t end, uint32
     return !(address & 1) && address >= begin && address <= end && length <= end - address;
 }
 
+/* Early Neo SmallROM calls the copy in the final System segment.
+ * Keep its entire erase sector outside the applet pool, including scratch.
+ * Always return to the vendor's actual entry after recovery. */
+static bool IsSystemEntry(const FirmwareLayout* firmware, const FlashDevice* device,
+                          uint32_t target) {
+    enum { TrailerOffset = 104, SegmentBytes = 1024, EntryBytes = 10 };
+    if(ContainsRange(target, firmware->codeBegin, firmware->codeEnd, EntryBytes)) {
+        return true;
+    }
+    uint32_t end = device->base + device->capacity;
+    uint32_t descriptor = firmware->codeBegin + 0x60;
+    FlashSector sector;
+    if(device->ramEnd != 0x80000 || device->capacity != 0x200000 ||
+       target != end - TrailerOffset || Read32(descriptor) != end - SegmentBytes ||
+       Read32(descriptor + 4) != SegmentBytes || Read32(descriptor + 8) ||
+       Read32(descriptor + 12) || FlashEngineSector(device, target, &sector) ||
+       sector.end != end || sector.begin > end - SegmentBytes ||
+       sector.begin < firmware->applets.end || sector.begin < firmware->codeEnd) {
+        return false;
+    }
+    uint32_t internal = firmware->codeEnd - TrailerOffset;
+    for(unsigned offset = 0; offset < EntryBytes; offset += 2) {
+        if(Read16(target + offset) != Read16(internal + offset)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool VerifyNativeCaches(const FirmwareLayout* firmware) {
     unsigned count = 0;
     for(uint32_t address = firmware->codeBegin; address + 24 <= firmware->codeEnd; address += 2) {
@@ -187,7 +216,7 @@ bool FirmwareDiscover(const FlashDevice* device, uint32_t directory, FirmwareLay
            (current & receipt.trampoline) == receipt.trampoline) {
             target = config.original;
         }
-        if(!ContainsRange(target, firmware.codeBegin, firmware.codeEnd, 10) ||
+        if(!IsSystemEntry(&firmware, device, target) ||
            Read16(target) != 0x027c || Read16(target + 2) != 0xf0ff ||
            Read16(target + 4) != 0x4ef9) {
             continue;

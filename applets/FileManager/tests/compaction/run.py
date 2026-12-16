@@ -22,7 +22,7 @@ fixture = archive.fixture
 
 
 def Execute(folder, c, stage, cutName="", resuming=False, journal=False, action=0, limit=False):
-    neo = c["driver"] == "asneo"
+    neo = c["driver"] != "asma3k"
     ramEnd = 0x80000 if neo else 0x40000
     constants = dict(
         out=str(folder),
@@ -42,9 +42,9 @@ def Execute(folder, c, stage, cutName="", resuming=False, journal=False, action=
         reserve=ramEnd - 0x2800,
         ramEnd=ramEnd,
         flashEnd=0x400000 + c["size"],
-        bank0=0x7D0000 if neo else 0x460000,
-        bank1=0x7E0000 if neo else 0x480000,
-        scratch=0x7F0000 if neo else 0x4A0000,
+        bank0=c["journal"] - (0x10000 if neo else 0x20000),
+        bank1=c["journal"],
+        scratch=c["scratch"],
         unit=0x10000 if neo else 0x20000,
         poolBegin=c["target"],
         bootstrap=0x405A96 if neo else 0x403A96,
@@ -103,7 +103,7 @@ end
 
 def Main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--model", choices=["as3000", "neo"])
+    p.add_argument("--model", choices=["as3000", "neo", "neo1"])
     p.add_argument("--output", type=Path)
     p.add_argument("--all-cuts", action="store_true")
     p.add_argument("--action", type=int, choices=[0, 1, 2], default=0)
@@ -166,7 +166,7 @@ def Main():
                 Execute(folder, c, False, resuming=case != "complete", action=args.action)
                 after = nor.read_bytes()
                 expected = bytearray(baseline)
-                unit = 0x10000 if model == "neo" else 0x20000
+                unit = 0x10000 if model != "as3000" else 0x20000
                 end = ((cursor - 0x400000 + unit - 1) // unit) * unit + 0x400000
                 expected[begin : end - 0x400000] = b"\xff" * (end - 0x400000 - begin)
                 packed = b"".join(retained)
@@ -183,8 +183,8 @@ def Main():
                         and struct.unpack_from(">I", after, a + 52)[0] == 3
                     )
                     expected[a : a + size] = after[a : a + size]
-                bank1 = 0x7E0000 if model == "neo" else 0x480000
-                scratch = 0x7F0000 if model == "neo" else 0x4A0000
+                bank1 = c["journal"]
+                scratch = c["scratch"]
                 for a, b in [(bank1, bank1 + unit), (scratch, scratch + unit)]:
                     expected[a - 0x400000 : b - 0x400000] = after[a - 0x400000 : b - 0x400000]
                 assert after == expected, "collateral NOR change or incorrect byte packing"

@@ -7,17 +7,24 @@ path; it did not constitute an installed FileManager transfer test.
 
 ## Qualified configuration
 
-Neo System 3.15, hardware level 2, ISP1763 backend (RAM board selector 041A must
-not be 2). The main package SHA256 is
+Neo System 3.15, hardware level 2. The main package SHA256 is
 `32fe55bb50c1b58326bd303f14973b8402ddf8bf6662b210e4d5e9f931c7e6c0`.
 The runtime checks the native file layout, IRQ5 wrapper, callback
 registration and board dispatch. The ISP1763 silicon ID must be 00176320.
-Older-controller boards remain unsupported. Other ROMs require compatible
+Board selector 2 at 041A selects the ISP1161 path. Its ID high byte must
+be 61. The applet masks IRQ5 and reserves the callback slot with an RTS.
+It polls active-low PF6 for bus reset and reads the endpoint status images
+for packet readiness. Bulk OUT, bulk IN and interrupt IN use separate
+endpoint numbers 1, 2 and 3. See [the 2 MiB tests](../flash-b3/mixed-neo.md)
+and the [Philips ISP1161A data sheet](https://media.digikey.com/pdf/Data%20Sheets/NXP%20PDFs/ISP1161A.pdf)
+sections 11–13.
+
+Other ROMs require compatible
 interfaces. Physical Neo USB acceptance is still outstanding.
 Some earlier experiment labels said 3.21; this package is the reviewed 3.15
 image used by the deterministic Neo acceptance harness.
 
-The applet saves the callback at 48B6 under IPL7, accepts only NULL or the stock
+On ISP1763 the applet saves the callback at 48B6 under IPL7, accepts only NULL or the stock
 callback (41FF82 on the reviewed image), and installs an 18-byte RAM thunk. The thunk saves A5, establishes
 the owning applet's A5, calls its IRQ body, restores A5 and returns with RTS.
 The ROM IRQ5 wrapper at 4203C4 supplies the interrupt frame/RTE. The IRQ body
@@ -28,7 +35,7 @@ released. Controller ownership is synchronous on focus; the applet does not
 enter the ROM external-link event workflow while it owns USB.
 
 The shared native metadata adapter selects the Neo folder table FD2 and applet
-table E0A, with 512 KiB RAM and the 400000..7FFFFF flash window. The applet table
+table E0A, with 512 KiB RAM and firmware-discovered applet bounds. The applet table
 is not derived by blindly adding the file-global 90h delta. Writer conversion
 uses the native scanner for encoded export and maps plain-text uploads.
 

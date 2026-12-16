@@ -54,6 +54,19 @@ MODELS = {
 }
 
 
+MODELS["neo1"] = dict(
+    MODELS["neo"],
+    driver="asneo1",
+    size=0x200000,
+    patch=0x40132A,
+    original=0x5FFF98,
+    scratch=0x5E0000,
+    journal=0x5D0000,
+    small="Ghidra/Alphasmart 3000/SmartApplets/SMALLOS3KNeoROM.OS3KOS",
+    smallHash="485dac693df00c8149da688bb69c9b51494dacdb512e4cfd9dd9e932498bb81d",
+)
+
+
 def Header(size=256, flags=0xFF000000, ram=0, ident=0xF100):
     image = bytearray(b"\xff" * size)
     struct.pack_into(">5IHBB", image, 0, 0xC0FFEEAD, size, ram, 0, flags, ident, 1, 0)
@@ -84,14 +97,16 @@ def Prepare(run, model, case):
         address, length = struct.unpack_from(">II", full, off)
         if address == length == 0:
             break
-        count = (length + 1023) & ~1023 if model == "neo" else length
+        count = (length + 1023) & ~1023 if model != "as3000" else length
         flash[address - 0x400000 : address - 0x400000 + count] = full[source : source + count]
         source += count
     names = (
         ["smallos3kneorom.os3kos", "os3kneorom.os3kos"]
-        if model == "neo"
+        if model != "as3000"
         else ["smallos3krom.os3kos", "os3krom.os3kos"]
     )
+    if model == "neo1":
+        names[0] = "smallos3kneorom-2005.os3kos"
     for name, data in zip(names, [small, full]):
         (run / "roms" / driver / name).write_bytes(data)
     begin = c["target"]
@@ -113,7 +128,7 @@ def Prepare(run, model, case):
     path.write_bytes(flash)
     constants = dict(
         out=str(run),
-        neo=model == "neo",
+        neo=model != "as3000",
         directory=c["directory"],
         idle=c["idle"],
         initMarker=c["initMarker"],
@@ -125,7 +140,7 @@ def Prepare(run, model, case):
         resume=False,
         timing=False,
         gateEnd=gateEnd,
-        sector=0x480000 if model == "neo" else 0x420000,
+        sector=0x480000 if model != "as3000" else 0x420000,
     )
     lua = "".join("local " + k + "=" + json.dumps(v) + "\n" for k, v in constants.items())
     # JSON lists are not Lua tables.

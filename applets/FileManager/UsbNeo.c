@@ -5,11 +5,13 @@
 /* ISP1763A Rev04, sections 9 and 11. Native IRQ5 wrapper calls
  * the discovered callback with RTS convention; our RAM thunk supplies the applet's A5. */
 #define USB(offset) (*(volatile uint16_t*)(0x02000000u + (offset)))
+#include "Usb1161.h"
 #define IMR (*(volatile uint32_t*)0xFFFFF304u)
 #define CALLBACK (*(volatile uint32_t*)UsbFilesLayout()->callbackSlot)
 #define IRQ_BIT UINT32_C(0x00100000)
 #define INTERRUPTS 0xBD81u
 
+static bool g_legacy;
 static bool g_owned, g_setupPending, g_controlOut, g_controlIn, g_statusIn, g_finishIn;
 static volatile uint32_t g_events;
 static volatile uint32_t g_irqCount, g_irqFlags;
@@ -60,6 +62,11 @@ static void Select(uint8_t endpoint) {
 }
 
 void UsbNeoClear(uint8_t endpoint) {
+    if(g_legacy) {
+        uint8_t index = DcIndex(endpoint);
+        DC_COMMAND = (index == 0 || index == 2 ? DcClear : DcUnstall) | index;
+        return;
+    }
     Select(endpoint);
     USB(0x28) = 0x10;
     if(endpoint == 2) {
@@ -69,6 +76,10 @@ void UsbNeoClear(uint8_t endpoint) {
     if(endpoint == 3) g_controlIn = g_statusIn = g_finishIn = false;
 }
 void UsbNeoStall(uint8_t endpoint, bool stalled) {
+    if(g_legacy) {
+        DC_COMMAND = (stalled ? 0x40 : DcUnstall) | DcIndex(endpoint);
+        return;
+    }
     Select(endpoint);
     if(!stalled && endpoint > 3) {
         uint16_t type = USB(8);
@@ -78,6 +89,10 @@ void UsbNeoStall(uint8_t endpoint, bool stalled) {
     USB(0x28) = stalled ? 1 : 0x10;
 }
 void UsbNeoConfigure(bool configured) {
+    if(g_legacy) {
+        DcConfigure(configured);
+        return;
+    }
     static const uint8_t endpoints[] = {2, 3, 5};
     for(unsigned i = 0; i < sizeof endpoints; ++i) {
         USB(0x2C) = endpoints[i];
@@ -88,6 +103,10 @@ void UsbNeoConfigure(bool configured) {
     }
 }
 void UsbNeoReset(void) {
+    if(g_legacy) {
+        DcResetBus();
+        return;
+    }
     g_setupPending = g_controlOut = g_controlIn = g_statusIn = g_finishIn = false;
     USB(0x7C) = 0xAA37;
     USB(0x84) = 0x10; /* FORCEFS; descriptors use full-speed 64-byte packets */
@@ -97,6 +116,10 @@ void UsbNeoReset(void) {
     USB(0x16) = 0;
 }
 void UsbNeoAddress(uint8_t address) {
+    if(g_legacy) {
+        DcWrite(DcAddress, DcEnable | address);
+        return;
+    }
     /* Silicon commits the wire address after the STATUS IN acknowledgment. */
     USB(0) = 0x80 | address;
 }
@@ -106,14 +129,32 @@ static bool IsIsp1763(void) {
 }
 
 bool UsbNeoStart(void) {
-    if(g_owned || !IsIsp1763()) return false;
+    if(g_owned) return false;
     uint16_t sr = Critical();
     g_savedCallback = CALLBACK;
     if(g_savedCallback && g_savedCallback != UsbFilesLayout()->stockCallback) {
         Restore(sr);
         return false;
     }
+    if(g_legacy ? !DcPresent() : !IsIsp1763()) {
+        Restore(sr);
+        return false;
+    }
     g_savedMask = IMR;
+    if(g_legacy) {
+        IMR |= IRQ_BIT;
+        /* Reserve the same callback slot, with a safe RTS while polling. */
+        g_irqEntry[0] = 0x4e;
+        g_irqEntry[1] = 0x75;
+        g_ownershipCookie = OWNERSHIP_COOKIE;
+        __asm__ volatile("" : : : "memory");
+        CALLBACK = (uint32_t)g_irqEntry;
+        DC_COMMAND = DcSoftwareReset;
+        DcResetBus();
+        g_owned = true;
+        Restore(sr);
+        return true;
+    }
     g_savedMode = USB(0x0C);
     g_savedDeviceLo = USB(0x14);
     g_savedDeviceHi = USB(0x16);
@@ -169,21 +210,26 @@ bool UsbNeoStop(void) {
         return false;
     }
     IMR |= IRQ_BIT;
-    USB(0xE6) = 1;
-    USB(0x14) = USB(0x16) = 0;
-    USB(0x18) = USB(0x1A) = 0xFFFF;
-    USB(0) = 0;
-    UsbNeoConfigure(false);
-    /* No RAM callback can remain registered after the applet gives up focus. */
-    CALLBACK = g_savedCallback;
-    USB(0xD6) = g_savedHost;
-    USB(0x10) = g_savedInterruptConfig;
-    USB(0x84) = g_savedTest;
-    USB(0xE6) = 0xFFFF;
-    USB(0xE4) = g_savedOtg & ~1u; /* intentionally disconnected */
-    USB(0x14) = g_savedDeviceLo;
-    USB(0x16) = g_savedDeviceHi;
-    USB(0x0C) = g_savedMode & 0x02FCu;
+    if(g_legacy) {
+        DC_COMMAND = DcSoftwareReset;
+        CALLBACK = g_savedCallback;
+    } else {
+        USB(0xE6) = 1;
+        USB(0x14) = USB(0x16) = 0;
+        USB(0x18) = USB(0x1A) = 0xFFFF;
+        USB(0) = 0;
+        UsbNeoConfigure(false);
+        /* No RAM callback can remain registered after the applet gives up focus. */
+        CALLBACK = g_savedCallback;
+        USB(0xD6) = g_savedHost;
+        USB(0x10) = g_savedInterruptConfig;
+        USB(0x84) = g_savedTest;
+        USB(0xE6) = 0xFFFF;
+        USB(0xE4) = g_savedOtg & ~1u; /* intentionally disconnected */
+        USB(0x14) = g_savedDeviceLo;
+        USB(0x16) = g_savedDeviceHi;
+        USB(0x0C) = g_savedMode & 0x02FCu;
+    }
     IMR = (IMR & ~IRQ_BIT) | (g_savedMask & IRQ_BIT);
     g_events = 0;
     g_owned = false;
@@ -193,18 +239,28 @@ bool UsbNeoStop(void) {
 }
 
 int UsbNeoRecover(void) {
-    if(!IsIsp1763()) return -1;
+    g_legacy = *(volatile uint8_t*)UsbFilesLayout()->boardSelector == 2;
     uint16_t sr = Critical();
     uint32_t callback = CALLBACK;
+    if((callback && callback != (uint32_t)g_irqEntry &&
+        callback != UsbFilesLayout()->stockCallback) ||
+       (g_legacy ? !DcPresent() : !IsIsp1763())) {
+        Restore(sr);
+        return -1;
+    }
     if(callback == (uint32_t)g_irqEntry && g_ownershipCookie != OWNERSHIP_COOKIE) {
         /* A5 was reinitialized but the ROM still references our old RAM.
          * Do not restore missing snapshots. Detach, park the USB IRQ and put
          * back the qualified ROM callback before allowing fresh ownership. */
         IMR |= IRQ_BIT;
-        USB(0xE6) = 1;
-        USB(0x14) = USB(0x16) = USB(0xD6) = 0;
-        USB(0x0C) = 0x80;
-        USB(0x18) = USB(0x1A) = 0xFFFF;
+        if(g_legacy) {
+            DC_COMMAND = DcSoftwareReset;
+        } else {
+            USB(0xE6) = 1;
+            USB(0x14) = USB(0x16) = USB(0xD6) = 0;
+            USB(0x0C) = 0x80;
+            USB(0x18) = USB(0x1A) = 0xFFFF;
+        }
         CALLBACK = UsbFilesLayout()->stockCallback;
         callback = CALLBACK;
     }
@@ -219,10 +275,13 @@ int UsbNeoRecover(void) {
     g_events = 0;
     g_setupPending = g_controlOut = g_controlIn = g_statusIn = g_finishIn = false;
     Restore(sr);
-    return callback && callback != UsbFilesLayout()->stockCallback ? -1 : 0;
+    return 0;
 }
 
 uint16_t UsbNeoPoll(void) {
+    if(g_legacy) {
+        return DcPoll();
+    }
     uint16_t sr = Critical();
     uint32_t flags = g_events;
     g_events = 0;
@@ -244,6 +303,9 @@ uint16_t UsbNeoPoll(void) {
     return flags & 1 ? 0x4000 : 0;
 }
 bool UsbNeoFull(uint8_t endpoint) {
+    if(g_legacy) {
+        return (DcRead(DcImage | DcIndex(endpoint)) & DcFull) != 0;
+    }
     if(endpoint == 2) return g_setupPending || g_controlOut;
     if(endpoint == 3) {
         if(g_statusIn) {
@@ -256,9 +318,15 @@ bool UsbNeoFull(uint8_t endpoint) {
     return (USB(0x1E) & 3) != 0;
 }
 uint8_t UsbNeoLast(uint8_t endpoint) {
+    if(g_legacy) {
+        return endpoint == 2 && (DcRead(DcImage) & DcSetup) ? 0x20 : 0;
+    }
     return endpoint == 2 && g_setupPending ? 0x20 : 0;
 }
 uint8_t UsbNeoReceive(uint8_t endpoint, uint8_t* bytes) {
+    if(g_legacy) {
+        return DcReceive(endpoint, bytes);
+    }
     Select(endpoint);
     uint16_t length = USB(0x1C);
     uint8_t n = length > 64 ? 64 : length;
@@ -272,6 +340,10 @@ uint8_t UsbNeoReceive(uint8_t endpoint, uint8_t* bytes) {
     return n;
 }
 void UsbNeoTransmit(uint8_t endpoint, const uint8_t* bytes, uint8_t count) {
+    if(g_legacy) {
+        DcTransmit(endpoint, bytes, count);
+        return;
+    }
     Select(endpoint);
     if(endpoint == 3) { USB(0x28) = 4; g_controlIn = true; }
     USB(0x1C) = count;
@@ -283,15 +355,25 @@ void UsbNeoTransmit(uint8_t endpoint, const uint8_t* bytes, uint8_t count) {
     USB(0x28) = endpoint == 3 ? 12 : 8;
 }
 void UsbNeoBeginSetup(const uint8_t* setup) {
+    if(g_legacy) {
+        return;
+    }
     if(!(setup[0] & 0x80) && (setup[6] || setup[7])) {
         USB(0x2C) = 0;
         USB(0x28) = 4; /* arm control OUT data */
     }
 }
 void UsbNeoControlInDone(void) {
+    if(g_legacy) {
+        return;
+    }
     g_finishIn = true;
 }
 void UsbNeoStatusIn(void) {
+    if(g_legacy) {
+        DcTransmit(3, NULL, 0);
+        return;
+    }
     USB(0x2C) = 1;
     USB(0x28) = 2;
     g_statusIn = true;

@@ -159,9 +159,10 @@ emu.register_frame_done(function()
    assert(memory:read_u8(Address('g_raw'))==1,'raw enabled')
    saved.callback=memory:read_u32(Address('g_savedCallback'));saved.mask=memory:read_u32(Address('g_savedMask'))&0x100000
    assert(memory:read_u32(0x48b6)==Address('g_irqEntry'),'RAM callback')
-   assert(memory:read_u32(0xfffff304)&0x100000==0,'IRQ5 unmasked')
+   assert(memory:read_u32(0xfffff304)&0x100000==(early and 0x100000 or 0),'IRQ5 ownership')
+   assert((memory:read_u8(0x41a)==2)==early,'firmware USB selector')
    assert(cpu.state.SR.value&0x700==0,'foreground interrupts enabled')
-   assert(memory:read_u16(0x200000c)&1==0,'reserved MODE bit unused')
+   if not early then assert(memory:read_u16(0x200000c)&1==0,'reserved MODE bit unused') end
    Capture('usb','ready')
   elseif phase=='hide' and Returned() then
    assert(memory:read_u8(0x48be)==12,'cursor hide returned');samples={};sampleSignature=nil;Next('sample')
@@ -180,6 +181,10 @@ emu.register_frame_done(function()
             if recovery.Poll() then return end
    if Exists('reset-request') and not Exists('reset-armed') and SafePoint() then
     saved.resets=memory:read_u32(Address('g_stats')+8)
+    if early then
+     Save('reset-armed','polling PF6')
+     return
+    end
     saved.irqs=memory:read_u32(Address('g_irqCount'))
     registers,ram={},{}
     for _,r in ipairs(names) do registers[r]=cpu.state[r].value end
@@ -214,9 +219,13 @@ emu.register_frame_done(function()
    assert(memory:read_u32(0x48b6)==saved.callback,'callback restoration')
    assert(memory:read_u32(0xfffff304)&0x100000==saved.mask,'IRQ mask restoration')
    assert(memory:read_u8(0xfde)==saved.count,'no private journal created')
+   if early then
+    assert(memory:read_u32(Address('g_irqCount'))==0,'no IRQ5 on polled controller')
+   else
    assert(memory:read_u32(Address('g_irqCount'))>0,'real ROM IRQ5 dispatched')
    assert(memory:read_u16(Address('g_irqSr'))&0x700==0x500,'IRQ5 priority')
    assert(memory:read_u16(0x20000e4)&1==0,'disconnected')
+   end
    Capture('local','resume')
   elseif phase=='resume' then             Press("I", "space-info")
   elseif phase=='space-info' and stable>=3 and memory:read_u8(Address('g_modal'))==1 and SafePoint() then             Capture("space-info", "space-info-close")
@@ -254,7 +263,7 @@ emu.register_frame_done(function()
    assert(memory:read_u8(Address('g_active'))==0,'KillFocus stopped USB')
    assert(memory:read_u32(0x48b6)==saved.callback,'KillFocus restored callback')
    assert(memory:read_u32(0xfffff304)&0x100000==saved.mask,'KillFocus restored mask')
-   assert(memory:read_u16(0x20000e4)&1==0,'KillFocus disconnected')
+   if not early then assert(memory:read_u16(0x20000e4)&1==0,'KillFocus disconnected') end
    Save('kill-focus-passed','active KillFocus released USB')
    -- Reuse this controlled call context for foreign-owner rejection.
    saved.controller={}

@@ -32,7 +32,7 @@ spec.loader.exec_module(neo_usb)
 async def Run(root, model, image, symbols):
     folder = root / model
     c, nor, before = fixture.Prepare(folder, model, "removed")
-    neo = model == "neo"
+    neo = model != "as3000"
     before = bytearray(before)
     off = c["target"] - 0x400000
     before[off : off + 8192] = b"\xff" * 8192
@@ -68,8 +68,8 @@ async def Run(root, model, image, symbols):
         gateEnd=0,
         ramEnd=0x80000 if neo else 0x40000,
         flashEnd=0x400000 + c["size"],
-        bank0=0x7D0000 if neo else 0x460000,
-        bank1=0x7E0000 if neo else 0x480000,
+        bank0=c["journal"] - (0x10000 if neo else 0x20000),
+        bank1=c["journal"],
         activeOffset=symbols["g_active"],
         statsOffset=symbols["g_stats"],
         initialHeader=c["target"],
@@ -168,6 +168,9 @@ end
                 desc = await host.Control(0x80, 6, 0x100, n=18)
                 assert desc[7] == host.packet_size
                 await host.Control(0, 5, 7)
+                cfg = await host.Control(0x80, 6, 0x200, n=39)
+                assert cfg[20] == (0x82 if model == "neo1" else 0x81)
+                host.bulk_in = cfg[20] & 15
                 await host.Control(0, 9, 1)
 
             tid = 0
@@ -199,6 +202,8 @@ end
                 handle = struct.unpack("<3I", response)[2]
                 Signal("activation-expected", f"{ident} {handle & ~0x40000000}")
                 await Op(0x100D, payload=payload)  # response consumed before restart
+                if model == "neo1":
+                    assert (await host.Request(6))[0] == 0
                 await neo_usb.WaitFile(folder / f"activated-{ident}", proc, 120)
                 await Connect()
                 await Op(0x1002, [ident])
@@ -219,7 +224,7 @@ end
             cursor += len(image)
             expected[cursor : cursor + len(child)] = child
             unit = 0x10000 if neo else 0x20000
-            bank0 = 0x7D0000 if neo else 0x460000
+            bank0 = c["journal"] - (0x10000 if neo else 0x20000)
             for a, b in [
                 (c["patch"], c["patch"] + 4),
                 (0x405A96 if neo else 0x403A96, 0x406000 if neo else 0x404000),
@@ -258,7 +263,7 @@ end
 
 async def Main():
     p = argparse.ArgumentParser()
-    p.add_argument("--model", choices=["as3000", "neo"])
+    p.add_argument("--model", choices=["as3000", "neo", "neo1"])
     p.add_argument("--output", type=Path)
     args = p.parse_args()
     subprocess.run(["make", "-s", "-C", str(APP), "-j4"], check=True)

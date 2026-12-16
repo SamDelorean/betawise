@@ -45,6 +45,7 @@ implementation lookup table):
 | AS3000 3.01 | 400BDA | 4FFF98 | 403F98 | 403A96 |
 | Neo 3.01 | 40132A | 5FFF98 | 405F98 | 405A96 |
 | Neo 3.15 | 401440 | 46FF98 | 405F98 | 405A96 |
+| [Neo 2005 SmallROM and 3.15](mixed-neo.md) | 40132A | 5FFF98 | 405F98 | 405A96 |
 
 All values are hexadecimal. Each candidate satisfies
 `(original & candidate) == candidate`. AS3000 and Neo 3.15 also execute the

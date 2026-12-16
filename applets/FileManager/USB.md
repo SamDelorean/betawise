@@ -1,7 +1,7 @@
 # FileManager USB object transfer
 
 `Usb.c` owns EP0 and the AS3000 PDIUSBD11 backend; `UsbNeo.c` owns the
-Neo ISP1763 backend; `Mtp.c` handles object
+Neo ISP1763 backend and uses [Usb1161.h](Usb1161.h) for early boards. `Mtp.c` handles object
 transactions; `UsbFiles.c` reads native metadata; `UsbText.c` adapts the ROM
 text scanner and plain-text mapping to UTF-8. The **AlphaSmart Files**
 volume uses ordinary applet RAM and the standard SDK linker and CRT.
@@ -48,13 +48,15 @@ Only the test harness uses firmware hashes to identify its inputs.
 
 Controller takeover also requires agreement between the IRQ5 wrapper and
 the slot computed by the native interrupt registration routine. Neo needs
-the stock callback's dual-backend dispatch, the ISP1763 board selection
-and the silicon ID. The older Neo controller has no driver here.
+the stock callback's dual-backend dispatch and a matching controller ID.
+Selector 2 uses ISP1161 with bulk OUT 1, bulk IN 2 and interrupt IN 3.
+The other path checks for ISP1763 and retains bulk OUT/IN 1 and interrupt
+IN 2. Both use the same FileManager binary.
 
 Run `python3 tests/installer/check-discovery.py --all-roms` from this
 directory with the private ABI inventory and intermediate Manager packages.
 The following are structural results. Only AS3000 3.01 and Neo 3.15 with
-ISP1763 have native USB transfer tests.
+ISP1161 or ISP1763 have native USB transfer tests.
 
 | System | Native tables | USB backend | Archive and recovery discovery |
 | --- | --- | --- | --- |
@@ -62,13 +64,13 @@ ISP1763 have native USB transfer tests.
 | Neo 3.01 and 3.2 US | Pass | Unavailable | Pass |
 | Neo 3.4 and 3.7 US | Pass | Unavailable | Pass |
 | Neo 3.8 SC | Pass | Unavailable | Refused |
-| Neo 3.15 US | Pass | ISP1763 on compatible boards | Pass |
+| Neo 3.15 US | Pass | ISP1161 or ISP1763 | Pass |
 
 The SC package from the Finnish installer boots through 5FFF98 in its
 third segment. That live address is inside the native applet range.
-The current recovery installer requires the resume target inside main
-firmware. Keep this refusal until the boot segment can be protected
-throughout installation, normal appends, compaction and recovery.
+The [2005 SmallROM with US 3.15](../../research/flash-b3/mixed-neo.md)
+has a protected final sector on the 2 MiB Neo. Discovery checks the
+third System descriptor and matching internal entry before accepting it.
 Recognition of native structures alone does not qualify UI services,
 physical flash or an arbitrary firmware revision. See the
 [Neo integration notes](../../research/usb/file-manager-neo.md).
@@ -254,8 +256,10 @@ The Neo runner installs FileManager with inert folder fixtures and no font
 applet. Its lists and USB status screen use the built-in nine-pixel small
 font. It covers 64-byte descriptors, odd/full/short bulk boundaries and ZLPs, interrupt events, EP0 stall recovery, native binary/plain-text
 round trips, invalid/empty/cancelled uploads, and raw isolation. CPU assertions
-cover real IRQ5 dispatch with foreign foreground A5, Esc while attached,
-reacquisition, the compiled KillFocus handler and foreign-callback rejection.
+cover reacquisition, the compiled KillFocus handler and foreign-callback
+rejection. ISP1763 also exercises IRQ5 dispatch with foreign foreground A5
+and Esc while attached. Use `--neo1` for PF6 polling and unplug before Esc
+on ISP1161. Leaving VBUS high can return control to the stock USB loop.
 Screens use exact whole-screen bitmap comparison with three identical
 controller samples,
 normal cursor hide/restore calls and preserved guest registers/scratch RAM.

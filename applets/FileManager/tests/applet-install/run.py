@@ -26,7 +26,7 @@ from AppletFixtures import Image
 def Execute(
     folder, c, phase, payload, oldSize, newSize, cutName="", destination=0, normalized=False
 ):
-    neo = c["driver"] == "asneo"
+    neo = c["driver"] != "asma3k"
     ramEnd = 0x80000 if neo else 0x40000
     constants = dict(
         out=str(folder),
@@ -45,9 +45,9 @@ def Execute(
         reserve=ramEnd - 0x2800,
         ramEnd=ramEnd,
         flashEnd=0x400000 + c["size"],
-        bank0=0x7D0000 if neo else 0x460000,
-        bank1=0x7E0000 if neo else 0x480000,
-        scratch=0x7F0000 if neo else 0x4A0000,
+        bank0=c["journal"] - (0x10000 if neo else 0x20000),
+        bank1=c["journal"],
+        scratch=c["scratch"],
         unit=0x10000 if neo else 0x20000,
         cutName=cutName,
         destination=destination,
@@ -102,7 +102,7 @@ end
 
 def Main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--model", choices=["as3000", "neo"])
+    p.add_argument("--model", choices=["as3000", "neo", "neo1"])
     p.add_argument("--case", choices=["append", "grow", "shrink", "boundary"])
     p.add_argument("--output", type=Path)
     p.add_argument("--all-cuts", action="store_true")
@@ -130,7 +130,7 @@ def Main():
                 before[off : off + 0x2000] = b"\xff" * 0x2000
                 before[off : off + len(old)] = old
                 if case == "boundary":
-                    desired = 0x49FFFE if model == "neo" else 0x43FFFE
+                    desired = 0x49FFFE if model != "as3000" else 0x43FFFE
                     pad = desired - (c["target"] + len(old) + 2 * archive.RecordSize(1))
                     dummy = archive.fixture.Header(size=pad, flags=0xFE000000, ident=0xE123)
                     before[off + len(old) : off + len(old) + pad] = dummy
@@ -163,7 +163,7 @@ def Main():
                         struct.unpack_from(
                             ">I",
                             uploaded,
-                            (0x7E0000 if model == "neo" else 0x480000) - 0x400000 + 0x88 + 144,
+                            c["journal"] - 0x400000 + 0x88 + 144,
                         )[0]
                         == 3
                     )
@@ -177,8 +177,8 @@ def Main():
                 expected[cursor : cursor + len(incoming)] = incoming
                 if case != "append":
                     expected[off + 16] = 254
-                unit = 0x10000 if model == "neo" else 0x20000
-                bank0 = 0x7D0000 if model == "neo" else 0x460000
+                unit = 0x10000 if model != "as3000" else 0x20000
+                bank0 = c["journal"] - (0x10000 if model != "as3000" else 0x20000)
                 for a, b in [
                     (bank0 + unit - 8192, bank0 + unit - 8192 + 96),
                     (bank0 + unit, bank0 + 3 * unit),
@@ -243,7 +243,7 @@ def Main():
                             struct.unpack_from(
                                 ">I",
                                 cutFlash,
-                                (0x7E0000 if model == "neo" else 0x480000) - 0x400000 + 0x88 + 20,
+                                c["journal"] - 0x400000 + 0x88 + 20,
                             )[0]
                             == 0x434F4D54
                         )

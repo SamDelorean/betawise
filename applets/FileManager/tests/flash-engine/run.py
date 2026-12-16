@@ -52,7 +52,7 @@ def Build(out, model, driver=None):
         "-I" + str(APP),
         "-I" + str(out / "build"),
     ]
-    if model == "neo":
+    if model != "as3000":
         flags += ["-DNEO"]
     objects = []
     for name, source in [

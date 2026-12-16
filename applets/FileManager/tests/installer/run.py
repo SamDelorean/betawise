@@ -179,7 +179,7 @@ def Execute(run, c, binary, nor, before, expectedCheck=0):
     if expectedCheck:
         assert after == before, "refusal changed NOR"
     else:
-        smallEnd = 0x406000 if c["driver"] == "asneo" else 0x404000
+        smallEnd = 0x406000 if c["driver"] != "asma3k" else 0x404000
         trailer = struct.unpack_from(">8I", after, smallEnd - 0x400000 - 32)
         entry = trailer[3]
         patch = c["patch"] - 0x400000
@@ -197,7 +197,7 @@ def Execute(run, c, binary, nor, before, expectedCheck=0):
 
 def Main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", choices=["as3000", "neo"])
+    parser.add_argument("--model", choices=["as3000", "neo", "neo1"])
     parser.add_argument("--case")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
@@ -214,7 +214,7 @@ def Main():
             binary = run / "driver.bin"
             after = Execute(run, c, binary, nor, before)
             print("PASS", model, "complete installation and native warm boot", flush=True)
-            end = (0x406000 if model == "neo" else 0x404000) - 0x400000
+            end = (0x406000 if model != "as3000" else 0x404000) - 0x400000
             entry = struct.unpack_from(">I", after, end - 20)[0] - 0x400000
             cases = []
             for n in [1, 4, 14, 31]:
@@ -243,9 +243,9 @@ def Main():
                     image[end - 1] ^= 1
                 if name == "workspace-occupied":
                     for address in range(
-                        0x480000 if model == "neo" else 0x420000,
-                        0x800000 if model == "neo" else 0x4C0000,
-                        0x10000 if model == "neo" else 0x20000,
+                        0x480000 if model != "as3000" else 0x420000,
+                        c["scratch"] + (0x10000 if model != "as3000" else 0x20000),
+                        0x10000 if model != "as3000" else 0x20000,
                     ):
                         image[address - 0x400000] = 0
                 nor.write_bytes(image)

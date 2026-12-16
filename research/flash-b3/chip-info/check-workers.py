@@ -27,6 +27,9 @@ def check(machine, device_id):
         roms.mkdir(parents=True)
         shutil.copyfile(firmware, roms / 'os3kneorom.os3kos')
         shutil.copyfile(boot, roms / boot.name)
+        if machine == 'asneo1':
+            early = WORKSPACE / 'Ghidra/Alphasmart 3000/SmartApplets/SMALLOS3KNeoROM.OS3KOS'
+            shutil.copyfile(early, roms / 'smallos3kneorom-2005.os3kos')
         if machine == 'asneo':
             (run / 'cfg').mkdir()
             (run / 'cfg/asneo.cfg').write_text('''<mameconfig version="10">

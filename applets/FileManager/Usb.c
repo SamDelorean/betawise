@@ -2,7 +2,7 @@
 #include "Usb.h"
 #include "UsbNeo.h"
 #include "os3k_applet_internal.h"
-/* Native-file MTP control plane; AS3000 PDIUSBD11 and Neo ISP1763 backends.
+/* Native-file MTP control plane; AS3000 PDIUSBD11 and Neo ISP1161/ISP1763 backends.
  * GPIO/I2C and EP0 are derived from the qualified MSC experiment. Transaction
  * and native-object handling live in Mtp.c; no disk image is synthesized. */
 #include "UsbFiles.h"
@@ -339,13 +339,13 @@ static void Setup(const u8* s) {
         return;
     }
     if((type == 0x80 || type == 0x81 || type == 0x82) && r == 0 && value == 0 && len == 2) {
-        ctrlbuf[0] = type == 0x82 ? (index == 0x81 ? halt_in : index == 1 ? halt_out : 0) : 0;
+        ctrlbuf[0] = type == 0x82 ? (index == cfgdesc[20] ? halt_in : index == 1 ? halt_out : 0) : 0;
         ctrlbuf[1] = 0;
         Ctrl(ctrlbuf, 2, len);
         return;
     }
-    if(type == 2 && (r == 1 || r == 3) && value == 0 && len == 0 && (index == 0x81 || index == 1)) {
-        Halt(index == 0x81, r == 3);
+    if(type == 2 && (r == 1 || r == 3) && value == 0 && len == 0 && (index == cfgdesc[20] || index == 1)) {
+        Halt(index == cfgdesc[20], r == 3);
         control_status = 1;
         return;
     }
@@ -470,8 +470,13 @@ static bool SupportedRom(void) {
     g_storageModel = hardware;
     g_neo = hardware == 2;
     g_startError = 2;
-    /* Older Neo boards still have usable native storage. */
-    return layout.controller && (!g_neo || REG8(layout.boardSelector) != 2);
+    if(!layout.controller) {
+        return false;
+    }
+    bool legacy = g_neo && REG8(layout.boardSelector) == 2;
+    cfgdesc[20] = legacy ? 0x82 : 0x81;
+    cfgdesc[34] = legacy ? 0x83 : 0x82;
+    return true;
 }
 
 static bool RecoverNeoOwnership(void) {

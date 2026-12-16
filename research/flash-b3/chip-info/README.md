@@ -78,9 +78,10 @@ uses MAME's built-in AMD Am29LV160DB device with CFI support and treats the
 upper half of the 4 MiB address window as unpopulated. The manufacturer
 and upper-window mapping are emulator assumptions.
 
-Select **AlphaSmart NEO (2 MiB flash)** in MAME or run `mame asneo1`.
-It uses the same update packages as the parent `asneo` set and a separate
-`asneo1` NVRAM directory. It reads the first 2 MiB of older 4 MiB
+Select **AlphaSmart NEO 1 (2 MiB flash, ISP1161)** in MAME or run `mame asneo1`.
+It shares System 3.15 with `asneo` and requires the 2005 SmallROM as
+`asneo1/smallos3kneorom-2005.os3kos`. A fresh session selects ISP1161.
+Existing `asneo1` NVRAM retains its own SmallROM and board selection. It reads the first 2 MiB of older 4 MiB
 `flashnv` files and writes back a 2 MiB file. Run the probe from `betawise/` with a
 current native MAME build:
 
