@@ -6,6 +6,20 @@ static uint32_t Staged(const BootstrapWorkspace* w, uint32_t u, uint32_t x) {
     return u + (x < w->first ? x : (x - w->first) & (w->unit - 1));
 }
 
+/* Every active directory slot must still name the same executable at
+ * the same address. A missing, extra or duplicate mapping requires INIT. */
+static bool MarkUnmoved(const FirmwareLayout* f, const AppletWalkEntry* e, uint32_t* slots) {
+    const volatile uint32_t* directory = (const volatile uint32_t*)(uintptr_t)f->directory;
+    const volatile uint16_t* ids = (const volatile uint16_t*)(uintptr_t)f->ramIds;
+    for(unsigned i = 1; i < 32; i++) {
+        if(directory[i] == e->address && ids[i] == e->id && (*slots & (1u << i))) {
+            *slots &= ~(1u << i);
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Hash exactly the logical image recovery must reproduce. Activation retains
  * the physical order, including tombstones, until a later compaction. */
 static int32_t Prepare(Compaction* plan, ArchiveService* s, uint32_t destination, uint32_t old,
@@ -19,6 +33,18 @@ static int32_t Prepare(Compaction* plan, ArchiveService* s, uint32_t destination
     uint32_t base = store->layout.begin, u = store->limit - base;
     uint32_t heap = store->layout.ramTop;
     uint32_t crc = ~0u, sample = ~0u, worker = 0, original = 0;
+    const FirmwareLayout* f = &s->firmware;
+    bool keep = !destination && *(volatile uint16_t*)(uintptr_t)(f->ramInit - 2) == 0x0d89 &&
+                *(volatile uint16_t*)(uintptr_t)f->ramInit == 0x2675;
+    uint32_t slots = 0;
+    if(keep) {
+        const volatile uint32_t* directory = (const volatile uint32_t*)(uintptr_t)f->directory;
+        for(unsigned i = 1; i < 32; i++) {
+            if(directory[i]) {
+                slots |= 1u << i;
+            }
+        }
+    }
     AppletWalkState walk;
     AppletWalkEntry e;
     AppletWalkBegin(&store->layout, APPLET_WALK_TAIL, &walk);
@@ -35,6 +61,7 @@ static int32_t Prepare(Compaction* plan, ArchiveService* s, uint32_t destination
                 return COMPACTION_LIMIT;
             }
             heap -= e.ram;
+            keep = keep && e.address == base + r->n && MarkUnmoved(f, &e, &slots);
         }
         if(e.id == DWN_ID && e.live) {
             if(worker || e.size < 464 || *(const uint16_t*)(uintptr_t)(e.address + 252) != 0xd404) {
@@ -139,6 +166,9 @@ static int32_t Prepare(Compaction* plan, ArchiveService* s, uint32_t destination
     }
     if(!destination) {
         plan->freeBytes = ArchiveStorePackedSpace(store, plan->newTail, base + boundary);
+    }
+    if(keep && !slots) {
+        r->oldEnd |= DWN_KEEP_RAM;
     }
     r->checksum = BootstrapCRC(r, 74);
     r->commit = s->identity.device.width == 1 ? 255 : 0;

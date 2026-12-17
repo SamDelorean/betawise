@@ -49,7 +49,7 @@ def References(rom, recipe, workspace):
             ),
             notice(
                 "Compact applets and archive?",
-                "Apps restart. Undo and clipboard clear.",
+                "Warm restart. Applets stay in place.",
                 "Battery 94% left. Keep power on",
             ),
         ]

@@ -50,6 +50,7 @@ def Execute(folder, c, stage, cutName="", resuming=False, limit=False, committed
         smallEnd=0x406000 if neo else 0x404000,
         hookOperand=c["patch"],
         stage=stage,
+        stationary=c.get("stationary", False),
         cutName=cutName,
         resuming=resuming,
         committed=committed,
@@ -103,6 +104,7 @@ def Main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--model", choices=["as3000", "neo", "neo1"])
     p.add_argument("--output", type=Path)
+    p.add_argument("--stationary", action="store_true")
     p.add_argument("--all-cuts", action="store_true")
     p.add_argument("--case", action="append")
     args = p.parse_args()
@@ -120,8 +122,12 @@ def Main():
             before = bytearray(initial)
             begin = c["target"] - 0x400000
             dummy = fixture.Header(size=512, flags=0xFE000000, ident=0xE123)
-            before[begin : begin + 512] = dummy
-            before[begin + 512 : begin + 512 + len(image)] = image
+            c["stationary"] = args.stationary
+            if args.stationary:
+                before[begin : begin + len(image)] = image
+            else:
+                before[begin : begin + 512] = dummy
+                before[begin + 512 : begin + 512 + len(image)] = image
             nor.write_bytes(before)
             Execute(folder, c, True)
             baseline = nor.read_bytes()
@@ -171,7 +177,7 @@ def Main():
                     dirty[offset : offset + 256] = b"\xff" * 256
                     nor.write_bytes(dirty)
                 if case in ("descriptor", "retry"):
-                    site = begin + 512 + 256
+                    site = begin + (0 if args.stationary else 512) + 256
                     partial = nor.read_bytes()
                     assert partial[site:site + 4] == b"Dwn4"
                     assert partial[site + 78:site + 80] == b"\xff\xff"
@@ -193,7 +199,8 @@ def Main():
                     "PASS",
                     model,
                     case,
-                    "self-relocation, archive packing, native file preservation and whole NOR",
+                    "stationary applets and retained RAM" if args.stationary else "self-relocation",
+                    "archive packing, native file preservation and whole NOR",
                     flush=True,
                 )
 

@@ -14,6 +14,7 @@ static DwnRecord r;
 static D boundsAddr = 0x403a00;
 static int cut, ops, blankCut;
 static D uncertain, erases;
+static U warm[0x3000];
 static D progress, maximum;
 
 void RecoveryDisplay(uint32_t top, uint32_t done, uint32_t total, bool initialize) {
@@ -85,6 +86,9 @@ static int boot(int where) {
         assert(ok);
     }
     int result = Resume(found, (D*)boundsAddr);
+    if(r.oldEnd & DWN_KEEP_RAM) {
+        assert(!memcmp(warm, (void*)0x31000, sizeof warm));
+    }
     assert(maximum && (progress == maximum) == !result);
     assert(!result || (cut > 0 && ops == cut));
     if(!result) {
@@ -95,7 +99,7 @@ static int boot(int where) {
     return result;
 }
 
-static void layout(D gap, D q, int install) {
+static void layout(D gap, D q, int install, int keep) {
     D p = q + gap;
     D sizes[] = {gap, q, 1820, 140, 152, 1640};
     memset(original, 255, sizeof original);
@@ -115,6 +119,12 @@ static void layout(D gap, D q, int install) {
         B(h + 16) = i == 0 || i == 3 || i == 4 ? 254 : 255;
         H(h + 20) = i == 2 ? DWN_ID : i == 3 ? 0xf100 : 100 + i;
         if(i == 3) {
+            h[31] = 255;
+        }
+        if(keep && i == 5) {
+            /* Only an archive follows the hole. Both executables stay put. */
+            h[16] = 254;
+            H(h + 20) = 0xf100;
             h[31] = 255;
         }
         L(h + len - 4) = FOOT;
@@ -146,6 +156,10 @@ static void layout(D gap, D q, int install) {
     if(install) {
         memset(original + x - 1640, 255, 4);
         r.sample = DWN_INSTALL;
+    }
+    if(keep) {
+        r.oldEnd |= DWN_KEEP_RAM;
+        memcpy(warm, (void*)0x31000, sizeof warm);
     }
     r.checksum = crc(&r, 74);
     memcpy(original + r.sites[0], &r, 80);
@@ -199,16 +213,19 @@ int main(void) {
     c->startup = 0x33000;
     c->progress = 0x33100;
     c->checksum = crc(c, 60);
-    layout(152, 0, 0);
-    layout(256, 512, 0);
-    layout(300, 1022, 0);
-    layout(1152, 384, 0);
-    layout(0, 750, 0);
+    layout(152, 0, 0, 0);
+    layout(256, 512, 0, 0);
+    layout(300, 1022, 0, 0);
+    layout(1152, 384, 0, 0);
+    layout(0, 750, 0, 0);
     H(c->init - 2) = 0xd89;
     memset((void*)c->ids, 255, 64);
     H(c->ids + 2) = 101;
     H(c->ids + 4) = DWN_ID;
-    layout(0, 750, 1);
+    H(c->init) = 0x2675;
+    B(c->progress) = 0x9a;
+    layout(0, 750, 0, 1);
+    layout(0, 750, 1, 0);
     assert(H(c->ids + 6) == 105 && L(c->directory + 12) == base + r.n - 1640);
     assert(L(c->startup - 8) == 0x3d800 - 3 * 256);
 }

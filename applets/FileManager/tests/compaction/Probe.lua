@@ -125,7 +125,7 @@ local tap = mem:install_write_tap(
                     cpu.state.SR.value
                 )
         end
-        local image = poolBegin + 512 + 256
+        local image = poolBegin + (stationary and 0 or 512) + 256
         local address, value = nil, nil
         if cutName == "descriptor" then
             address = image + 32
@@ -211,13 +211,15 @@ emu.register_frame_done(function()
             -- A committed move must finish during boot. Starting a new
             -- compaction here would hide a failed SmallROM recovery.
             if committed then
+                assert(displayed, "committed transaction did not run at boot")
                 assert(mem:read_u32(directory + 4) == poolBegin, "boot did not complete recovery")
             end
-            if resuming and mem:read_u32(directory + 4) == poolBegin then
-                Request(0xf5, 0)
+            if resuming and mem:read_u32(directory + 4) == poolBegin
+                and (not stationary or displayed) then
+                Request(0xf5, stationary and 1 or 0)
                 phase = "verify"
             else
-                Request(limit and 0xf9 or 0xf4, stage and 0 or 1)
+                Request(limit and 0xf9 or 0xf4, stage and 0 or (stationary and 2 or 1))
                 phase = stage and "stage" or "move"
             end
         elseif phase == "stage" and Return() then
@@ -237,7 +239,7 @@ emu.register_frame_done(function()
                 and cpu.state.SR.value & 0x700 == 0
             then
                 assert(mem:read_u32(directory + 4) == poolBegin, "moved code catalog not repaired")
-                Request(0xf5, 0)
+                Request(0xf5, stationary and 1 or 0)
                 phase = "verify"
             end
         elseif phase == "verify" and Return() then

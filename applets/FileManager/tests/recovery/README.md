@@ -10,6 +10,7 @@ python3 applets/FileManager/tests/installer/run.py
 python3 applets/FileManager/tests/installer/check-slots.py
 python3 applets/FileManager/tests/installer/vendor.py
 python3 applets/FileManager/tests/compaction/run.py --all-cuts
+python3 applets/FileManager/tests/compaction/run.py --stationary --all-cuts
 python3 applets/FileManager/tests/applet-install/run.py --all-cuts
 ```
 

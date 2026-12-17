@@ -237,7 +237,8 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
     }
     DwnRecord* r = &w->r;
     D unit = c->unit, u = c->end - c->begin - unit, n = r->n, b = r->sites[1];
-    if(n > r->oldEnd || r->oldEnd > u || n < 464 || r->q > n - 464 || b != ((r->q + 383) & ~127u) ||
+    D oldEnd = r->oldEnd & ~DWN_KEEP_RAM;
+    if(n > oldEnd || oldEnd > u || n < 464 || r->q > n - 464 || b != ((r->q + 383) & ~127u) ||
        (n | r->q) & 1) {
         return 1;
     }
@@ -252,7 +253,7 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
     /* Count verified output and discarded tail bytes. Reserve the final
      * two steps for descriptor retirement and scratch cleanup. Draw only
      * between flash commands, with the array readable. */
-    D total = r->oldEnd + 2 * unit;
+    D total = oldEnd + 2 * unit;
     RecoveryDisplay(top, 0, total, true);
 
     /* A cut during the last restore may leave only the normalized bytes
@@ -274,7 +275,7 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
             }
         } else {
             for(;;) {
-                if(searchBounded(s, s->f, u, c->first, unit, n, r->q, r->crc, r->oldEnd) != 1) {
+                if(searchBounded(s, s->f, u, c->first, unit, n, r->q, r->crc, oldEnd) != 1) {
                     return 1;
                 }
                 if(s->saved) {
@@ -299,11 +300,11 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
      * deleted extents even if its live prefix already matched. */
     D last = n <= c->first ? 0 : c->first + ((n - 1 - c->first) & ~(unit - 1));
     D end = high(c, last);
-    for(D a = end; a < r->oldEnd; a += unit) {
+    for(D a = end; a < oldEnd; a += unit) {
         if(erase(w, a, unit)) {
             return 1;
         }
-        if(a + unit < r->oldEnd) {
+        if(a + unit < oldEnd) {
             RecoveryDisplay(top, a + unit, total, false);
         }
     }
@@ -315,8 +316,10 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
             break;
         }
     }
-    RecoveryDisplay(top, r->oldEnd, total, false);
-    if(handoff(w)) {
+    RecoveryDisplay(top, oldEnd, total, false);
+    /* The publisher checked the complete active catalog before moving
+     * anything. Leave bindings, A5, reservations and warm markers alone. */
+    if(!(r->oldEnd & DWN_KEEP_RAM) && handoff(w)) {
         return 1;
     }
     if(same(w, b)) {
@@ -330,7 +333,7 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
             return 1;
         }
     }
-    RecoveryDisplay(top, r->oldEnd + unit, total, false);
+    RecoveryDisplay(top, oldEnd + unit, total, false);
     if(erase(w, u, unit)) {
         return 1;
     }

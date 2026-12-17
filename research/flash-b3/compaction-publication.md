@@ -27,8 +27,16 @@ the descriptor at the new alignment. Never infer ownership from the last
 non-erased byte. The old extent bounds cleanup, preserving disconnected ROM
 segments. An unrecognized dirty tail can prevent compaction.
 
-Refresh the warm catalog by ID, clear stale file bindings and request global
-initialization. Retire the descriptor by staging its sector once more and
+Before publication, check both warm markers and match every active RAM
+directory slot against the retained IDs and addresses. If all match and
+no executable moves, bit zero of the even old extent records that the
+worker can leave RAM alone. The descriptor CRC protects this decision.
+Mask the bit for bounds, search, progress and cleanup. Never infer this
+decision from the possibly half-repaired catalog during recovery.
+
+For activation and any other compaction, refresh the catalog by ID,
+clear stale file bindings and request global initialization. Retire the
+descriptor by staging its sector once more and
 restoring it with the reservation erased. Erase scratch last. A power cut
 after the last recognizable descriptor disappears can leave dirty scratch.
 The installed bounds reserve that exact sector even if it contains arbitrary

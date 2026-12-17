@@ -129,9 +129,11 @@ When a backup or USB flash upload runs out of room, File Manager offers
 requested record or applet will fit afterwards. Press Esc to leave USB
 before reviewing the offer. If there is still too little space, delete
 unneeded archives first.
-Confirming restarts applets and preserves current files and live backups.
-Undo history and clipboard data are lost. Request the backup again after
-compaction. No pending file action is stored.
+Compaction preserves current files and live backups. When the active
+catalog matches and no executable moves, a warm restart keeps file
+bindings, saved extents and the ordinary text clipboard. Otherwise the
+warning explains that applets restart and the ROM clears undo and the
+clipboard. Retry the original operation after restart.
 
 ## Implementation and tests
 

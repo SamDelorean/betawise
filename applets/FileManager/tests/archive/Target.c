@@ -344,7 +344,7 @@ static __attribute__((noinline)) int32_t StageCompaction(void) {
     return ArchiveStoreDelete(&Service.store, first);
 }
 
-static __attribute__((noinline)) int32_t StartCompaction(void) {
+static __attribute__((noinline)) int32_t StartCompaction(bool keep) {
     int32_t status = ArchiveServiceInspect(&Service);
     if(status == ARCHIVE_SETUP_CLEANUP) {
         if(!Service.store.readOnly) {
@@ -364,6 +364,12 @@ static __attribute__((noinline)) int32_t StartCompaction(void) {
     if(status) {
         return status;
     }
+    if(!!(plan.record.oldEnd & DWN_KEEP_RAM) != keep) {
+        return -195;
+    }
+    if(ClipboardSet("TEXT", 4, 1) != 4) {
+        return -196;
+    }
     status = CompactionPublish(&plan, NULL, NULL);
     if(status) {
         return status;
@@ -371,7 +377,7 @@ static __attribute__((noinline)) int32_t StartCompaction(void) {
     CompactionStart(&Service);
 }
 
-static __attribute__((noinline)) int32_t VerifyCompaction(void) {
+static __attribute__((noinline)) int32_t VerifyCompaction(bool keep) {
     int32_t status = ArchiveServiceInspect(&Service);
     if(status) {
         return status;
@@ -392,16 +398,17 @@ static __attribute__((noinline)) int32_t VerifyCompaction(void) {
             return -162;
         }
         const FileInfo_t* n = (const FileInfo_t*)(uintptr_t)entry;
-        if(n->length != 65539 || n->saved_length != 65539 || n->position != 17 ||
-           strcmp(n->password, "secret") || n->data_address_mirror || n->length_mirror ||
-           n->capacity_mirror || n->position_mirror) {
+        if(n->length != 65539 || n->saved_length != (keep ? 131072u : 65539u) || n->position != 17 ||
+           strcmp(n->password, "secret") || !!n->data_address_mirror != keep ||
+           !!n->length_mirror != keep || !!n->capacity_mirror != keep ||
+           !!n->position_mirror != keep) {
             return -163;
         }
         uint32_t currentCRC = 0xffffffff;
-        for(unsigned i = 0; i < 65539; ++i) {
+        for(unsigned i = 0; i < n->saved_length; ++i) {
             currentCRC = ArchiveCRCByte(currentCRC, 'A');
         }
-        if(ArchiveMemoryCRC(n->data_address, 65539) != ~currentCRC) {
+        if(ArchiveMemoryCRC(n->data_address, n->saved_length) != ~currentCRC) {
             return -163;
         }
     }
@@ -417,13 +424,16 @@ static __attribute__((noinline)) int32_t VerifyCompaction(void) {
         return -168;
     }
     const FileInfo_t* cb = (const FileInfo_t*)(uintptr_t)clipboard;
-    if(cb->data_address_mirror || cb->length_mirror || cb->capacity_mirror || cb->position_mirror) {
+    if(!!cb->data_address_mirror != keep || !!cb->length_mirror != keep ||
+       !!cb->capacity_mirror != keep || !!cb->position_mirror != keep ||
+       cb->length != (keep ? 4u : 0u) || cb->saved_length != cb->length ||
+       (keep && (ClipboardGetFormat() != 1 || memcmp(ClipboardGetData(), "TEXT", 4)))) {
         return -169;
     }
     for(unsigned i = 0; i < 512; ++i) {
         crc = ArchiveCRCByte(crc, (i & 255) ^ 0x5a);
     }
-    return n->length == 64 && n->saved_length == 64 &&
+    return n->length == 64 && n->saved_length == (keep ? 512u : 64u) &&
                    ArchiveMemoryCRC(n->data_address, 512) == ~crc
                ? 0
                : -165;
@@ -646,8 +656,8 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
         return;
     }
     if(request == 0xf4 || request == 0xf5) {
-        int32_t status = request == 0xf5 ? VerifyCompaction()
-                         : param         ? StartCompaction()
+        int32_t status = request == 0xf5 ? VerifyCompaction(param != 0)
+                         : param         ? StartCompaction(param == 2)
                                          : StageCompaction();
         Mail()[1] = status;
         Mail()[0] = 0x41524348;

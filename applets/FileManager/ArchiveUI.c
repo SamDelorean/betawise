@@ -202,8 +202,10 @@ static __attribute__((noinline)) void ConfirmCompaction(uint32_t required) {
     if(required && !EnsureArchiveReady(true)) {
         return;
     }
-    if(!ConfirmFlashWrite("Compact applets and archive?",
-                          "Apps restart. Undo and clipboard clear.")) {
+    const char* effect = plan.record.oldEnd & DWN_KEEP_RAM
+                             ? "Warm restart. Applets stay in place."
+                             : "Apps restart. Undo and clipboard clear.";
+    if(!ConfirmFlashWrite("Compact applets and archive?", effect)) {
         return;
     }
     BeginProgress("Preparing flash recovery");
