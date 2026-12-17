@@ -158,10 +158,10 @@ emu.register_frame_done(function()
             f:close()
             if sequence ~= resetSequence then
                 resetSequence = sequence
-                resetBaseline = mem:read_u32(b + (statsOffset & 0x7fffffff) + 8)
+                resetBaseline = mem:read_u32(b + (resetOffset & 0x7fffffff))
                 Save("reset-armed-" .. sequence, "guest baseline armed")
             end
-            if mem:read_u32(b + (statsOffset & 0x7fffffff) + 8) > resetBaseline then
+            if mem:read_u32(b + (resetOffset & 0x7fffffff)) > resetBaseline then
                 Save("reset-observed-" .. sequence, "guest processed bus reset")
             end
         end

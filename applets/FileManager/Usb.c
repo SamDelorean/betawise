@@ -23,10 +23,9 @@ typedef uint32_t u32;
 #define IPENDING REG32(0xfffff310)
 
 /* All state belongs to the installed applet's ordinary A5 allocation. */
-static struct {
-    u32 polls, i2c_errors, resets, setups, tx, rx, errors;
-} g_stats;
-#define T g_stats
+/* MAME uses this counter to observe the bus reset handler. */
+static volatile u32 g_resetCount;
+static bool g_i2cError;
 static u8 g_active, g_ptp, g_writable;
 static bool g_raw;
 #define g_neo (FM_HARDWARE == 2)
@@ -112,7 +111,7 @@ static void Put(u8 v) {
     Lines(0, 1);
     Lines(1, 1);
     if(DATA & 2)
-        T.i2c_errors++;
+        g_i2cError = true;
     Lines(0, 1);
 }
 static u8 Get(u8 Last) {
@@ -190,7 +189,6 @@ static void ClearFifo(u8 ep) {
 static void Transmit(u8 ep, const u8* p, u8 n) {
     if(g_neo) {
         UsbNeoTransmit(ep, p, n);
-        ++T.tx;
         return;
     }
     Cmd(ep);
@@ -203,11 +201,9 @@ static void Transmit(u8 ep, const u8* p, u8 n) {
         Put(p[i]);
     Stop();
     Cmd(0xfa);
-    T.tx++;
 }
 static u8 Receive(u8 ep, u8* p) {
     if(g_neo) {
-        ++T.rx;
         return UsbNeoReceive(ep, p);
     }
     Cmd(ep);
@@ -218,13 +214,11 @@ static u8 Receive(u8 ep, u8* p) {
     u8 n = Get(0);
     if(n > 8) {
         n = 8;
-        T.errors++;
     }
     for(u8 i = 0; i < n; i++)
         p[i] = Get(i + 1 == n); /* Header-only FIFO reads still end the transaction. */
     Stop();
     ClearFifo(ep);
-    T.rx++;
     return n;
 }
 static void Halt(u8 in, u8 on) {
@@ -238,7 +232,7 @@ static u16 Le16(const volatile u8* p) {
     return p[0] | (u16)p[1] << 8;
 }
 static void Reset(void) {
-    T.resets++;
+    g_resetCount++;
     configuration = 0;
     address_pending = control_status = 0;
     ctrl_left = 0;
@@ -269,7 +263,6 @@ static void StallControl(void) {
 static void Setup(const u8* s) {
     u8 type = s[0], r = s[1];
     u16 value = Le16(s + 2), index = Le16(s + 4), len = Le16(s + 6);
-    T.setups++;
     if(g_neo) UsbNeoBeginSetup(s);
     ctrl_left = 0;
     ctrl_zlp = control_status = cancel_left = 0;
@@ -569,7 +562,7 @@ bool UsbStart(bool ptp, bool writable) {
     devdesc[7] = cfgdesc[22] = cfgdesc[29] = cfgdesc[36] = UsbPacketSize();
     configuration = address_pending = control_status = ctrl_zlp = 0;
     ctrl_left = cancel_left = halt_in = halt_out = 0;
-    T.i2c_errors = T.errors = 0;
+    g_i2cError = false;
     if(g_neo) {
         g_startError = 5;
         if(!UsbNeoStart()) {
@@ -593,7 +586,7 @@ bool UsbStart(bool ptp, bool writable) {
     }
     g_active = 1;
     g_startError = 5;
-    if(T.i2c_errors) {
+    if(g_i2cError) {
         UsbStop();
         return false;
     }
@@ -604,7 +597,6 @@ bool UsbStart(bool ptp, bool writable) {
 void UsbPoll(void) {
     if(!g_active)
         return;
-    ++T.polls;
     u16 pending = Irq();
     if(pending & 0x4000)
         Reset();

@@ -126,7 +126,7 @@ emu.register_frame_done(function()
   assert(memory:read_u32(0x3dfe)==0,'unexpected firmware exception')
   if frame%300==0 then
    local debug=phase..' boot='..bootStep..' PC='..string.format('%x',cpu.state.PC.value)..' SR='..string.format('%x',cpu.state.SR.value)..' callback='..string.format('%x',memory:read_u32(0x48b6))
-   if base then debug=debug..string.format(' resets=%x saved=%x events=%x flags=%x count=%x mode=%x dcirq=%x ie=%x otg=%x',memory:read_u32(Address('g_stats')+8),saved.resets or 0,memory:read_u32(Address('g_events')),memory:read_u32(Address('g_irqFlags')),memory:read_u32(Address('g_irqCount')),memory:read_u16(0x200000c),memory:read_u16(0x2000018),memory:read_u16(0x2000014),memory:read_u16(0x20000e4)) end
+   if base then debug=debug..string.format(' resets=%x saved=%x events=%x flags=%x count=%x mode=%x dcirq=%x ie=%x otg=%x',memory:read_u32(Address('g_resetCount')),saved.resets or 0,memory:read_u32(Address('g_events')),memory:read_u32(Address('g_irqFlags')),memory:read_u32(Address('g_irqCount')),memory:read_u16(0x200000c),memory:read_u16(0x2000018),memory:read_u16(0x2000014),memory:read_u16(0x20000e4)) end
    debug=debug..string.format(' fault=%x pc=%x addr=%x',memory:read_u32(0x3dfe),memory:read_u32(0x3e02),memory:read_u32(0x3e06))
    debug=debug..string.format(' CURPC=%x SP=%x A4=%x A5=%x stack=',cpu.state.CURPC.value,cpu.state.SP.value,cpu.state.A4.value,cpu.state.A5.value)
    for a=0,92,4 do debug=debug..string.format('%x,',memory:read_u32(cpu.state.SP.value+a)) end
@@ -188,7 +188,7 @@ emu.register_frame_done(function()
    if plain() then return end
             if recovery.Poll() then return end
    if Exists('reset-request') and not Exists('reset-armed') and SafePoint() then
-    saved.resets=memory:read_u32(Address('g_stats')+8)
+    saved.resets=memory:read_u32(Address('g_resetCount'))
     if early then
      Save('reset-armed','polling PF6')
      return
@@ -202,7 +202,7 @@ emu.register_frame_done(function()
     cpu.state.PC.value=code;cpu.state.SR.value=0x2000
     Save('reset-armed','foreign A5 foreground armed');Next('foreign');return
    end
-   if saved.resets and memory:read_u32(Address('g_stats')+8)>saved.resets then Save('reset-observed','reset serviced') end
+   if saved.resets and memory:read_u32(Address('g_resetCount'))>saved.resets then Save('reset-observed','reset serviced') end
    if Exists('codec-fixture-request') and not Exists('codec-fixture-ready') then
     local record=memory:read_u32(0xfe2)
     assert(memory:read_u8(0xfe6)==1,'one owned text fixture')

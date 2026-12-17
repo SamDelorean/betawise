@@ -464,7 +464,7 @@ async def Main():
             "g_ownershipCookie",
             "ProcessMessage",
             "g_active",
-            "g_stats",
+            "g_resetCount",
             "g_startError",
             "g_savedCallback",
             "g_savedMask",

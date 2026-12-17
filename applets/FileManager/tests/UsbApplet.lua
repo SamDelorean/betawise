@@ -133,10 +133,10 @@ emu.register_frame_done(function()
                 Save('codec-fixture-ready', 'disposable encoded source installed\n')
             end
             if Exists('reset-request') and not Exists('reset-armed') then
-                saved.resets = memory:read_u32(Address('g_stats')+8)
+                saved.resets = memory:read_u32(Address('g_resetCount'))
                 Save('reset-armed', 'armed\n')
             end
-            if saved.resets and memory:read_u32(Address('g_stats')+8) > saved.resets then
+            if saved.resets and memory:read_u32(Address('g_resetCount')) > saved.resets then
                 Save('reset-observed', 'guest processed reset\n')
             end
             if Exists('stop') then escape:set_value(1); Next('escape') end
@@ -157,7 +157,7 @@ emu.register_frame_done(function()
             assert(lines[3]:sub(29, 37) == "C:compact", "right-side compact shortcut")
             assert(lines[4]:sub(29, 35) == "I:space", "right-side space shortcut")
             assert(lines[4]:sub(1, 28) == string.rep(" ", 28), "bottom content row available")
-            assert(memory:read_u32(Address('g_stats')+4) == 0, 'I2C NACK')
+            assert(memory:read_u8(Address('g_i2cError')) == 0, 'I2C NACK')
             for tag, bytes in pairs(saved.cgram) do
                 assert(
                     emu.item(machine.devices[tag].items["0/m_cgram"]):read_block(32, 32) == bytes,

@@ -69,7 +69,7 @@ async def Run(root, model, image, symbols):
         ramEnd=0x80000 if neo else 0x40000,
         flashEnd=0x400000 + c["size"],
         activeOffset=symbols["g_active"],
-        statsOffset=symbols["g_stats"],
+        resetOffset=symbols["g_resetCount"],
         errorOffset=symbols["g_lastError"],
         initialHeader=c["target"],
     )
