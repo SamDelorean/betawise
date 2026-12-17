@@ -109,7 +109,6 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
                 ]
             ],
             str(out / "Stub.c"),
-            *globals().get("extra_sources", []),
             "-o",
             str(so),
         ],
@@ -412,8 +411,6 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
                 assert bytes(memory[target:target+10]) == bytes(memory[usb.end-104:usb.end-94])
                 print("PASS refusal of external warm-start hook", r["name"])
                 continue
-        if "observe_layout" in globals():
-            observe_layout(globals())
 
         expected = (
             (0x406000, 0x405F98, 0x35F8, 0x35E6)
@@ -493,6 +490,7 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
             short = Firmware()
             C.memmove(C.byref(short), C.byref(result), C.sizeof(short))
             short.applets.end = 0x600000
+            saved_byte = memory[0x5FFC00]
             memory[0x5FFC00] = 0x12
             assert code.BootstrapWorkspaceFind(
                 C.byref(two.device), C.byref(short), short.applets.begin, C.byref(workspace)
@@ -502,7 +500,36 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
                 0x5F0000,
             )
             assert memory[0x5FFC00] == 0x12
-            memory[0x5FFC00] = 255
+            memory[0x5FFC00] = saved_byte
+        if args.roms and isp:
+            # System 3.15 reads the SmallROM byte at 400414 on a 2 MiB
+            # device. Pair each real SmallROM with the limit it selects.
+            original_small = bytes(memory[0x400000:0x406000])
+            legacy = smalls["neo_3_01"]
+            old = (WS / legacy["path"]).read_bytes()
+            assert hashlib.sha256(old).hexdigest() == legacy["sha256"]
+            assert old[0x414] == 0 and small[0x414] == 1
+            assert not code.FirmwareDiscover(C.byref(two.device), directory, C.byref(Firmware()))
+            for rom, limit, operand, target in [
+                (small, 0x600000, 0x401440, 0x46FF98),
+                (old, 0x5F0000, 0x40132A, 0x5FFF98),
+            ]:
+                Put(0x400000, rom.ljust(0x6000, b"\xff"))
+                U32(globals_base + 4, limit)
+                found = Firmware()
+                assert code.FirmwareDiscover(C.byref(two.device), directory, C.byref(found))
+                assert (found.applets.end, found.hookOperand, found.original) == (limit, operand, target)
+                assert code.BootstrapWorkspaceFind(
+                    C.byref(two.device), C.byref(found), found.applets.begin, C.byref(workspace)
+                )
+                assert (workspace.scratch, workspace.end) == (0x5E0000, 0x5F0000)
+                # A mismatched RAM limit either exposes the legacy code to
+                # applet writes or admits two plausible hooks. Fail closed.
+                U32(globals_base + 4, 0x600000 if limit == 0x5F0000 else 0x5F0000)
+                assert not code.FirmwareDiscover(C.byref(two.device), directory, C.byref(Firmware()))
+            Put(0x400000, original_small)
+            U32(globals_base + 4, 0x800000)
+            print("PASS Neo 3.15 with both 2 MiB SmallROM pairings and mismatched limits")
         # Stray non-FF tail cannot be silently accepted as space to program.
         memory[result.bootstrap] = 0
         assert not code.FirmwareDiscover(C.byref(identity.device), directory, C.byref(Firmware()))

@@ -34,6 +34,10 @@ check: os3k
 	python3 tests/ui/check-small-list.py
 	python3 applets/FileManager/tests/flash-engine/check.py
 	python3 applets/FileManager/tests/recovery/check.py
+	python3 research/flash-b3/check-downward-pic.py
+	python3 research/flash-b3/check-downward-crc.py
+	python3 research/flash-b3/check-downward-bounds.py
+	python3 applets/FileManager/tests/recovery/check-cuts.py
 	python3 applets/FileManager/tests/installer/check-discovery.py
 	python3 applets/FileManager/tests/archive/check.py
 	python3 applets/FileManager/tests/check-space.py
@@ -41,6 +45,7 @@ check: os3k
 	python3 applets/FileManager/tests/check-usb.py
 	FILE_MANAGER_PACKET_SIZE=64 python3 applets/FileManager/tests/check-usb.py
 	+$(MAKE) all
+	python3 research/flash-b3/size-dwn4.py
 	CROSS_COMPILE="$(CROSS_COMPILE)" python3 tests/fonts/check_minimal_fonts.py
 	python3 tests/toolchain/check-images.py
 	+$(MAKE) -C applets/Fizmo check
@@ -49,6 +54,9 @@ check: os3k
 .PHONY: check-emu check-all
 check-emu:
 	python3 tests/check-emulators.py $(EMU_ARGS)
+	python3 applets/FileManager/tests/installer/vendor.py
+	python3 applets/FileManager/tests/installer/check-discovery.py --roms
+	python3 applets/FileManager/tests/installer/check-neo-boot.py
 
 check-all: check
 	+$(MAKE) check-emu

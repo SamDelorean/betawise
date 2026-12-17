@@ -5,7 +5,7 @@ Run from any directory after building the applets listed in `apps`:
     python3 betawise/research/memory-allocation/measure-shared-code.py
 
 This is a static size estimate, not a shared-library build or equivalence test.
-Selects one Neo build per app; alternative Python/Brain/Bible profiles are not
+Defaults to one Neo build per app; alternative Python/Brain/Bible profiles are not
 counted as separately installed consumers. Cohort one preserves the original
 six apps; cohort two adds the original opt-in/prototype apps; cohort three
 adds Fizmo. Does not rebuild or modify any applet.
@@ -21,7 +21,12 @@ ABI negotiation, support image overhead, RAM, and image-size alignment changes.
 Gross duplicates are opportunity estimates, not a guaranteed net flash saving.
 """
 from pathlib import Path
-import subprocess,collections,json
+import argparse, subprocess,collections,json
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--file-manager', choices=['neo', 'as3000'], default='neo',
+                    help='Select one File Manager variant per comparison')
+family = parser.parse_args().file_manager
+suffix = 'Neo' if family == 'neo' else 'AS3000'
 root=Path(__file__).resolve().parents[2]
 nm=str(root/'toolchain/build/install/bin/m68k-elf-nm')
 cc=str(root/'toolchain/build/install/bin/m68k-elf-gcc')
@@ -54,7 +59,7 @@ for p in (root/'applets/MicroPython/build/core/lib/libm').glob('*.o'):
  mathnames.update(n for n,a,s,t in records(p))
 for p in [root/'applets/UCBLogo/build/softmath.o']:
  mathnames.update(n for n,a,s,t in records(p))
-apps={'HelloWorld':'HelloWorld/build/HelloWorld.elf','DebugTool':'DebugTool/build/DebugTool.elf','MicroPython-core':'MicroPython/build/core/MicroPython.elf','UCBLogo':'UCBLogo/build/UCBLogo.elf','BibleWise':'BibleWise/build/KJV/BibleWise.elf','BrainWise':'BrainWise/build/BrainWise.elf','BetaWriter':'BetaWriter/build/a000/BetaWriter.elf','FileManager':'FileManager/build/FileManager.elf','CoWriter':'CoWriterBetaWise/build/journal/CoWriterBetaWise.elf','Fizmo':'Fizmo/build/Fizmo.elf'}
+apps={'HelloWorld':'HelloWorld/build/HelloWorld.elf','DebugTool':'DebugTool/build/DebugTool.elf','MicroPython-core':'MicroPython/build/core/MicroPython.elf','UCBLogo':'UCBLogo/build/UCBLogo.elf','BibleWise':'BibleWise/build/KJV/BibleWise.elf','BrainWise':'BrainWise/build/BrainWise.elf','BetaWriter':'BetaWriter/build/a000/BetaWriter.elf',f'FileManager-{suffix}':f'FileManager/build/{family}/FileManager-{suffix}.elf','CoWriter':'CoWriterBetaWise/build/journal/CoWriterBetaWise.elf','Fizmo':'Fizmo/build/Fizmo.elf'}
 allapps={}
 for app,p in apps.items():
  funcs={}; seen=set()

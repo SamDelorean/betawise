@@ -54,6 +54,25 @@ taps[#taps+1]=mem:install_write_tap(%d,%d,'installed-bootstrap-stack',function()
  if pc>=stub and pc<stub+64 then boot=true end
 end)
 """ % (ramEnd - 0x2800, ramEnd - 1)
+            # Observe the JSR's executed stack write. Its opcode immediately
+            # follows the password routine and may be prefetched on a correct
+            # password return, so instruction reads cannot prove execution.
+            # AS3000 latches held keys before its first-frame soft reset;
+            # observe that reset onward, not the input-latching startup.
+            observer += """
+local handoff = %d
+taps[#taps + 1] = mem:install_write_tap(
+    0x400,
+    %d,
+    'manual-handoff-call',
+    function()
+        local pc = cpu.state.PC.value
+        if (neo or frame > 0) and pc >= handoff and pc <= handoff + 6 then
+            Fail('manual service entry executed patched handoff')
+        end
+    end
+)
+""" % (c["patch"] - 2, ramEnd - 1)
             point = lua.index("emu.register_frame_done(")
             script.write_text(lua[:point] + observer + lua[point:])
             return c, nor, image
