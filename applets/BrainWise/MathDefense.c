@@ -1,5 +1,6 @@
 #include "MathDefense.h"
 #include "PracticeMenu.h"
+#include "AS3000Layout.h"
 #include <string.h>
 const char* const bw_topics[BW_TOPICS] = {"Addition",  "Subtraction", "Multiplication", "Division",
                                           "Fractions", "Powers",      "Mixed"};
@@ -32,6 +33,12 @@ static void format_binary_expression(char* text, unsigned left_operand, char ope
     append_number(text, left_operand);
     append_text(text, operator_text);
     append_number(text, right_operand);
+}
+
+unsigned bw_power_exponent_limit(unsigned base, unsigned difficulty) {
+    if(difficulty == 0) return base <= 3 ? 3 : 2;
+    if(difficulty == 1) return base == 2 ? 6 : base <= 5 ? 3 : 2;
+    return 12;
 }
 
 unsigned bw_defense_stage(const BWGame* game) {
@@ -133,9 +140,7 @@ bool bw_generate(BWGame* game, BWEnemy* enemy) {
         if(mode < 2) {
             first_operand = 2 + next_random_number(game, level == 0 ? 8 : level == 1 ? 11 : 15);
             value = first_operand;
-            while(max_exp < (level == 0   ? 4
-                             : level == 1 ? 6
-                                          : 12) &&
+            while(max_exp < bw_power_exponent_limit(first_operand, level) &&
                   value <= 9999 / first_operand) {
                 value *= first_operand;
                 ++max_exp;
@@ -174,7 +179,8 @@ validate:
     enemy->width = math.nodes[math.root].width;
     enemy->height = math.nodes[math.root].ascent + math.nodes[math.root].descent;
     if(enemy->width > BW_ENEMY_WIDTH || enemy->height > BW_ENEMY_HEIGHT ||
-       enemy->height > 64 / game->lanes - 2)
+       (!BW_AS3000 && enemy->height > 64 / game->lanes - 2) ||
+       (BW_AS3000 && strlen(enemy->expression) > BW_AS_FIELD - 2))
         return false;
 #if BW_CACHE_BITMAPS || BW_DIALOG_CACHE
 #if BW_DIALOG_CACHE
@@ -217,17 +223,19 @@ void bw_game_cache(BWGame* game, uint8_t* storage) {
 
 void bw_enemy_effect(const BWEnemy* enemy, BWCanvas* canvas, int x, int y) {
     unsigned pixel_x, pixel_y, phase;
+    int available = canvas->x + canvas->width - x;
+    if(available <= 0) return;
+    unsigned width = enemy->width < (unsigned)available ? enemy->width : (unsigned)available;
     if(enemy->active != 2) return;
     phase = (320 - enemy->explosion_ms) / 80;
     for(pixel_y = 0; pixel_y < enemy->height; ++pixel_y)
-        for(pixel_x = 0; pixel_x < enemy->width; ++pixel_x) {
-            int dx = 2 * (int)pixel_x + 1 - enemy->width,
+        for(pixel_x = 0; pixel_x < width; ++pixel_x) {
+            int dx = 2 * (int)pixel_x + 1 - (int)width,
                 row_offset = 2 * (int)pixel_y + 1 - enemy->height;
             unsigned ax = dx < 0 ? -dx : dx, ay = row_offset < 0 ? -row_offset : row_offset;
             bool on =
                 phase == 0 ||
-                (phase == 1 &&
-                 ax + ay <= (enemy->width > enemy->height ? enemy->width : enemy->height) / 2) ||
+                (phase == 1 && ax + ay <= (width > enemy->height ? width : enemy->height) / 2) ||
                 (phase == 2 && (ax <= 1 || ay <= 1 || (ax > ay ? ax - ay : ay - ax) <= 1)) ||
                 (phase == 3 && ((pixel_x * 3 + pixel_y * 5) & 7) == 0);
             if(on) bw_invert(canvas, x + pixel_x, y + pixel_y, 1, 1);
@@ -272,7 +280,7 @@ static bool spawn_enemy(BWGame* game, unsigned lane) {
         if(game->input_length && bw_answers_conflict(candidate.answer, game->input))
             conflict = true;
         if(conflict) continue;
-        candidate.x = BW_WIDTH - candidate.width - 1;
+        candidate.x = BW_DEFENDER_ENTRY_X;
         candidate.active = 1;
         game->enemies[lane] = candidate;
         return true;
@@ -299,7 +307,7 @@ static void start_wave(BWGame* game) {
     game->boss = 0;
     game->boss_ms = 0;
     game->wave_hits = 0;
-    game->lanes = BW_AS3000 ? 3 : game->topic >= BW_DIV ? 3 : 4;
+    game->lanes = BW_AS3000 ? 4 : game->topic >= BW_DIV ? 3 : 4;
     game->motion = game->spawn = game->lock = 0;
     game->beam_ms = 0;
     game->input_length = 0;
@@ -325,6 +333,15 @@ static void start_shield_boss(BWGame* game) {
     }
 }
 
+static void show_next_wave(BWGame* game) {
+    if(game->wave < 8) ++game->wave;
+    if(game->round < 65535) ++game->round;
+    game->boss = 4;
+    game->boss_ms = 1500;
+    game->input_length = 0;
+    game->input[0] = 0;
+}
+
 static void start_boss_core(BWGame* game) {
     BWEnemy* enemy = &game->enemies[0];
     game->boss = 2;
@@ -348,9 +365,12 @@ static void start_boss_core(BWGame* game) {
                            : game->difficulty == 1  ? 12
                            : game->topic == BW_MULT ? 20
                                                     : 99;
+            if(game->topic == BW_MULT && game->difficulty < 2) cap = game->difficulty ? 6 : 4;
             unsigned first_operand = 1 + next_random_number(game, cap),
                      second_operand = 1 + next_random_number(game, cap),
-                     third_operand = 1 + next_random_number(game, cap);
+                     third_operand =
+                         1 + next_random_number(
+                                 game, game->topic == BW_MULT && game->difficulty < 2 ? 3 : cap);
             char operation = game->topic == BW_ADD   ? '+'
                              : game->topic == BW_SUB ? '-'
                                                      : '*',
@@ -406,8 +426,8 @@ static void check_typed_answer(BWGame* game) {
             game->beam_lane = enemy_index;
             game->beam_x = enemy->x;
             game->beam_ms = 160;
-            enemy->active = BW_AS3000 ? 0 : 2;
-            enemy->explosion_ms = BW_AS3000 ? 0 : 320;
+            enemy->active = 2;
+            enemy->explosion_ms = 320;
             game->input[0] = 0;
             game->input_length = 0;
             if(game->boss == 2) {
@@ -450,10 +470,7 @@ void bw_game_tick(BWGame* game, uint32_t milliseconds) {
         game->boss_ms = game->boss_ms > milliseconds ? game->boss_ms - milliseconds : 0;
         if(game->boss == 3) {
             if(!game->boss_ms) {
-                if(game->wave < 8) ++game->wave;
-                if(game->round < 65535) ++game->round;
-                game->boss = 4;
-                game->boss_ms = 1500;
+                show_next_wave(game);
             }
             return;
         }
@@ -462,6 +479,10 @@ void bw_game_tick(BWGame* game, uint32_t milliseconds) {
             return;
         }
         if(!game->boss_ms) {
+            if(game->boss == 2) {
+                show_next_wave(game);
+                return;
+            }
             if(!--game->lives) {
                 game->mode = BW_OVER;
                 game->input[0] = 0;
@@ -528,11 +549,12 @@ void bw_game_arrow(BWGame* game, int direction) {
         else if(direction > 0 && selection + 1 < BW_ACTIVITY_COUNT)
             game->activity = selection + 1;
         if((game->activity == BW_ACTIVITY_WORD_HUNT || selection < BW_ACTIVITY_WORD_DEFENSE) &&
-           game->activity >= BW_ACTIVITY_WORD_DEFENSE && game->topic > 1)
-            game->topic = 0;
+           game->activity >= BW_ACTIVITY_WORD_DEFENSE)
+            game->topic = 1;
     } else if(game->menu_row == BW_MENU_TOPIC) {
         selection = game->topic;
-        if(direction < 0 && selection)
+        unsigned minimum = game->activity >= BW_ACTIVITY_WORD_DEFENSE ? 1 : 0;
+        if(direction < 0 && selection > minimum)
             game->topic = selection - 1;
         else if(direction > 0 &&
                 selection + 1 < (game->activity == BW_ACTIVITY_WORD_HUNT ? 2 : BW_TOPICS))
@@ -575,6 +597,10 @@ void bw_game_char(BWGame* game, char character) {
     }
     if(game->boss == 4) {
         if(character == '\r' || character == '\n' || character == ' ') start_wave(game);
+        return;
+    }
+    if(game->boss == 2 && (character == '\r' || character == '\n')) {
+        show_next_wave(game);
         return;
     }
     if(character == ' ') {
@@ -625,7 +651,8 @@ static void draw_boss(const BWGame* game, BWCanvas* canvas) {
             int x = 68 + (140 - 2 * enemy->width) / 2, y = 12 + (48 - 2 * enemy->height) / 2;
             bw_bitmap(canvas, x, y, 2 * enemy->width, 2 * enemy->height, bitmap);
         }
-        bw_boss_title(canvas, game->boss == 3 ? "Bonus" : "Core");
+        bw_boss_title(canvas, game->boss == 3 ? "Won" : "Bonus");
+        if(game->boss == 2) bw_ui_text(canvas, 140, 1, "Enter skip");
         if(game->boss == 3) {
             bw_uint(text, bw_boss_bonus(game));
             bw_ui_text(canvas, 116, 1, text);

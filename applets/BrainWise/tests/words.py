@@ -6,21 +6,24 @@ import subprocess
 import tempfile
 import sys
 import string
+AS3000="--as3000" in sys.argv
+LANES=4 if AS3000 else 3
+HUNT_CELLS=8 if AS3000 else 9
 from PIL import Image,ImageChops
 sys.argv.append('--dialog')
 import check as base
 from word_reference import pixels,rows
-from word_native import vocabulary
+from word_native import vocabulary,FIXTURE_GROUPS
 
 FIELDS=['count','related','source','length','error','cursor','round']
 class Enemy(C.Structure):
     _fields_=[(k,C.c_uint8) for k in ['word','column','active']]
 class Words(C.Structure):
-    _fields_=[('pool',(C.c_char*11)*24),('input',C.c_char*11),('enemies',Enemy*3)]+[(k,C.c_uint8) for k in FIELDS]+[('cells',C.c_uint8*9),('matches',C.c_uint16),('eaten',C.c_uint16),('revision',C.c_uint32),('explosion_ms',C.c_uint16*3),('used_words',C.c_uint32),('group_index',C.c_uint16),('group_name',C.c_char*41)]
+    _fields_=[('pool',(C.c_char*11)*24),('input',C.c_char*11),('enemies',Enemy*LANES)]+[(k,C.c_uint8) for k in FIELDS]+[('cells',C.c_uint8*9),('matches',C.c_uint16),('eaten',C.c_uint16),('revision',C.c_uint32),('explosion_ms',C.c_uint16*LANES),('used_words',C.c_uint32),('group_index',C.c_uint16),('group_name',C.c_char*41),('boss_words_total',C.c_uint8),('boss_words_left',C.c_uint8)]
 
 
 def snapshot(w):
-    return dict(group_name=w.group_name.decode(),used_words=w.used_words,group_index=w.group_index,pool=[bytes(s).split(b'\0')[0].decode() for s in w.pool],input=w.input.decode(),enemies=[{k:getattr(e,k) for k in ['word','column','active']} for e in w.enemies],explosion_ms=list(w.explosion_ms),cells=list(w.cells),matches=w.matches,eaten=w.eaten,**{k:getattr(w,k) for k in FIELDS})
+    return dict(boss_words_total=w.boss_words_total,boss_words_left=w.boss_words_left,group_name=w.group_name.decode(),used_words=w.used_words,group_index=w.group_index,pool=[bytes(s).split(b'\0')[0].decode() for s in w.pool],input=w.input.decode(),enemies=[{k:getattr(e,k) for k in ['word','column','active']} for e in w.enemies],explosion_ms=list(w.explosion_ms),cells=list(w.cells),matches=w.matches,eaten=w.eaten,**{k:getattr(w,k) for k in FIELDS})
 
 
 def run(lib):
@@ -34,18 +37,43 @@ def run(lib):
     def screen():
         state=snapshot(w);game={k:getattr(g,k) for k in ['activity','lives','score','mode','wave','beam_ms','beam_lane','beam_x','lock','boss','boss_ms','difficulty','topic']}
         vocabulary(state,g.activity==3)
-        if w.source==1:assert set(state['pool'][:w.related])<=set('happy glad joyful merry cheerful'.split())
-        lib.bw_words_render(C.byref(w),C.byref(g),C.byref(canvas))
-        want=pixels(state,game)
-        # Unpack vertical LCD bytes through Pillow, independently of the C
-        # painter and without millions of slow per-pixel Python calls.
-        vertical=Image.frombytes('1',(8,2112),bytes(canvas_bits),'raw','1;R')
-        actual=Image.new('1',(264,64))
-        for band in range(8):actual.paste(vertical.crop((0,band*264,8,(band+1)*264)).transpose(Image.Transpose.TRANSPOSE),(0,band*8))
-        assert not ImageChops.logical_xor(actual,want.crop((0,0,264,64))).getbbox(),(game,state)
-        text=C.create_string_buffer(160);lib.bw_words_rows(C.byref(w),C.byref(g),text)
-        actual='\n'.join(text.raw[i*40:(i+1)*40].decode() for i in range(4))
-        assert actual==rows(state,game)
+        if w.source==1:assert all(state['pool'][:w.related])
+        if w.source==1 and g.activity==3:
+            family=next(f for f in FIXTURE_GROUPS if state['pool'][0] in f)
+            assert all(bool(w.matches>>i&1)==(state['pool'][state['cells'][i]] in family) for i in range(HUNT_CELLS))
+        if not AS3000:
+            lib.bw_words_render(C.byref(w),C.byref(g),C.byref(canvas))
+            want=pixels(state,game)
+            # Unpack vertical LCD bytes through Pillow, independently of the C
+            # painter and without millions of slow per-pixel Python calls.
+            vertical=Image.frombytes('1',(8,2112),bytes(canvas_bits),'raw','1;R')
+            actual=Image.new('1',(264,64))
+            for band in range(8):actual.paste(vertical.crop((0,band*264,8,(band+1)*264)).transpose(Image.Transpose.TRANSPOSE),(0,band*8))
+            assert not ImageChops.logical_xor(actual,want.crop((0,0,264,64))).getbbox(),(game,state)
+        else:
+            text=C.create_string_buffer(160);lib.bw_words_rows(C.byref(w),C.byref(g),text)
+            actual='\n'.join(text.raw[i*40:(i+1)*40].decode() for i in range(4))
+            assert actual==rows(state,game)
+    # Entry position and travel time are independent of word length.
+    C.c_uint.in_dll(lib,'test_word_provider').value=5
+    entry_column=26 if AS3000 else 33;entry_lengths=set()
+    for seed in range(1,41):
+        lib.bw_game_init(C.byref(g),seed);g.activity=2;g.topic=1;lib.bw_words_start(C.byref(w),C.byref(g))
+        lane=next(i for i,e in enumerate(w.enemies) if e.active==1);enemy=w.enemies[lane]
+        word=bytes(w.pool[enemy.word]).split(b'\0')[0].decode();entry_lengths.add(len(word))
+        assert enemy.column==entry_column
+        w.used_words=(1<<w.count)-1  # Keep later spawns out of this single-target deadline check.
+        for step in range(3):
+            screen()
+            if AS3000:
+                shown=C.create_string_buffer(160);lib.bw_words_rows(C.byref(w),C.byref(g),shown)
+                assert shown.raw[lane*40+39-step:lane*40+40].decode()==word[:step+1]
+            lib.bw_words_tick(C.byref(w),C.byref(g),1000)
+        for _ in range(entry_column-4):lib.bw_words_tick(C.byref(w),C.byref(g),1000)
+        assert enemy.column==1 and g.lives==3
+        lib.bw_words_tick(C.byref(w),C.byref(g),1000);assert g.lives==2
+    assert min(entry_lengths)<max(entry_lengths)
+    print('PASS word entry: first-cell reveal, progressive prefixes and equal arrival deadlines across lengths')
     cases=0
     for provider in [0,1,2,3]:
         C.c_uint.in_dll(lib,'test_word_provider').value=provider
@@ -55,6 +83,9 @@ def run(lib):
                     lib.bw_game_init(C.byref(g),seed);g.activity=activity;g.difficulty=level;g.topic=1
                     lib.bw_words_start(C.byref(w),C.byref(g));cases+=1
                     assert w.source==(1 if provider==1 else 2)
+                    if provider!=1:
+                        assert g.mode==3 and not w.count;screen();char('\x1b');assert g.mode==0
+                        continue
                     pool=snapshot(w)['pool'][:w.count]
                     assert len(set(pool))==w.count and all(2<=len(s)<=10 and s.isascii() and s.isalpha() and s.islower() for s in pool)
                     screen()
@@ -83,17 +114,17 @@ def run(lib):
                             if g.mode==3:break
                         assert g.mode==3 and not g.lives;screen();char('\r');assert g.mode==1 and g.lives==3
                     else:
-                        assert w.matches.bit_count()==3 and len(set(w.cells))==9
-                        right=next(i for i in range(9) if w.matches>>i&1);wrong=next(i for i in range(9) if not w.matches>>i&1)
+                        assert w.matches.bit_count()==3 and len(set(w.cells[:HUNT_CELLS]))==HUNT_CELLS
+                        right=next(i for i in range(HUNT_CELLS) if w.matches>>i&1);wrong=next(i for i in range(HUNT_CELLS) if not w.matches>>i&1)
                         w.cursor=wrong;char(' ');assert g.lives==2 and w.error;screen()
                         w.cursor=right;char(' ');assert g.hits==1 and w.eaten>>right&1;screen()
                         char(' ');assert g.hits==1
-                        for i in range(9):
+                        for i in range(HUNT_CELLS):
                             if w.matches>>i&1 and not w.eaten>>i&1:w.cursor=i;char(' ')
                             if w.round==2:break
                         assert w.round==2 and w.eaten==0 and g.hits==3;screen()
                         for _ in range(2):
-                            w.cursor=next(i for i in range(9) if not w.matches>>i&1);char(' ')
+                            w.cursor=next(i for i in range(HUNT_CELLS) if not w.matches>>i&1);char(' ')
                         assert g.mode==3 and not g.lives;screen()
     # Normalization fails closed on phrases, punctuation, long/non-ASCII data.
     w=Words()
@@ -109,21 +140,23 @@ def run(lib):
         live=[bytes(w.pool[e.word]).split(b'\0')[0] for e in w.enemies if e.active==1]
         assert len(live)>=2
         assert all(not a.startswith(b) for a in live for b in live if a!=b)
-    # Ten distinct regular words lead to a single-word boss.
-    C.c_uint.in_dll(lib,'test_word_provider').value=0
+    # Three distinct boss words, separate bursts, and a bonus only on the last.
+    C.c_uint.in_dll(lib,'test_word_provider').value=5
     lib.bw_game_init(C.byref(g),7);g.activity=2;lib.bw_words_start(C.byref(w),C.byref(g))
     while g.hits<10:
         live=next((e for e in w.enemies if e.active==1),None)
         if live is None:lib.bw_words_tick(C.byref(w),C.byref(g),1000);continue
         char(bytes(w.pool[live.word]).split(b'\0')[0].decode().upper())
-    assert g.wave==0 and g.boss==0 and g.score==100
     lib.bw_words_tick(C.byref(w),C.byref(g),320)
-    assert g.boss==1
-    boss=next(e for e in w.enemies if e.active==1);text=bytes(w.pool[boss.word]).split(b'\0')[0].decode()
-    screen();char(text[:2]);screen();char('z');screen();char(text[2:])
-    assert g.hits==11 and g.score==210 and g.boss==2
-    for _ in range(4):
-        screen();lib.bw_words_tick(C.byref(w),C.byref(g),80)
+    assert g.boss==1 and w.boss_words_total==3
+    seen_boss=set()
+    for stage in range(3):
+        assert g.boss==1 and w.boss_words_left==3-stage
+        enemy=next(e for e in w.enemies if e.active==1);text=bytes(w.pool[enemy.word]).split(b'\0')[0].decode()
+        assert text not in seen_boss;seen_boss.add(text)
+        screen();char(text[:2]);screen();char('z');screen();char(text[2:])
+        assert g.hits==11+stage and g.score==110+10*stage+(100 if stage==2 else 0) and g.boss==2
+        for _ in range(4):screen();lib.bw_words_tick(C.byref(w),C.byref(g),80)
     assert g.wave==1 and w.round==2 and g.boss==4
     screen();char('\r');assert g.boss==0
     lib.bw_words_start(C.byref(w),C.byref(g));char('z');assert w.error and not w.input and not w.length and g.lock==360;screen()
@@ -131,10 +164,11 @@ def run(lib):
     C.c_uint.in_dll(lib,'test_word_provider').value=4
     lib.bw_game_init(C.byref(g),5);g.activity=3;g.topic=1
     lib.bw_words_start(C.byref(w),C.byref(g))
-    assert w.source==2 and w.round==1 and w.matches.bit_count()==3
+    assert w.source==2 and g.mode==3 and not w.count
     screen()
     # A defeated word remains visible, frozen, and untargetable throughout
     # the same four 80 ms burst frames used by Math Defender.
+    C.c_uint.in_dll(lib,'test_word_provider').value=5
     lib.bw_game_init(C.byref(g),7);g.activity=2;lib.bw_words_start(C.byref(w),C.byref(g))
     lane=next(i for i,e in enumerate(w.enemies) if e.active==1)
     target=bytes(w.pool[w.enemies[lane].word]).split(b'\0')[0].decode();column=w.enemies[lane].column
@@ -154,11 +188,11 @@ def run(lib):
     if len(target)>2:
         char(target[1]);assert w.length==2 and g.lock==300;screen()
     lib.bw_words_start(C.byref(w),C.byref(g))
-    for _ in range(4):lib.bw_words_tick(C.byref(w),C.byref(g),2000)
-    assert sum(e.active==1 for e in w.enemies)==3
+    for _ in range(2*LANES-2):lib.bw_words_tick(C.byref(w),C.byref(g),2000)
+    assert sum(e.active==1 for e in w.enemies)==LANES
     for e in w.enemies:
         char(bytes(w.pool[e.word]).split(b'\0')[0].decode())
-    assert g.hits==3 and all(e.active==2 for e in w.enemies);screen()
+    assert g.hits==LANES and all(e.active==2 for e in w.enemies);screen()
     assert lib.bw_words_effect_deadline(C.byref(w),C.byref(g))==80
     lib.bw_words_tick(C.byref(w),C.byref(g),79)
     assert lib.bw_words_effect_deadline(C.byref(w),C.byref(g))==1
@@ -167,7 +201,7 @@ def run(lib):
     assert g.lives==3 and all(not e.active for e in w.enemies)
     # A wave consumes a finite bag, including missed words. Small Thesaurus
     # groups finish early; normal bags stop at ten without resetting progress.
-    for provider,miss_first in [(0,False),(1,False),(0,True)]:
+    for provider,miss_first in [(5,False),(1,False),(5,True)]:
         C.c_uint.in_dll(lib,'test_word_provider').value=provider
         lib.bw_game_init(C.byref(g),13);g.activity=2;g.topic=int(provider==1)
         lib.bw_words_start(C.byref(w),C.byref(g));budget=min(10,w.count);boss_count=0
@@ -185,9 +219,9 @@ def run(lib):
                 seen.add(text);boss_count+=int(g.boss==1);char(text.decode())
             else:lib.bw_words_tick(C.byref(w),C.byref(g),100)
         assert w.round==2 and len(seen)==budget+boss_count and g.hits==budget+boss_count-int(miss_first)
-        assert g.score==17+10*g.hits+100*boss_count and g.misses==3 and g.lives==3-int(miss_first)
+        assert g.score==17+10*g.hits+100*bool(boss_count) and g.misses==3 and g.lives==3-int(miss_first)
         assert g.wave==1 and g.boss==4 and not g.wave_hits and not w.used_words
-        if not provider:assert w.group_index!=first_group
+        if provider==1:assert w.group_index!=first_group
         screen()
     # Prefix-conflicting words can follow one another but cannot be recycled
     # to keep a short wave alive. Pace caps do not cap the actual wave counter.
@@ -228,9 +262,10 @@ def run(lib):
         lane=next((i for i,e in enumerate(w.enemies) if e.active==1),None)
         if lane is None:lib.bw_words_tick(C.byref(w),C.byref(g),100);continue
         lanes.add(lane);char(bytes(w.pool[w.enemies[lane].word]).split(b'\0')[0].decode())
-    assert lanes=={0,1,2} and g.hits==30
+    assert lanes==set(range(LANES)) and g.hits==30
     # Boss timeouts preserve the match and show the upcoming group before
     # gameplay resumes. Short source groups never require a recycled boss.
+    C.c_uint.in_dll(lib,'test_word_provider').value=5
     lib.bw_game_init(C.byref(g),7);g.activity=2;lib.bw_words_start(C.byref(w),C.byref(g))
     for _ in range(3000):
         if g.boss==1:break
@@ -243,6 +278,27 @@ def run(lib):
     char('ignored');assert not w.length and g.boss==4
     lib.bw_words_tick(C.byref(w),C.byref(g),1499);assert g.boss==4;screen()
     lib.bw_words_tick(C.byref(w),C.byref(g),1);assert not g.boss and g.lives==2;screen()
+    # Two remaining challenge words make a two-word boss; one skips it.
+    for remaining in (1,2):
+        lib.bw_game_init(C.byref(g),31);g.activity=2;g.mode=1;g.lives=3;w=Words();w.round=1
+        fixture_words=[b'aa',b'ab',b'ac',b'ad',b'ae',b'af',b'ag',b'ah',b'ai',b'aj']+[b'planet',b'castle'][:remaining]
+        for text in fixture_words:assert lib.bw_words_add(C.byref(w),text,len(text))
+        w.used_words=(1<<10)-1
+        lib.bw_words_tick(C.byref(w),C.byref(g),1)
+        if remaining==1:assert g.boss==4;continue
+        assert g.boss==1 and w.boss_words_total==2 and w.boss_words_left==2
+        for stage in range(2):
+            enemy=next(e for e in w.enemies if e.active==1)
+            char(bytes(w.pool[enemy.word]).split(b'\0')[0].decode())
+            assert g.score==(10 if stage==0 else 120)
+            lib.bw_words_tick(C.byref(w),C.byref(g),320)
+        assert g.boss==4 and g.hits==2 and g.score==120
+    # Hunter navigation reaches the last visible row and clamps at its edges.
+    C.c_uint.in_dll(lib,'test_word_provider').value=1
+    lib.bw_game_init(C.byref(g),17);g.activity=3;g.topic=1;lib.bw_words_start(C.byref(w),C.byref(g))
+    for _ in range(5):lib.bw_words_move(C.byref(w),C.byref(g),0,1)
+    for _ in range(5):lib.bw_words_move(C.byref(w),C.byref(g),1,0)
+    assert w.cursor==HUNT_CELLS-1;screen()
     # Borrowed-cache bounds, cache hits and reconstruction after invalidation.
     arena=(C.c_uint8*912)(*([0xa5]*912));start=C.cast(C.byref(arena,8),C.POINTER(C.c_uint8))
     lib.bw_render_bind.argtypes=[C.POINTER(C.c_uint8)];lib.bw_render_bind(start)
@@ -263,12 +319,12 @@ def run(lib):
     lib.bw_render_bind(start);lib.bw_boss_cache_begin(b'cache fixture',0,C.byref(build));assert build.value
     print('PASS borrowed rendering: 896-byte bounds, independent 2x pixels, cache hit and rebind invalidation')
     print(f'PASS key practice: {key_cases} source/level/seed cases, exact-case singles/pairs/triples, all spawn lanes, boss timeout and wave-card deadlines')
-    print(f'PASS word games: {cases} provider/activity/level/seed cases; exact Neo pixels and AS3000 rows; correction, prefix safety, loss/retry, synonym rounds and fallback')
+    print(f'PASS word games: {cases} provider/activity/level/seed cases; exact {"AS3000 rows" if AS3000 else "Neo pixels"}; correction, prefix safety, loss/retry, synonym rounds and unavailable providers')
 
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory(prefix='brainwise-word-host-') as tmp:
         so=Path(tmp)/'words.so'
-        sources=['MathDefense.c','MathExpression.c','Pixels.c','MathDefenseDisplay.c','PracticeMenu.c','WordGames.c','tests/WordSourceStub.c','tests/LCD.c']
-        subprocess.run(['cc','-std=c99','-Wall','-Wextra','-Werror','-fPIC','-shared','-O2','-I'+str(base.APP),'-I'+str(base.APP.parents[1]/'os3k'),'-DBW_DIALOG_CACHE=1','-DBW_CACHE_BITMAPS=0',*[str(base.APP/s) for s in sources],'-o',str(so)],check=True)
+        sources=['MathDefense.c','MathExpression.c','Pixels.c','MathDefenseDisplay.c','PracticeMenu.c','WordGames.c','AS3000Layout.c','tests/WordSourceStub.c','tests/LCD.c']
+        subprocess.run(['cc','-std=c99','-Wall','-Wextra','-Werror','-fPIC','-shared','-O2','-I'+str(base.APP),'-I'+str(base.APP.parents[1]/'os3k'),'-DBW_DIALOG_CACHE=1','-DBW_CACHE_BITMAPS=0','-DBW_AS3000='+str(int(AS3000)),*[str(base.APP/s) for s in sources],'-o',str(so)],check=True)
         run(base.library(so))

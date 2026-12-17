@@ -3,7 +3,7 @@
 `Usb.c` owns EP0 and the AS3000 PDIUSBD11 backend; `UsbNeo.c` owns the
 Neo ISP1763 backend; `Mtp.c` handles object
 transactions; `UsbFiles.c` reads native metadata; `UsbText.c` adapts the ROM
-text scanner/inserter to UTF-8. These use ordinary applet RAM, the standard SDK
+text scanner and plain-text mapping to UTF-8. These use ordinary applet RAM, the standard SDK
 linker and CRT. No research RAM loader, private syscall stubs, flash writer or
 synthesized disk image participates in USB file transfer.
 
@@ -69,19 +69,15 @@ as Markdown. No source text is rewritten to add/remove Markdown syntax.
 A recognized existing `.txt`/`.md` suffix is replaced rather than doubled.
 
 Both `.txt` and `.md` uploads to writer folders accept UTF-8, with an optional
-leading BOM. They normalize newlines to native CR and insert decoded characters
-through `TextScanInsert(TEXT_BYTES_PLAIN)`, which escapes reserved token bytes.
-Invalid UTF-8, embedded controls/NUL and characters unavailable in the native
-charset fail with InvalidDataset; the incomplete file is removed. Unsupported
-characters are not silently replaced with question marks.
-
-The receiving native name is the ASCII basename, up to 15 characters; its
-`.txt`/`.md` suffix is a host view. New documents receive the unbound named-file
-**FFh tag**, not a physical File-key shortcut. After insertion, the file is
-rescanned and its canonical UTF-8 length/hash verified before commit. Download
-naming follows actual content even if the uploaded extension was different.
-The receiving writer's named-file/slot UI remains its own policy; this does
-not replace an existing File-key workspace or invent a new shortcut binding.
+initial BOM. Characters map to Windows-1252 and CR/LF pairs normalize to native
+CR. Invalid UTF-8, embedded controls/NUL and unrepresentable characters fail the
+transfer. Native control-marker characters (Windows-1252 A1–BF except degree
+B0), including the section sign, are also rejected: the plain importer does not
+preserve them reliably. Bytes are stored as plain native text with flag 04 clear,
+following the normal Manager receive model. The receiving writer initializes its native
+editor representation when it opens the file. No native editor runs during USB
+reception. The ASCII basename is limited to 15 characters; `.txt`/`.md` are host
+view suffixes. New documents receive the unbound named-file FFh tag.
 
 ## Raw views and mutations
 
@@ -96,9 +92,12 @@ handles/info and downloads. Write-enabled sessions add SendObjectInfo,
 SendObject and DeleteObject; read-only sessions omit/reject those operations.
 Data streams through bounded buffers; there is no whole-file conversion buffer.
 
-Uploads need an existing non-System destination, free RAM and available native
-file/session slots. Duplicate names are rejected case-insensitively; there is
-no overwrite, rename, folder creation, applet installation or archive transport.
+Uploads need an existing non-System destination, RAM and available native
+file/session slots. Leading dots/spaces, trailing spaces and native-invalid
+punctuation are rejected. A matching ordinary name is replaced case-insensitively
+when reception begins: the original is deleted first. Protected and special
+files cannot be replaced. There is no preservation of old contents, rename,
+folder creation, applet installation or archive transport.
 A native folder-selection failure cannot fall through into the previous folder.
 FileManager's own empty folder is enabled through header flag 40h.
 
@@ -108,11 +107,11 @@ converted text can be deleted despite native editor flag 04; unresolved special
 bits 01/08 still block deletion. Other objects retain the earlier 0Dh guard.
 
 The session has 256 file handles, including aliases and tombstones; native file
-slots are a separate limit. Cancel, reset, session close and exit attempt to
-remove incomplete uploads. Completed host deletion is immediate. This is not
-power-loss-journaled RAM storage: shutdown may leave an incomplete file. The
-small event queue is not a complete external-change notification system, and
-no concurrent native editor may run during a session.
+slots are a separate limit. Cancellation, reset, session close and exit discard
+only volatile transfer state. An interrupted upload remains an ordinary empty
+file; complete uploads have their logical length published at completion.
+Completed host deletion is immediate. No concurrent native writer may run during
+a session, and the small event queue is not a complete external-change notifier.
 
 ## Passwords and ownership
 
@@ -133,6 +132,29 @@ remain enabled. The callback, USB mask,
 GPIO, folder, idle-sleep and automatic-off settings are restored on exit.
 Physical On/Off is not blocked. Restoration does not resume an old host
 configuration: unplug before returning to native USB operation.
+
+## Interrupted transfers
+
+On/Off is not blocked and may bypass KillFocus. Reopen FileManager and reconnect
+USB after interruption. The old session and handles are discarded. Transfers
+restart from the beginning; no automatic resume is provided.
+
+Upload capacity is reserved in the destination's actual file, but logical length
+stays zero until the complete data phase and UTF-8 validation succeed. A failed,
+cancelled or interrupted upload remains an ordinary empty file, including when
+it replaced an existing document. A final response can be lost after completion,
+so inspect the destination before retrying. Empty files are not automatically
+removed: they are indistinguishable from legitimate empty documents. Their
+reserved RAM may remain occupied until they are deleted or replaced. No journal,
+last-upload record or hidden staging file is created. Allocation can fail after
+an original has been deleted; native filesystem operations are not atomic against
+power loss. This is a basic transfer contract, not an old-file backup guarantee.
+
+Neo verifies live callback ownership before restoring registers; fresh ROM or
+foreign ownership never receives a stale session's snapshot. Unknown foreign
+ownership is refused. AS3000 disconnects using current GPIO and IRQ state.
+Ordinary Esc/KillFocus releases the current session. These lifecycle guards are
+independent of file publication. See [research and test scope](../../research/usb/interrupted-transfers.md).
 
 ## Host compatibility
 
@@ -180,7 +202,7 @@ make -C ../mame -j2 SUBTARGET=mame \
 The native test requires workspace `mame/mame` and reviewed AS3000 ROMs in
 mame/roms (override ROM location with `--roms`). Disposable flash contains FileManager plus
 a separate text-owner fixture with A000 or FF60 identity. It exercises actual
-ROM file allocation, scanner/inserter, UTF-8 text round trips, named-file tags,
+ROM file allocation, scanner and plain-text mapping, UTF-8 text round trips, named-file tags,
 empty/invalid/cancelled uploads, raw aliases and deletion rejection. An explicit
 owned encoded fixture includes a 512-byte gap, style/hidden markers and an
 opaque history record; text export strips these while raw bytes stay identical.
@@ -195,7 +217,7 @@ and deleted by default.
 
 The Neo runner installs FileManager with inert folder fixtures and no font
 applet. Its lists and USB status screen use the built-in nine-pixel small
-font. It covers 64-byte descriptors, odd/full/short bulk boundaries and ZLPs, interrupt events, EP0 stall recovery, native binary/text
+font. It covers 64-byte descriptors, odd/full/short bulk boundaries and ZLPs, interrupt events, EP0 stall recovery, native binary/plain-text
 round trips, invalid/empty/cancelled uploads, and raw isolation. CPU assertions
 cover real IRQ5 dispatch with foreign foreground A5, Esc while attached,
 reacquisition, the compiled KillFocus handler and foreign-callback rejection.

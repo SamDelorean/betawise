@@ -7,6 +7,7 @@
 #include "Mtp.h"
 #include "UsbFiles.h"
 #include "UsbText.h"
+#include "UsbUpload.h"
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
@@ -262,13 +263,8 @@ static void IndicesDeleted(u16 a, u16 i) {
         }
 }
 static void DiscardUpload(void) {
-    if(upload.created) {
-        struct UsbFilesFolder f;
-        if(!UsbFilesFolder(upload.app, &f) && f.count && !SelectFolder(upload.app)) {
-            if(FileDelete(upload.id) == 0)
-                IndicesDeleted(upload.app, upload.index);
-        }
-    }
+    UsbUploadReset();
+    UsbTextReset();
     upload.valid = upload.created = 0;
     write_used = 0;
 }
@@ -316,7 +312,7 @@ static int FlushWrite(void) {
         int error = UsbTextWrite(write_buffer, write_used);
         if(error)
             return error;
-    } else if(FileWriteBuffer(upload.id, write_buffer, write_used, 1) != write_used)
+    } else if(UsbUploadWrite(write_buffer, write_used))
         return -1;
     write_used = 0;
     return 0;
@@ -342,7 +338,7 @@ static u16 UploadInfo(void) {
             if(c)
                 return 0xa806;
         } else if(c < 32 || c > 126 || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' ||
-                  c == '"' || c == '<' || c == '>' || c == '|')
+                  c == '"' || c == '<' || c == '>' || c == '|' || c == '[' || c == ']')
             return 0xa806;
         incoming[i] = c;
     }
@@ -357,9 +353,11 @@ static u16 UploadInfo(void) {
     for(u16 i = 0; i < length; ++i)
         upload.name[i] = incoming[i];
     upload.name[length] = 0;
-    if((length == 1 && upload.name[0] == '.') ||
-       (length == 2 && upload.name[0] == '.' && upload.name[1] == '.'))
+    /* Native rename/create rejects leading dot/space and trims trailing
+     * spaces. Reject these before accepting a destination name. */
+    if(upload.name[0] == '.' || upload.name[0] == ' ' || upload.name[length-1] == ' ')
         return 0xa806;
+    u32 reclaim = 0;
     struct UsbFilesFolder folder;
     u32 slots = converted && UsbRawEnabled() ? 2 : 1;
     if(UsbFilesFolder(app, &folder) || folder.count >= 254 || handle_count + slots > MAX_HANDLES)
@@ -370,17 +368,18 @@ static u16 UploadInfo(void) {
         if(UsbFilesFile(app, i, &file))
             return 0x2002;
         ExportName(&file, NATIVE_VIEW, false, existing);
-        if(converted)
-            existing[StemLength(existing)] = 0;
+        if(converted) existing[StemLength(existing)] = 0;
         u16 j = 0;
         while(existing[j] && upload.name[j] && Lower(existing[j]) == Lower(upload.name[j]))
             ++j;
-        if(!existing[j] && !upload.name[j])
-            return 0x201d;
+        if(!existing[j] && !upload.name[j]) {
+            if(file.flags & ~6u) return 0x200f;
+            reclaim = file.capacity;
+        }
     }
     if(SelectFolder(app))
         return 0x201a;
-    if(size > 0x28000 || size + (converted ? 1024 : 0) > FileGetFreeSpace())
+    if(size > 0x28000 || size > FileGetFreeSpace() + reclaim)
         return 0x200c;
     upload.app = app;
     upload.size = size;
@@ -397,30 +396,62 @@ static u16 UploadInfo(void) {
     return OK;
 }
 static u16 CreateUpload(void) {
-    if(SelectFolder(upload.app))
-        return 0x201a;
-    int32_t id = FileCreate(0, upload.name, upload.converted ? 512 : 0,
-                            upload.size + (upload.converted ? 512 : 0));
-    if(id < 0)
-        return 0x200c;
-    upload.id = id;
-    upload.created = 1;
-    struct UsbFilesFolder folder;
-    if(UsbFilesFolder(upload.app, &folder))
-        return 0x2002;
-    for(u16 i = 0; i < folder.count; i++) {
-        struct UsbFilesFile f;
-        if(UsbFilesFile(upload.app, i, &f))
-            return 0x2002;
-        if(f.id == (u16)id) {
-            upload.index = i;
-            for(u16 h = 0; h < handle_count; h++)
-                if(handles[h].app == upload.app && handles[h].index >= i)
-                    handles[h].index++;
-            if(upload.converted && UsbTextBeginWrite(upload.id))
-                return 0x2002;
-            return OK;
+    if(SelectFolder(upload.app)) return 0x201a;
+    /* Check unfiltered records too: a protected file must never be replaced. */
+    uint16_t count, tag = upload.converted ? 0xFF : 0;
+    if(UsbFilesRawCount(upload.app, &count)) return 0x2002;
+    for(uint16_t i = 0; i < count; ++i) {
+        struct UsbFilesFile file;
+        char password[7], name[16];
+        if(UsbFilesRawFile(upload.app, i, &file, password)) return 0x2002;
+        unsigned j;
+        for(j = 0; j < file.name.length && j < 15; ++j)
+            name[j] = UsbFilesNameByte(&file.name, j);
+        name[j] = 0;
+        if(upload.converted) name[StemLength(name)] = 0;
+        j = 0;
+        while(name[j] && upload.name[j] && Lower(name[j]) == Lower(upload.name[j])) ++j;
+        if(!name[j] && !upload.name[j]) {
+            if(password[0] || (file.flags & ~6u)) return 0x200f;
+            struct UsbFilesFolder folder;
+            uint16_t ordinal = 0xFFFF;
+            tag = file.tag;
+            if(UsbFilesFolder(upload.app, &folder)) return 0x2002;
+            for(uint16_t k = 0; k < folder.count; ++k) {
+                struct UsbFilesFile visible;
+                if(UsbFilesFile(upload.app, k, &visible)) return 0x2002;
+                if(visible.id == file.id) { ordinal = k; break; }
+            }
+            if(FileDelete(file.id) < 0) return 0x2002;
+            if(ordinal != 0xFFFF) IndicesDeleted(upload.app, ordinal);
+            break;
         }
+    }
+    int32_t id = FileCreate(0, upload.name, upload.size, upload.size);
+    if(id < 0) return 0x200c;
+    upload.created = 1;
+    upload.id = id;
+    if(FileUpdateFlags(id, 4, 0) < 0 ||
+       FileAccessTag(id, tag, NULL) < 0) return 0x2002;
+    if(upload.converted ? UsbTextBeginWrite(id) : UsbUploadBegin(id)) return 0x2002;
+    struct UsbFilesFolder folder;
+    if(UsbFilesFolder(upload.app, &folder)) return 0x2002;
+    for(uint16_t i = 0; i < folder.count; ++i) {
+        struct UsbFilesFile file;
+        if(UsbFilesFile(upload.app, i, &file)) return 0x2002;
+        if(file.id != id) continue;
+        upload.index = i;
+        for(unsigned h = 0; h < handle_count; ++h)
+            if(handles[h].app == upload.app && handles[h].index >= i) ++handles[h].index;
+        handles[upload.handle-1].app = upload.app;
+        handles[upload.handle-1].index = i;
+        handles[upload.handle-1].kind = upload.converted ? TEXT_VIEW : NATIVE_VIEW;
+        handles[upload.handle-1].length = handles[upload.handle-1].markdown = 0;
+        if(upload.rawHandle) {
+            handles[upload.rawHandle-1] = handles[upload.handle-1];
+            handles[upload.rawHandle-1].kind = RAW_VIEW;
+        }
+        return OK;
     }
     return 0x2002;
 }
@@ -428,20 +459,25 @@ static u16 CommitUpload(void) {
     int error = FlushWrite();
     if(error)
         return error == -2 ? 0xa806 : 0x200c;
-    struct UsbFilesFile file;
-    if(UsbFilesFile(upload.app, upload.index, &file) || file.id != upload.id)
-        return 0x2002;
-    u32 length = file.length;
-    bool markdown = false;
     if(upload.converted) {
-        error = UsbTextFinishWrite(upload.app, &file);
-        if(error)
-            return error == -2 ? 0xa806 : 0x2002;
-        if(UsbFilesFile(upload.app, upload.index, &file) ||
-           UsbTextMeasure(upload.app, &file, &length, &markdown))
-            return 0x2002;
-    } else if(file.length != upload.size)
-        return 0x2002;
+        error = UsbTextFinishWrite();
+        if(error) return error == -2 ? 0xa806 : 0x2002;
+    }
+    if(UsbUploadFinish()) return 0x2002;
+    struct UsbFilesFile file;
+    u32 length = 0;
+    bool markdown = false;
+    struct UsbFilesFolder folder;
+    if(UsbFilesFolder(upload.app, &folder)) return 0x2002;
+    bool found = false;
+    for(unsigned i = 0; i < folder.count; ++i) {
+        struct UsbFilesFile candidate;
+        if(UsbFilesFile(upload.app, i, &candidate)) return 0x2002;
+        if(candidate.id == upload.id) { upload.index = i; file = candidate; found = true; break; }
+    }
+    if(!found) return 0x2002;
+    length = file.length;
+    if(upload.converted && UsbTextMeasure(upload.app, &file, &length, &markdown)) return 0x2002;
     handles[upload.handle - 1].app = upload.app;
     handles[upload.handle - 1].index = upload.index;
     handles[upload.handle - 1].kind = upload.converted ? TEXT_VIEW : NATIVE_VIEW;
@@ -459,12 +495,26 @@ static u16 CommitUpload(void) {
     return OK;
 }
 #endif
+void MtpForget(void) {
+#if WRITABLE
+    upload.valid = upload.created = 0;
+    write_used = 0;
+    handle_count = 0;
+    event_left = event_zlp = 0;
+#endif
+    UsbTextReset();
+    UsbUploadReset();
+    used = 0;
+    phase = COMMAND;
+    session = remaining = txsize = 0;
+}
 void MtpReset(void) {
 #if WRITABLE
     DiscardUpload();
     event_left = event_zlp = 0;
 #endif
     UsbTextReset();
+    UsbUploadReset();
     used = 0;
     phase = COMMAND;
     session = 0;

@@ -1,15 +1,7 @@
 #include "WordGames.h"
 #include "PracticeMenu.h"
+#include "AS3000Layout.h"
 #include <string.h>
-/* Original small practice vocabulary. Each row is one deliberately narrow
- * synonym sense; no third-party word list or vendor data is embedded. */
-static const char* const builtin_synonym_groups[][5] = {
-    {"happy", "glad", "joyful", "merry", "cheerful"},
-    {"cold", "chilly", "icy", "frosty", "freezing"},
-    {"quick", "fast", "rapid", "swift", "speedy"},
-    {"large", "big", "huge", "enormous", "gigantic"},
-    {"quiet", "silent", "hushed", "noiseless", "soundless"},
-    {"brave", "bold", "daring", "fearless", "courageous"}};
 static unsigned next_random_word_index(BWGame* game, unsigned word_count) {
     uint32_t random_state = game->random ? game->random : 1;
     random_state ^= random_state << 13;
@@ -86,23 +78,24 @@ static void load_key_practice(BWWordGame* words, BWGame* game) {
     words->related = words->count;
 }
 
-static void load_word_group(BWWordGame* words, BWGame* game, bool hunter) {
+static bool load_word_group(BWWordGame* words, BWGame* game, bool hunter) {
     if(!hunter && game->topic >= 2) {
         load_key_practice(words, game);
-        return;
+        return true;
     }
-    unsigned previous = words->group_index, previous_source = words->source;
+    unsigned previous = words->group_index;
     words->count = 0;
     words->source = 0;
-    if(game->topic) {
+    {
         unsigned count = bw_thesaurus_count();
+        words->error = count ? 2 : 1;
         for(unsigned attempt = 0; count && attempt < 24; ++attempt) {
             char provider_words[1536];
             int16_t provider_word_count = 0;
             unsigned word_offset = 0;
             words->count = 0;
             unsigned index = next_random_word_index(game, count);
-            if(previous_source == 1 && count > 1 && index == previous) index = (index + 1) % count;
+            if(count > 1 && index == previous) index = (index + 1) % count;
             if(!bw_thesaurus_group(index, provider_words, sizeof(provider_words),
                                    &provider_word_count) ||
                provider_word_count < 1)
@@ -132,19 +125,14 @@ static void load_word_group(BWWordGame* words, BWGame* game, bool hunter) {
             words->source = 2;
         }
     }
-    if(words->source != 1) {
-        unsigned first = next_random_word_index(game, 6);
-        if(previous_source != 1 && first == previous) first = (first + 1) % 6;
-        words->group_index = first;
-        strcpy(words->group_name, hunter ? builtin_synonym_groups[first][0] : "Built-in word mix");
-        for(unsigned word_index = 0; word_index < (hunter ? 1 : 6); ++word_index)
-            for(unsigned character_index = 0; character_index < 5; ++character_index) {
-                const char* word =
-                    builtin_synonym_groups[(first + word_index) % 6][character_index];
-                bw_words_add(words, word, strlen(word));
-            }
-    }
     words->related = words->count;
+    if(words->source != 1) {
+        words->count = 0;
+        game->mode = BW_OVER;
+        return false;
+    }
+    words->error = 0;
+    return true;
 }
 
 unsigned bw_words_period(const BWGame* game) {
@@ -162,7 +150,7 @@ unsigned bw_words_effect_deadline(const BWWordGame* words, const BWGame* game) {
     if(game->boss == 1) delay = game->boss_ms < 250 ? game->boss_ms : 250;
     if(game->lock) delay = (game->lock - 1) % 60 + 1;
     if(game->beam_ms && game->beam_ms < delay) delay = game->beam_ms;
-    for(unsigned word_index = 0; word_index < 3; ++word_index)
+    for(unsigned word_index = 0; word_index < BW_WORD_LANES; ++word_index)
         if(words->explosion_ms[word_index]) {
             unsigned next = (words->explosion_ms[word_index] - 1) % 80 + 1;
             if(next < delay) delay = next;
@@ -185,7 +173,7 @@ static bool spawn_word(BWWordGame* words, BWGame* game, unsigned lane) {
             const char* word = words->pool[chosen];
             bool conflict = false;
             if(words->used_words & (1UL << chosen)) continue;
-            for(unsigned word_index = 0; word_index < 3; ++word_index)
+            for(unsigned word_index = 0; word_index < BW_WORD_LANES; ++word_index)
                 if(words->enemies[word_index].active) {
                     const char* other = words->pool[words->enemies[word_index].word];
                     if(bw_answers_conflict(word, other) || (!pass && word[0] == other[0]))
@@ -193,7 +181,7 @@ static bool spawn_word(BWWordGame* words, BWGame* game, unsigned lane) {
                 }
             if(words->length && !strncmp(word, words->input, words->length)) conflict = true;
             if(!conflict) {
-                words->enemies[lane] = (BWWordEnemy){chosen, BW_WORD_COLUMNS - strlen(word), 1};
+                words->enemies[lane] = (BWWordEnemy){chosen, BW_WORD_COLUMNS - 1, 1};
                 words->used_words |= 1UL << chosen;
                 words->error &= ~(1u << lane);
                 if(!words->error) game->lock = 0;
@@ -205,8 +193,8 @@ static bool spawn_word(BWWordGame* words, BWGame* game, unsigned lane) {
 }
 
 static bool spawn_word_in_random_lane(BWWordGame* words, BWGame* game) {
-    unsigned free[3], count = 0;
-    for(unsigned word_index = 0; word_index < 3; ++word_index)
+    unsigned free[BW_WORD_LANES], count = 0;
+    for(unsigned word_index = 0; word_index < BW_WORD_LANES; ++word_index)
         if(!words->enemies[word_index].active) free[count++] = word_index;
     return count ? spawn_word(words, game, free[next_random_word_index(game, count)]) : false;
 }
@@ -218,6 +206,7 @@ static void start_defense_wave(BWWordGame* words, BWGame* game, bool advance) {
     } else
         words->round = 1;
     words->used_words = 0;
+    words->boss_words_total = words->boss_words_left = 0;
     words->length = words->error = 0;
     words->input[0] = 0;
     game->motion = game->spawn = game->lock = 0;
@@ -225,72 +214,100 @@ static void start_defense_wave(BWWordGame* words, BWGame* game, bool advance) {
     game->beam_ms = 0;
     memset(words->enemies, 0, sizeof(words->enemies));
     memset(words->explosion_ms, 0, sizeof(words->explosion_ms));
-    load_word_group(words, game, false);
+    if(!load_word_group(words, game, false)) return;
     spawn_word_in_random_lane(words, game);
     ++words->revision;
 }
 
 static void show_wave_complete(BWWordGame* words, BWGame* game) {
     start_defense_wave(words, game, true);
+    if(game->mode != BW_PLAY) return;
     memset(words->enemies, 0, sizeof(words->enemies));
     words->used_words = 0;
     game->boss = 4;
     game->boss_ms = 1500;
 }
 
-static bool start_word_boss(BWWordGame* words, BWGame* game) {
-    if(words->source == 3 || words->used_words == 0) return false;
-    unsigned used = 0, chosen = BW_WORD_POOL, longest = 5;
-    for(uint32_t bits = words->used_words; bits; bits >>= 1)
-        used += bits & 1;
-    if(used < 10) return false;
-    for(unsigned word_index = 0; word_index < words->count; ++word_index)
-        if(!(words->used_words & (1UL << word_index)) &&
-           strlen(words->pool[word_index]) > longest) {
-            chosen = word_index;
-            longest = strlen(words->pool[word_index]);
+static void next_boss_word(BWWordGame* words, BWGame* game) {
+    unsigned chosen = BW_WORD_POOL, longest = 5;
+    for(unsigned index = 0; index < words->count; ++index)
+        if(!(words->used_words & (1UL << index)) && strlen(words->pool[index]) > longest) {
+            chosen = index;
+            longest = strlen(words->pool[index]);
         }
-    if(chosen == BW_WORD_POOL) return false;
     words->used_words |= 1UL << chosen;
     words->enemies[1] = (BWWordEnemy){chosen, 5, 1};
     game->boss = 1;
     game->boss_ms = 12000 - 2000 * game->difficulty;
     game->lock = 0;
-    words->error = 0;
+    words->length = words->error = 0;
+    words->input[0] = 0;
     ++words->revision;
+}
+
+static bool start_word_boss(BWWordGame* words, BWGame* game) {
+    if(words->source == 3) return false;
+    unsigned used = 0, available = 0;
+    for(uint32_t bits = words->used_words; bits; bits >>= 1)
+        used += bits & 1;
+    if(used < 10) return false;
+    for(unsigned index = 0; index < words->count; ++index)
+        if(!(words->used_words & (1UL << index)) && strlen(words->pool[index]) >= 6) ++available;
+    if(available < 2) return false;
+    words->boss_words_total = words->boss_words_left = available < 3 ? available : 3;
+    next_boss_word(words, game);
     return true;
 }
 
+static unsigned add_thesaurus_decoys(BWWordGame* words, BWGame* game) {
+    unsigned group_count = bw_thesaurus_count(), added = 3;
+    for(unsigned attempt = 0; group_count && attempt < 24 && added < BW_WORD_HUNT_CELLS;
+        ++attempt) {
+        unsigned group_index = next_random_word_index(game, group_count);
+        if(group_index == words->group_index) continue;
+        char data[1536];
+        int16_t count = 0;
+        if(!bw_thesaurus_group(group_index, data, sizeof(data), &count) || count < 1) continue;
+        unsigned offset = 0;
+        for(int index = 0; index < count && offset < sizeof(data) && added < BW_WORD_HUNT_CELLS;
+            ++index) {
+            unsigned start = offset;
+            while(offset < sizeof(data) && data[offset])
+                ++offset;
+            if(offset == sizeof(data)) break;
+            unsigned before = words->count;
+            if(bw_words_add(words, data + start, offset - start)) {
+                if(bw_thesaurus_match(words->pool[0], words->pool[before]) == 0)
+                    words->cells[added++] = before;
+                else
+                    --words->count;
+            }
+            ++offset;
+        }
+    }
+    return added;
+}
+
 static void build_synonym_board(BWWordGame* words, BWGame* game) {
-    load_word_group(words, game, true);
+    if(!load_word_group(words, game, true)) return;
     words->matches = words->eaten = 0;
     words->cursor = words->error = 0;
     ++words->round;
     if(words->count > 16) words->count = 16;
     words->related = words->count;
-    /* Three group mates; the clue itself never appears as a selectable answer. */
-    for(unsigned word_index = 0; word_index < 3; ++word_index)
-        words->cells[word_index] = word_index + 1;
+    /* The clue itself never appears as a selectable answer. */
+    for(unsigned index = 0; index < 3; ++index)
+        words->cells[index] = index + 1;
     words->matches = 7;
-    unsigned added = 3;
-    for(unsigned word_index = 0; word_index < 30 && added < 9; ++word_index) {
-        const char* word = builtin_synonym_groups[word_index / 5][word_index % 5];
-        unsigned before = words->count;
-        if(words->source == 1 && bw_thesaurus_match(words->pool[0], word) != 0) continue;
-        if(bw_words_add(words, word, strlen(word))) words->cells[added++] = before;
-    }
-    /* A pathological provider can reject every decoy. Fall back explicitly to
-     * reviewed built-in groups rather than label an uncertain word "wrong". */
-    if(added < 9) {
-        unsigned topic = game->topic, round = words->round;
-        game->topic = 0;
-        build_synonym_board(words, game);
-        game->topic = topic;
-        words->round = round;
+    if(add_thesaurus_decoys(words, game) < BW_WORD_HUNT_CELLS) {
+        words->count = 0;
         words->source = 2;
+        words->error = 2;
+        game->mode = BW_OVER;
         return;
     }
-    for(unsigned word_index = 8; word_index > 0; --word_index) {
+
+    for(unsigned word_index = BW_WORD_HUNT_CELLS - 1; word_index > 0; --word_index) {
         unsigned other_cell = next_random_word_index(game, word_index + 1),
                  saved_cell = words->cells[word_index];
         words->cells[word_index] = words->cells[other_cell];
@@ -309,6 +326,7 @@ void bw_words_start(BWWordGame* words, BWGame* game) {
     words->revision = revision;
     words->group_index = 0xffff;
     game->mode = BW_PLAY;
+    game->lanes = BW_WORD_LANES;
     game->lives = 3;
     game->score = game->hits = game->misses = game->elapsed = 0;
     game->motion = game->spawn = game->lock = 0;
@@ -347,7 +365,7 @@ void bw_words_tick(BWWordGame* words, BWGame* game, uint32_t milliseconds) {
         game->beam_ms = game->beam_ms > milliseconds ? game->beam_ms - milliseconds : 0;
         if(!game->beam_ms) ++words->revision;
     }
-    for(unsigned word_index = 0; word_index < 3; ++word_index)
+    for(unsigned word_index = 0; word_index < BW_WORD_LANES; ++word_index)
         if(words->explosion_ms[word_index]) {
             unsigned old = (words->explosion_ms[word_index] - 1) / 80;
             words->explosion_ms[word_index] = words->explosion_ms[word_index] > milliseconds
@@ -373,14 +391,19 @@ void bw_words_tick(BWWordGame* words, BWGame* game, uint32_t milliseconds) {
                 else
                     show_wave_complete(words, game);
             }
-        } else if(!words->enemies[1].active)
-            show_wave_complete(words, game);
+        } else if(!words->enemies[1].active) {
+            if(words->boss_words_left > 1) {
+                --words->boss_words_left;
+                next_boss_word(words, game);
+            } else
+                show_wave_complete(words, game);
+        }
         return;
     }
     unsigned period = bw_words_period(game), steps = game->motion / period;
     game->motion %= period;
     if(steps) {
-        for(unsigned word_index = 0; word_index < 3; ++word_index)
+        for(unsigned word_index = 0; word_index < BW_WORD_LANES; ++word_index)
             if(words->enemies[word_index].active == 1) {
                 if(words->enemies[word_index].column <= steps) {
                     if(words->length && !strncmp(words->pool[words->enemies[word_index].word],
@@ -407,7 +430,7 @@ void bw_words_tick(BWWordGame* words, BWGame* game, uint32_t milliseconds) {
     }
     if(game->mode == BW_PLAY) {
         bool active = false;
-        for(unsigned word_index = 0; word_index < 3; ++word_index)
+        for(unsigned word_index = 0; word_index < BW_WORD_LANES; ++word_index)
             if(words->enemies[word_index].active) active = true;
         if(!active) {
             unsigned used = 0;
@@ -421,7 +444,7 @@ void bw_words_tick(BWWordGame* words, BWGame* game, uint32_t milliseconds) {
 
 static bool check_typed_word(BWWordGame* words, BWGame* game) {
     bool prefix = false;
-    for(unsigned word_index = 0; word_index < 3; ++word_index)
+    for(unsigned word_index = 0; word_index < BW_WORD_LANES; ++word_index)
         if(words->enemies[word_index].active == 1) {
             const char* word = words->pool[words->enemies[word_index].word];
             if(!strcmp(word, words->input)) {
@@ -436,7 +459,7 @@ static bool check_typed_word(BWWordGame* words, BWGame* game) {
                 ++game->hits;
                 game->score += bw_defense_points(game);
                 if(game->boss == 1) {
-                    game->score += bw_boss_bonus(game);
+                    if(words->boss_words_left == 1) game->score += bw_boss_bonus(game);
                     game->boss = 2;
                 } else
                     ++game->wave_hits;
@@ -511,7 +534,7 @@ void bw_words_char(BWWordGame* words, BWGame* game, char character) {
             words->input[--words->length] = 0;
             ++game->misses;
             words->error = 0;
-            for(unsigned word_index = 0; word_index < 3; ++word_index)
+            for(unsigned word_index = 0; word_index < BW_WORD_LANES; ++word_index)
                 if(words->enemies[word_index].active == 1 &&
                    !strncmp(words->pool[words->enemies[word_index].word], words->input,
                             words->length))
@@ -523,9 +546,10 @@ void bw_words_char(BWWordGame* words, BWGame* game, char character) {
 
 void bw_words_move(BWWordGame* words, const BWGame* game, int column_delta, int row_delta) {
     if(game->mode != BW_PLAY) return;
-    int x = words->cursor % 3 + column_delta, y = words->cursor / 3 + row_delta;
-    if(x >= 0 && x < 3 && y >= 0 && y < 3) {
-        words->cursor = y * 3 + x;
+    int x = words->cursor % BW_WORD_HUNT_COLS + column_delta,
+        y = words->cursor / BW_WORD_HUNT_COLS + row_delta;
+    if(x >= 0 && x < BW_WORD_HUNT_COLS && y >= 0 && y < BW_WORD_HUNT_ROWS) {
+        words->cursor = y * BW_WORD_HUNT_COLS + x;
         words->error = 0;
         ++words->revision;
     }
@@ -545,7 +569,7 @@ unsigned bw_words_prefix(const BWWordGame* words, const char* word) {
 
 static unsigned longest_live_prefix(const BWWordGame* words) {
     unsigned best = 0;
-    for(unsigned word_index = 0; word_index < 3; ++word_index)
+    for(unsigned word_index = 0; word_index < BW_WORD_LANES; ++word_index)
         if(words->enemies[word_index].active == 1) {
             unsigned prefix_length =
                 bw_words_prefix(words, words->pool[words->enemies[word_index].word]);
@@ -557,22 +581,26 @@ static unsigned longest_live_prefix(const BWWordGame* words) {
 void bw_words_render(const BWWordGame* words, const BWGame* game, BWCanvas* canvas) {
     char number[12];
     bw_clear(canvas);
+    if(words->source == 2) {
+        draw_fixed_text(canvas, 6, 8, "Word games unavailable");
+        draw_fixed_text(canvas, 6, 27,
+                        words->error == 1 ? "English Thesaurus required"
+                                          : "No usable Thesaurus words");
+        draw_fixed_text(canvas, 6, 47, "Esc: menu  Enter: retry");
+        return;
+    }
     if(game->boss == 4) {
         bw_wave_card(canvas, words->round, words->group_name, game->mode == BW_PAUSE);
         return;
     }
     if(game->activity == BW_ACTIVITY_WORD_HUNT) {
         draw_fixed_text(canvas, 1, 0, "Word Hunter");
-        draw_fixed_text(canvas, 151, 0, "HP");
-        bw_uint(number, game->lives);
-        draw_fixed_text(canvas, 169, 0, number);
+        for(unsigned life = 0; life < game->lives; ++life)
+            bw_heart(canvas, 140 + 14 * life, 0);
         draw_fixed_text(canvas, 189, 0, "Pts");
         bw_uint(number, game->score);
         draw_fixed_text(canvas, 213, 0, number);
-        draw_fixed_text(canvas, 1, 9,
-                        words->source == 1   ? "Thesaurus"
-                        : words->source == 2 ? "Fallback"
-                                             : "Built-in");
+        draw_fixed_text(canvas, 1, 9, "Thesaurus");
         draw_fixed_text(canvas, 82, 9, "Like:");
         draw_fixed_text(canvas, 118, 9, words->pool[0]);
         for(unsigned lane = 0; lane < 9; ++lane) {
@@ -595,16 +623,17 @@ void bw_words_render(const BWWordGame* words, const BWGame* game, BWCanvas* canv
         bw_ui_text(canvas, 1, 45, "Wave");
         bw_uint(number, words->round);
         bw_ui_text(canvas, 29, 45, number);
-        bw_ui_text(canvas, 1, 55,
-                   words->source == 1   ? "Thes."
-                   : words->source == 2 ? "Fallback"
-                   : words->source == 3 ? "Keys"
-                                        : "Built-in");
+        bw_ui_text(canvas, 1, 55, words->source == 3 ? "Keys" : "Thes.");
         if(game->boss == 1 || game->boss == 2) {
             bw_boss_art(canvas);
-            bw_boss_title(canvas, "Core");
+            bw_boss_title(canvas, "Boss");
+            bw_uint(number, words->boss_words_total - words->boss_words_left + 1);
+            bw_ui_text(canvas, 118, 1, number);
+            bw_ui_text(canvas, 124, 1, "/");
+            bw_uint(number, words->boss_words_total);
+            bw_ui_text(canvas, 130, 1, number);
         }
-        for(unsigned lane = 0; lane < 3; ++lane) {
+        for(unsigned lane = 0; lane < BW_WORD_LANES; ++lane) {
             int center = lane * 21 + 10;
             if(!game->boss) bw_rect(canvas, BW_SIDEBAR + 1, center - 3, 4, 7);
             if(words->enemies[lane].active) {
@@ -673,14 +702,21 @@ void bw_words_render(const BWWordGame* words, const BWGame* game, BWCanvas* canv
 }
 
 static void write_row_text(char* row, unsigned x, const char* text) {
-    while(*text && x < 39)
+    while(*text && x < BW_AS_COLUMNS)
         row[x++] = *text++;
 }
 
 void bw_words_rows(const BWWordGame* words, const BWGame* game, char rows[4][40]) {
     char number[12];
-    unsigned offset = words->source == 2 ? 9 : 6;
     memset(rows, ' ', 160);
+    if(words->source == 2) {
+        write_row_text(rows[0], 0, "Word games unavailable");
+        write_row_text(rows[1], 0,
+                       words->error == 1 ? "English Thesaurus required"
+                                         : "No usable Thesaurus words");
+        write_row_text(rows[3], 0, "Esc: menu  Enter: retry");
+        return;
+    }
     if(game->boss == 4) {
         write_row_text(rows[0], 0, game->mode == BW_PAUSE ? "Paused" : "Wave complete");
         write_row_text(rows[1], 0, "Next wave ");
@@ -688,83 +724,74 @@ void bw_words_rows(const BWWordGame* words, const BWGame* game, char rows[4][40]
         write_row_text(rows[1], 10, number);
         write_row_text(rows[2], 0, "Group: ");
         write_row_text(rows[2], 7, words->group_name);
-        write_row_text(rows[3], 0, game->mode == BW_PAUSE ? "Space: resume" : "Enter: start");
-        if(strlen(words->group_name) > 32) {
+        write_row_text(rows[3], 0,
+                       game->mode == BW_PAUSE ? "Space: resume" : "Next wave starting...");
+        if(strlen(words->group_name) > 33) {
             memset(rows[3], ' ', 40);
-            write_row_text(rows[3], 0, words->group_name + 32);
+            write_row_text(rows[3], 0, words->group_name + 33);
         }
         return;
     }
-    write_row_text(rows[0], 0,
-                   game->boss           ? "Boss"
-                   : words->source == 1 ? "Thes"
-                   : words->source == 2 ? "Fallback"
-                   : words->source == 3 ? "Keys"
-                                        : "Words");
-    write_row_text(rows[0], offset, "HP:");
-    bw_uint(number, game->lives);
-    write_row_text(rows[0], offset + 3, number);
-    write_row_text(rows[0], offset + 5, "P:");
-    bw_uint(number, game->score);
-    write_row_text(rows[0], offset + 7, number);
+    char progress[4] = {0};
+    if(game->boss) {
+        progress[0] = '0' + words->boss_words_total - words->boss_words_left + 1;
+        progress[1] = '/';
+        progress[2] = '0' + words->boss_words_total;
+    } else if(words->source == 3 && words->length) {
+        progress[0] = '0' + words->length;
+        progress[1] = '/';
+        progress[2] = '0' + game->difficulty + 1;
+    }
+    bw_as_sidebar(rows, game->lives, game->score, words->round,
+                  game->activity == BW_ACTIVITY_WORD_HUNT ? "Like:"
+                  : game->boss                            ? "Boss:"
+                  : words->source == 3                    ? "Keys"
+                                                          : "Thesaurus",
+                  game->activity == BW_ACTIVITY_WORD_HUNT ? words->pool[0] : progress);
     if(game->activity == BW_ACTIVITY_WORD_HUNT) {
-        write_row_text(rows[0], offset + 11, "Like:");
-        write_row_text(rows[0], offset + 16, words->pool[0]);
-        for(unsigned lane = 0; lane < 9; ++lane) {
-            unsigned x = lane % 3 * 13, y = 1 + lane / 3;
-            rows[y][x] = lane == words->cursor ? '[' : ' ';
-            if(!((words->eaten >> lane) & 1))
-                write_row_text(rows[y], x + 1, words->pool[words->cells[lane]]);
-            rows[y][x + 11] = lane == words->cursor ? ']' : ' ';
-            if(words->error && lane == words->cursor) rows[y][x] = '!';
+        for(unsigned index = 0; index < BW_WORD_HUNT_CELLS && index < 8; ++index) {
+            unsigned row = index / 2, column = BW_AS_ORIGIN + index % 2 * 15;
+            rows[row][column] = index == words->cursor ? (words->error ? '!' : '[') : ' ';
+            unsigned cell_width = BW_AS_COLUMNS - column < 15 ? BW_AS_COLUMNS - column : 15;
+            rows[row][column + cell_width - 1] = index == words->cursor ? ']' : ' ';
+            if(!(words->eaten & (1u << index)))
+                bw_as_text(rows, row, column + 1, words->pool[words->cells[index]]);
         }
     } else {
         unsigned best = longest_live_prefix(words);
-        write_row_text(rows[0], offset + 11, "Wave:");
-        bw_uint(number, words->round);
-        write_row_text(rows[0], offset + 16, number);
-        for(unsigned lane = 0; lane < 3; ++lane) {
-            rows[lane + 1][0] = '>';
-            if(words->enemies[lane].active) {
-                const char* word = words->pool[words->enemies[lane].word];
-                unsigned x = 2 + words->enemies[lane].column;
-                unsigned prefix = bw_words_prefix(words, word);
-                if(words->enemies[lane].active == 2) {
-                    unsigned phase = (320 - words->explosion_ms[lane]) / 80;
-                    if(!phase)
-                        write_row_text(rows[lane + 1], x, word);
-                    else {
-                        unsigned width = strlen(word);
-                        write_row_text(rows[lane + 1], x + width / 2,
-                                       phase == 1   ? "*"
-                                       : phase == 2 ? "+"
-                                                    : ".");
-                    }
-                    continue;
-                }
-                write_row_text(rows[lane + 1], x, word);
-                if(prefix == best) {
-                    for(unsigned character_index = 0; character_index < prefix; ++character_index)
-                        rows[lane + 1][x + character_index] = word[character_index] - 'a' + 'A';
-                }
+        if(game->boss) {
+            bw_as_text(rows, 0, BW_AS_ORIGIN + 1, "BOSS");
+            bw_as_text(rows, 0, 18, progress);
+            bw_as_number(rows, 0, 23, (game->boss_ms + 999) / 1000);
+            bw_as_text(rows, 0, 26, "s");
+            bw_as_text(rows, 0, 32, "[o_o]");
+            bw_as_text(rows, 2, BW_AS_ORIGIN + 1, "Type each word");
+        }
+        for(unsigned lane = 0; lane < BW_WORD_LANES; ++lane) {
+            const BWWordEnemy* enemy = &words->enemies[lane];
+            unsigned row = game->boss ? 1 : lane;
+            if(!game->boss || enemy->active) rows[row][BW_AS_ORIGIN] = '>';
+            if(!enemy->active) continue;
+            const char* word = words->pool[enemy->word];
+            unsigned column = game->boss ? BW_AS_ORIGIN + (BW_AS_FIELD - strlen(word)) / 2
+                                         : BW_AS_ORIGIN + 2 + enemy->column;
+            unsigned prefix = bw_words_prefix(words, word);
+            bw_as_actor(rows, row, column, word, enemy->active, words->explosion_ms[lane],
+                        game->beam_ms && game->beam_lane == lane);
+            if(enemy->active == 1) {
+                if(prefix == best)
+                    for(unsigned index = 0; index < prefix && column + index < BW_AS_COLUMNS;
+                        ++index)
+                        if(word[index] >= 'a' && word[index] <= 'z')
+                            rows[row][column + index] = word[index] - 'a' + 'A';
                 if(game->lock && (words->error & (1u << lane)) &&
                    ((360 - game->lock) / 60) % 2 == 0) {
-                    rows[lane + 1][x - 1] = '[';
-                    if(x + strlen(word) < 39) rows[lane + 1][x + strlen(word)] = ']';
+                    rows[row][column - 1] = '[';
+                    if(column + strlen(word) < BW_AS_COLUMNS)
+                        rows[row][column + strlen(word)] = ']';
                 }
             }
         }
-        if(game->beam_ms) {
-            unsigned x = 2 + game->beam_x;
-            for(unsigned character_index = 1; character_index < x; ++character_index)
-                rows[game->beam_lane + 1][character_index] = '-';
-        }
     }
-    if(game->mode == BW_PAUSE || game->mode == BW_OVER) {
-        memset(rows[1], ' ', 120);
-        write_row_text(rows[1], 0,
-                       game->mode == BW_PAUSE ? "Paused - Space resumes"
-                                              : "Game over - Enter retries");
-        write_row_text(rows[2], 0, "Escape: practice menu");
-    }
+    if(game->mode == BW_PAUSE || game->mode == BW_OVER) bw_as_overlay(rows, game->mode == BW_OVER);
 }

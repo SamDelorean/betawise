@@ -1,9 +1,10 @@
 #include "os3k.h"
 #include "UsbText.h"
+#include "UsbUpload.h"
 
 /* The writer's byte charset is Windows-1252 (including its 91..97 smart
  * punctuation). Undefined slots fail conversion instead of inventing Unicode.
- * Native scanner/inserter own encoded tokens, gaps and opaque history records. */
+ * The native scanner owns encoded export; uploads retain plain native bytes. */
 static const uint16_t g_extended[32] = {
     0x20AC, 0,      0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
     0x2039, 0x0152, 0,      0x017D, 0,      0,      0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
@@ -19,8 +20,7 @@ static struct {
 } g_read;
 
 static struct {
-    TextEditor_t editor;
-    uint32_t code, minimum, hash, length;
+    uint32_t code, minimum;
     uint8_t remaining, first, previousCR;
     uint8_t bytes[128] __attribute__((aligned(2)));
     uint16_t used;
@@ -111,10 +111,6 @@ static int NextNative(void) {
             return -1;
         --g_read.left;
         uint8_t c = UsbFilesMemoryByte(g_read.address++);
-        /* An uninitialized/plain file cannot safely be interpreted as an
-         * encoded document. Require an actual editor flag for reserved bytes. */
-        if(c == 0x8F || (c >= 0xA1 && c <= 0xBF))
-            return -2;
         return c;
     }
     if(g_read.next == g_read.used) {
@@ -225,9 +221,8 @@ int UsbTextMeasure(uint16_t app, const struct UsbFilesFile* file, uint32_t* leng
 int UsbTextBeginWrite(uint16_t file) {
     g_write.remaining = g_write.previousCR = 0;
     g_write.first = 1;
-    g_write.hash = UINT32_C(2166136261);
-    g_write.length = g_write.used = 0;
-    return TextEditorInit(&g_write.editor, file, TEXT_EDITOR_EDITABLE, 0, 0, 0, 40, 4) ? -1 : 0;
+    g_write.used = 0;
+    return UsbUploadBegin(file);
 }
 
 static int InsertCode(uint32_t code) {
@@ -257,15 +252,14 @@ static int InsertCode(uint32_t code) {
             return -2;
         native = 0x80 + i;
     }
-    uint8_t utf8[4] __attribute__((aligned(2)));
-    uint8_t n = EncodeUtf8(code, utf8);
-    for(uint8_t i = 0; i < n; ++i)
-        g_write.hash = HashByte(g_write.hash, utf8[i]);
-    g_write.length += n;
     if(native == '\n')
         native = '\r';
-    if(g_write.used == sizeof g_write.bytes)
-        return -1;
+    /* The plain-file importer consumes native gap/form/control bytes even
+     * with flag 04 clear. Reject these instead of silently losing characters.
+     * B0 (degree) is explicitly quoted by native editable initialization. */
+    if(native == 0x8F || (native >= 0xA1 && native <= 0xBF && native != 0xB0))
+        return -2;
+    if(g_write.used == sizeof g_write.bytes) return -1;
     g_write.bytes[g_write.used++] = native;
     return 0;
 }
@@ -273,22 +267,13 @@ static int InsertCode(uint32_t code) {
 static int FlushNative(void) {
     if(!g_write.used)
         return 0;
-    TextScan_t scan;
-    if(TextScanInit(&g_write.editor, &scan, TEXT_POSITION_START))
-        return -1;
-    int32_t length = FileQuerySize(g_write.editor.file_id);
-    if(length < 0)
-        return -1;
-    scan.offset = length;
-    if(TextScanInsert(&scan, g_write.bytes, g_write.used, TEXT_BYTES_PLAIN))
+    if(UsbUploadWrite(g_write.bytes, g_write.used))
         return -1;
     g_write.used = 0;
     return 0;
 }
 
 int UsbTextWrite(const uint8_t* bytes, uint16_t count) {
-    if(FileOpen(g_write.editor.file_id, FILE_OPEN_KEEP_POSITION) < 0)
-        return -1;
     for(uint16_t i = 0; i < count; ++i) {
         if(g_write.used == sizeof g_write.bytes && FlushNative())
             return -1;
@@ -327,14 +312,8 @@ int UsbTextWrite(const uint8_t* bytes, uint16_t count) {
     return FlushNative();
 }
 
-int UsbTextFinishWrite(uint16_t app, const struct UsbFilesFile* file) {
-    uint32_t length, hash;
-    bool markdown;
+int UsbTextFinishWrite(void) {
     if(g_write.remaining)
         return -2;
-    if(TextEditorSavePosition(&g_write.editor) || FileAccessTag(file->id, 0xFF, NULL) < 0)
-        return -1;
-    if(Inspect(app, file, &length, &markdown, &hash))
-        return -1;
-    return length == g_write.length && hash == g_write.hash ? 0 : -1;
+    return FlushNative();
 }

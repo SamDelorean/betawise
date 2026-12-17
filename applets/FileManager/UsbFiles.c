@@ -3,6 +3,7 @@
  * FOLDERS selects the native table, not a copied export directory.
  */
 #include "UsbFiles.h"
+#include <stddef.h>
 static bool g_neoFiles;
 void UsbFilesSetNeo(bool neo) { g_neoFiles = neo; }
 #define RAM_END (g_neoFiles ? 0x80000u : 0x40000u)
@@ -92,6 +93,35 @@ int UsbFilesFolder(uint16_t app, struct UsbFilesFolder* out) {
     }
     return 0;
 }
+static int ReadRecord(uint32_t record, struct UsbFilesFile* out, char password[7]) {
+    out->address = Be32(record);
+    out->length = Be32(record + 4);
+    out->capacity = Be32(record + 12);
+    out->flags = Be32(record + 0x20);
+    out->id = Be16(record + 0x44);
+    out->tag = Be16(record + 0x46);
+    if(out->length > out->capacity || (out->capacity && !RamRange(out->address, out->capacity)) ||
+       !FileRange(out->address, out->length))
+        return -1;
+    out->name.address = record + 0x34;
+    out->name.length = BoundedLength(record + 0x34, 16);
+    out->name.literal = 0;
+    if(password) {
+        for(unsigned i = 0; i < 6; ++i) password[i] = UsbFilesMemoryByte(record + 0x18 + i);
+        password[6] = 0;
+    }
+    return 0;
+}
+int UsbFilesRawCount(uint16_t app, uint16_t* count) {
+    uint32_t table;
+    return RawFolder(app, &table, count);
+}
+int UsbFilesRawFile(uint16_t app, uint16_t index, struct UsbFilesFile* out, char password[7]) {
+    uint32_t table;
+    uint16_t count;
+    if(RawFolder(app, &table, &count) || index >= count) return -1;
+    return ReadRecord(table + (uint32_t)index * STRIDE, out, password);
+}
 int UsbFilesFile(uint16_t app, uint16_t index, struct UsbFilesFile* out) {
     uint32_t table;
     uint16_t count;
@@ -110,19 +140,7 @@ int UsbFilesFile(uint16_t app, uint16_t index, struct UsbFilesFile* out) {
     }
     if(!record)
         return -1;
-    out->address = Be32(record);
-    out->length = Be32(record + 4);
-    out->capacity = Be32(record + 12);
-    out->flags = Be32(record + 0x20);
-    out->id = Be16(record + 0x44);
-    out->tag = Be16(record + 0x46);
-    if(out->length > out->capacity || (out->capacity && !RamRange(out->address, out->capacity)) ||
-       !FileRange(out->address, out->length))
-        return -1;
-    out->name.address = record + 0x34;
-    out->name.length = BoundedLength(record + 0x34, 16);
-    out->name.literal = 0;
-    return 0;
+    return ReadRecord(record, out, NULL);
 }
 uint8_t UsbFilesNameByte(const struct UsbFilesName* name, uint16_t index) {
     if(index >= name->length)

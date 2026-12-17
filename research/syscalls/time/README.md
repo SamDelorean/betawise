@@ -127,3 +127,14 @@ native millisecond clock and explicit limits. No sleeps, screen interpretation,
 or model inference are used as an oracle. Generated applets, flash/RAM and logs
 are temporary and automatically removed; the procedures, source and brief
 result above are retained.
+
+## Retained-RAM startup follow-up (2026-12-12)
+
+The [startup/re-entry probe](startup-reentry.py) verifies that Neo 3.15 main
+restart silently clears timer registrations before SETFOCUS; it delivers no
+late KILLFOCUS to the interrupted applet, even when a different startup applet
+is selected. This differs from ordinary focus transfer and explicit service
+stop. Both restart targets and absence of later expiry pass. See
+[ordering, startup-setting correction and qualification](../../usb/interrupted-transfers.md#restart-focus-and-timer-ordering).
+AS3000 startup/timer-reset instructions are hash-checked statically; this is
+not a physical On/Off or USB-powered wake test.

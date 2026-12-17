@@ -458,9 +458,57 @@ static bool SupportedRom(void) {
     return true;
 }
 
+static bool RecoverNeoOwnership(void) {
+    int ownership = UsbNeoRecover();
+    if(ownership < 0) { g_startError = 5; return false; }
+    if(ownership > 0) {
+        SetIdleSleepEnabled(g_savedSleep);
+        SetAutoPowerOffEnabled(g_savedAutoOff);
+    }
+    return true;
+}
+
+bool UsbRecover(void) {
+    /* Never interpret retained editor, ID or hardware snapshots as fresh state. */
+    MtpForget();
+    g_active = 0;
+    if(!SupportedRom()) return false;
+    if(g_neo) {
+        if(!RecoverNeoOwnership()) return false;
+    } else {
+        /* AS3000 has no applet IRQ thunk. Use only the PRESENT GPIO/mask
+         * state to disconnect, never restore pre-reset register snapshots. */
+        u16 sr = MaskInterrupts();
+        u8 dir = DIR, data = DATA, select = SEL;
+        u32 mask = IMR;
+        IMR |= 0x00100000u;
+        DATA &= ~6u;
+        SEL |= 6;
+        Lines(1, 1);
+        Cmd(0xF3);
+        Start();
+        Put(0x34);
+        Put(0x81);
+        Put(3);
+        Stop();
+        WriteRegister(0xD8, 0);
+        DATA = data;
+        SEL = select;
+        DIR = dir;
+        IMR = (IMR & ~0x00100000u) | (mask & 0x00100000u);
+        RestoreInterrupts(sr);
+    }
+    configuration = address_pending = control_status = ctrl_zlp = 0;
+    ctrl_left = cancel_left = halt_in = halt_out = 0;
+    g_startError = 0;
+    return true;
+}
+
 bool UsbStart(bool ptp, bool writable) {
     if(g_active || !SupportedRom())
         return false;
+    /* Reject a foreign IRQ owner before touching its native file context. */
+    if(g_neo && !RecoverNeoOwnership()) return false;
     g_ptp = ptp;
     g_writable = writable;
     /* Close the cached file before any allocator operation. Save folder context
@@ -543,8 +591,15 @@ void UsbStop(void) {
         return;
     /* Disconnect first; never resume an old host configuration. The user must
      * unplug before returning to native firmware USB operation. */
-    if(g_neo) UsbNeoStop();
-    else {
+    if(g_neo) {
+        if(!UsbNeoStop()) {
+            /* A new owner may also have selected/opened native files. Leave
+             * its folder/cache and power policy alone; forget this session. */
+            MtpForget();
+            configuration = g_active = 0;
+            return;
+        }
+    } else {
         Cmd(0xF3);
         Start();
         Put(0x34);

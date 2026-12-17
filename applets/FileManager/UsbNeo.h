@@ -5,7 +5,9 @@
 
 /* Only after the Neo 3.15 ROM and hardware-backend guard has passed. */
 bool UsbNeoStart(void);
-void UsbNeoStop(void);
+bool UsbNeoStop(void);
+/* 1: detached our retained hook; 0: fresh native state; -1: foreign owner. */
+int UsbNeoRecover(void);
 uint16_t UsbNeoPoll(void);
 void UsbNeoReset(void);
 void UsbNeoConfigure(bool configured);

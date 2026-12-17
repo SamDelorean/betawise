@@ -426,6 +426,7 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
         param = KEY_ENTER;
     }
     if(message == MSG_SETFOCUS) {
+        bool recovered = UsbRecover();
         g_modal = false;
         g_state.smallList = SmallListAvailable();
         g_state.active = true;
@@ -437,7 +438,7 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
         }
         SmallListBeginIndexed(&g_state.appletList, 0, g_state.appletCount, SMALL_LIST_ROWS);
         RedrawScreen();
-        RunUsb(true);
+        if(recovered) RunUsb(true);
         RedrawScreen();
         return;
     }

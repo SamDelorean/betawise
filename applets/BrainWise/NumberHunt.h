@@ -2,8 +2,8 @@
 #define BRAINWISE_NUMBER_HUNT_H
 #include "MathDefense.h"
 enum {
-    BW_HUNT_COLS = BW_AS3000 ? 4 : 6,
-    BW_HUNT_ROWS = 3,
+    BW_HUNT_COLS = BW_AS3000 ? 3 : 6,
+    BW_HUNT_ROWS = BW_AS3000 ? 4 : 3,
     BW_HUNT_CELLS = BW_HUNT_COLS * BW_HUNT_ROWS
 };
 typedef struct {

@@ -27,10 +27,11 @@ local function Cursor(n)
 end
 -- MAME's PC is a prefetch pointer and can point into an extension word.
 -- Resume only reviewed idempotent instructions, using their actual CURPC.
+-- 423512 reads keyboard GPIO (no destructive FIFO/status side effect).
 local function SafePoint()
  local pc=cpu.state.CURPC.value
  local stopped=pc==0x426756 and cpu.state.PC.value==0x426758 and memory:read_u32(cpu.state.SP.value)==0x426aec
- return cpu.state.SR.value&0x700==0 and (pc==0x4233d6 or pc==0x426758 or stopped)
+ return cpu.state.SR.value&0x700==0 and (pc==0x4233d6 or pc==0x423512 or pc==0x426758 or stopped)
 end
 local function AtLoop(offset) return cpu.state.CURPC.value==code+offset end
 local function Returned() return AtLoop(2) end
@@ -43,6 +44,10 @@ local function Capture(name,nextPhase)
  mode=memory:read_u8(0x48be);captureName,captureAfter=name,nextPhase
  Cursor(12);Next('hide')
 end
+local plain=dofile(plain_module){memory=memory,cpu=cpu,out=out,neo=true,SafePoint=SafePoint}
+local recovery=dofile(recovery_module){memory=memory,cpu=cpu,out=out,neo=true,symbols=symbols,
+ Address=Address,Base=function() return base end,Flash=function() return flash end,SafePoint=SafePoint,
+ Ready=function() saved.mask=memory:read_u32(Address('g_savedMask'))&0x100000;saved.callback=memory:read_u32(Address('g_savedCallback')) end}
 emu.register_frame_done(function()
  frame=frame+1
  local ok,err=pcall(function()
@@ -58,6 +63,7 @@ emu.register_frame_done(function()
    if base then debug=debug..string.format(' folder=%x scan=%x count=%x',memory:read_u32(Address('g_state')),memory:read_u32(Address('g_state')+4),memory:read_u16(Address('g_state')+518)) end
    Save('debug',debug)
   end
+  if recovery.Restore() then return end
   if phase=='release' then
    if frame-since>=3 then held:clear_value();held=nil;Next(after) end
   elseif phase=='boot' then
@@ -108,6 +114,8 @@ emu.register_frame_done(function()
    Next(captureAfter)
   elseif phase=='ready' then Save('ready','installed Neo FileManager\n');Next('running')
   elseif phase=='running' then
+   if plain() then return end
+            if recovery.Poll() then return end
    if Exists('reset-request') and not Exists('reset-armed') and SafePoint() then
     saved.resets=memory:read_u32(Address('g_stats')+8)
     saved.irqs=memory:read_u32(Address('g_irqCount'))
@@ -127,6 +135,7 @@ emu.register_frame_done(function()
     assert(memory:read_u16(record+0x46)==0xff,'document tag')
     local encoded='## Native\rVisible '..string.rep(string.char(0xa7),512)..string.char(0xb1,4,0xb1)..'bold'..string.char(0xb2,4,0xb2)..' caf'..string.char(0xe9)..' '..string.char(0xb0,0xb0,0xb0)..string.char(0xb1,1,0xb1)..'HIDDEN'..string.char(0xb2,1,0xb2)..string.char(0xbf,8)..'UNDO'..string.char(8,0xbf)..'\r'
     assert(#encoded<=capacity and memory:read_u32(record+0x20)&4~=0,'editable capacity')
+    memory:write_u32(record+0x20,4)
     for i=1,#encoded do memory:write_u8(address+i-1,encoded:byte(i)) end
     memory:write_u32(record+4,#encoded);memory:write_u32(record+8,#encoded)
     Save('codec-fixture-ready','owned native fixture')
@@ -142,7 +151,7 @@ emu.register_frame_done(function()
   elseif phase=='returned' and stable>=3 and memory:read_u8(Address('g_active'))==0 and SafePoint() then
    assert(memory:read_u32(0x48b6)==saved.callback,'callback restoration')
    assert(memory:read_u32(0xfffff304)&0x100000==saved.mask,'IRQ mask restoration')
-   assert(memory:read_u8(0xfde)==saved.count,'upload cleanup')
+   assert(memory:read_u8(0xfde)==saved.count,'no private journal created')
    assert(memory:read_u32(Address('g_irqCount'))>0,'real ROM IRQ5 dispatched')
    assert(memory:read_u16(Address('g_irqSr'))&0x700==0x500,'IRQ5 priority')
    assert(memory:read_u16(0x20000e4)&1==0,'disconnected')
@@ -158,8 +167,10 @@ emu.register_frame_done(function()
   elseif phase=='owner-files' and stable>=3 and SafePoint() and memory:read_u32(Address('g_state')+4)>65535 then
    local record=memory:read_u32(0xfe2)
    if access=='w' then
-    assert(memory:read_u8(0xfe6)==1,'one native text row')
-    Save('file-state.json',string.format('{"id":%d,"size":%d,"tag":%d}',memory:read_u16(record+68),memory:read_u32(record+4),memory:read_u16(record+70)))
+    assert(memory:read_u8(0xfe6)==2,'completed text and interrupted empty upload')
+    local lost=record+72
+    assert(memory:read_u32(lost+4)==0,'interrupted file remains empty')
+    Save('file-state.json',string.format('{"id":%d,"size":%d,"tag":%d,"lost_id":%d}',memory:read_u16(record+68),memory:read_u32(record+4),memory:read_u16(record+70),memory:read_u16(lost+68)))
    else assert(memory:read_u8(0xfe6)==0,'empty native folder') end
    Capture('owner-files','owner-back')
   elseif phase=='owner-back' then Press('Escape','resume-usb')
@@ -193,6 +204,37 @@ emu.register_frame_done(function()
    assert(memory:read_u32(0x48b6)==code+20,'foreign callback untouched')
    assert(memory:read_u32(0xfffff304)==saved.imr,'foreign owner IMR untouched')
    for a,v in pairs(saved.controller) do assert(memory:read_u16(a)==v,'foreign owner controller untouched') end
+   -- A stale private owned flag cannot authorize restoring over a new owner.
+   memory:write_u8(Address('g_owned'),1);memory:write_u32(stack,code)
+   cpu.state.PC.value=flash+symbols.UsbNeoStop;cpu.state.SP.value=stack
+   Next('foreign-stop')
+  elseif phase=='foreign-stop' and AtLoop(0) then
+   assert(cpu.state.D0.value&0xff==0,'stale stop refused')
+   memory:write_u32(stack,code);cpu.state.SP.value=stack
+   cpu.state.PC.value=flash+symbols.UsbNeoRecover;Next('foreign-recover')
+  elseif phase=='foreign-recover' and AtLoop(0) then
+   assert(cpu.state.D0.value==0xffffffff,'foreign recovery refused')
+   assert(memory:read_u32(0x48b6)==code+20,'recovery preserves foreign callback')
+   assert(memory:read_u32(0xfffff304)==saved.imr,'recovery preserves foreign IRQ mask')
+   for a,v in pairs(saved.controller) do assert(memory:read_u16(a)==v,'recovery preserves foreign controller') end
+   saved.folder=memory:read_u32(0x35ec);saved.fileCache=memory:read_u32(0x34d2)
+   memory:write_u32(0x35ec,31);memory:write_u32(0x34d2,0x12345678)
+   memory:write_u32(stack,code);memory:write_u32(stack+4,0);memory:write_u32(stack+8,1)
+   cpu.state.SP.value=stack;cpu.state.PC.value=flash+symbols.UsbStart
+   Next('foreign-session-start')
+  elseif phase=='foreign-session-start' and AtLoop(0) then
+   assert(cpu.state.D0.value&0xff==0,'foreign session start refused')
+   assert(memory:read_u32(0x35ec)==31 and memory:read_u32(0x34d2)==0x12345678,'foreign start leaves file context untouched')
+   memory:write_u8(Address('g_active'),1)
+   memory:write_u32(stack,code);cpu.state.SP.value=stack
+   cpu.state.PC.value=flash+symbols.UsbStop;Next('foreign-session-stop')
+  elseif phase=='foreign-session-stop' and AtLoop(0) then
+   assert(memory:read_u8(Address('g_active'))==0,'stale session forgotten')
+   assert(memory:read_u32(0x35ec)==31 and memory:read_u32(0x34d2)==0x12345678,'foreign file folder/cache untouched')
+   assert(memory:read_u32(0x48b6)==code+20,'foreign session callback untouched')
+   assert(memory:read_u32(0xfffff304)==saved.imr,'foreign session mask untouched')
+   for a,v in pairs(saved.controller) do assert(memory:read_u16(a)==v,'foreign session controller untouched') end
+   memory:write_u32(0x35ec,saved.folder);memory:write_u32(0x34d2,saved.fileCache)
    memory:write_u32(0x48b6,saved.callback)
    for i=0,4095 do memory:write_u8(scratch+i,ram[i]) end
    for _,r in ipairs(names) do cpu.state[r].value=registers[r] end

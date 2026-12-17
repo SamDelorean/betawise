@@ -4,7 +4,11 @@
 #define BW_WORD_LENGTH 10
 #define BW_WORD_POOL 24
 #define BW_WORD_CELLS 9
-#define BW_WORD_COLUMNS (BW_AS3000 ? 37 : 34)
+#define BW_WORD_LANES (BW_AS3000 ? 4 : 3)
+#define BW_WORD_HUNT_COLS (BW_AS3000 ? 2 : 3)
+#define BW_WORD_HUNT_ROWS (BW_AS3000 ? 4 : 3)
+#define BW_WORD_HUNT_CELLS (BW_WORD_HUNT_COLS * BW_WORD_HUNT_ROWS)
+#define BW_WORD_COLUMNS (BW_AS3000 ? 27 : 34)
 #define BW_WORD_ORIGIN 60
 #define BW_WORD_PRACTICES 7
 typedef struct {
@@ -12,15 +16,16 @@ typedef struct {
 } BWWordEnemy;
 typedef struct {
     char pool[BW_WORD_POOL][BW_WORD_LENGTH + 1], input[BW_WORD_LENGTH + 1];
-    BWWordEnemy enemies[3];
+    BWWordEnemy enemies[BW_WORD_LANES];
     uint8_t count, related, source, length, error, cursor, round;
     uint8_t cells[BW_WORD_CELLS];
     uint16_t matches, eaten;
     uint32_t revision;
-    uint16_t explosion_ms[3];
+    uint16_t explosion_ms[BW_WORD_LANES];
     uint32_t used_words; /* Spawn history for this wave; impacts also spend words. */
     uint16_t group_index;
     char group_name[41];
+    uint8_t boss_words_total, boss_words_left;
 } BWWordGame;
 void bw_words_start(BWWordGame* words, BWGame* game);
 void bw_words_tick(BWWordGame* words, BWGame* game, uint32_t milliseconds);

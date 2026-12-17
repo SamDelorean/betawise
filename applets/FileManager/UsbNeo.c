@@ -13,6 +13,8 @@ static bool g_owned, g_setupPending, g_controlOut, g_controlIn, g_statusIn, g_fi
 static volatile uint32_t g_events;
 static volatile uint32_t g_irqCount, g_irqFlags;
 static volatile uint16_t g_irqSr;
+#define OWNERSHIP_COOKIE UINT32_C(0x554E4F31)
+static uint32_t g_ownershipCookie;
 static uint32_t g_savedCallback, g_savedMask;
 static uint16_t g_savedMode, g_savedDeviceLo, g_savedDeviceHi, g_savedHost;
 static uint16_t g_savedOtg, g_savedTest, g_savedInterruptConfig;
@@ -130,6 +132,8 @@ bool UsbNeoStart(void) {
     g_irqEntry[14] = 0x2A; g_irqEntry[15] = 0x5F;
     g_irqEntry[16] = 0x4E; g_irqEntry[17] = 0x75;
     __asm__ volatile("" : : : "memory");
+    g_ownershipCookie = OWNERSHIP_COOKIE;
+    __asm__ volatile("" : : : "memory");
     CALLBACK = (uint32_t)g_irqEntry;
     g_events = g_irqCount = g_irqFlags = 0;
     g_irqSr = 0;
@@ -151,9 +155,14 @@ bool UsbNeoStart(void) {
     return true;
 }
 
-void UsbNeoStop(void) {
-    if(!g_owned) return;
+bool UsbNeoStop(void) {
     uint16_t sr = Critical();
+    if(CALLBACK != (uint32_t)g_irqEntry || g_ownershipCookie != OWNERSHIP_COOKIE) {
+        g_owned = false;
+        g_events = 0;
+        Restore(sr);
+        return false;
+    }
     IMR |= IRQ_BIT;
     USB(0xE6) = 1;
     USB(0x14) = USB(0x16) = 0;
@@ -173,7 +182,38 @@ void UsbNeoStop(void) {
     IMR = (IMR & ~IRQ_BIT) | (g_savedMask & IRQ_BIT);
     g_events = 0;
     g_owned = false;
+    g_ownershipCookie = 0;
     Restore(sr);
+    return true;
+}
+
+int UsbNeoRecover(void) {
+    uint16_t sr = Critical();
+    uint32_t callback = CALLBACK;
+    if(callback == (uint32_t)g_irqEntry && g_ownershipCookie != OWNERSHIP_COOKIE) {
+        /* A5 was reinitialized but the ROM still references our old RAM.
+         * Do not restore missing snapshots. Detach, park the USB IRQ and put
+         * back the qualified ROM callback before allowing fresh ownership. */
+        IMR |= IRQ_BIT;
+        USB(0xE6) = 1;
+        USB(0x14) = USB(0x16) = USB(0xD6) = 0;
+        USB(0x0C) = 0x80;
+        USB(0x18) = USB(0x1A) = 0xFFFF;
+        CALLBACK = 0x41FF82u;
+        callback = CALLBACK;
+    }
+    if(callback == (uint32_t)g_irqEntry) {
+        g_owned = true; /* Publication can precede the old g_owned store. */
+        bool stopped = UsbNeoStop();
+        Restore(sr);
+        return stopped ? 1 : -1;
+    }
+    g_owned = false;
+    g_ownershipCookie = 0;
+    g_events = 0;
+    g_setupPending = g_controlOut = g_controlIn = g_statusIn = g_finishIn = false;
+    Restore(sr);
+    return callback && callback != 0x41FF82u ? -1 : 0;
 }
 
 uint16_t UsbNeoPoll(void) {

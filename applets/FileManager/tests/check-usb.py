@@ -76,7 +76,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
     library = Path(tmp) / 'usb.so'
     subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-shared',
                     '-fPIC', '-DASFS_HOST', '-I'+str(HERE/'stubs'),
-                    str(APP/'Mtp.c'), str(APP/'UsbFiles.c'), str(APP/'UsbText.c'),
+                    str(APP/'Mtp.c'), str(APP/'UsbFiles.c'), str(APP/'UsbText.c'), str(APP/'UsbUpload.c'),
                     str(HERE/'UsbFixture.c'),
                     '-o', str(library)], check=True)
     lib = ctypes.CDLL(str(library))
@@ -84,6 +84,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
     assert packetSize in (8, 64)
     lib.FixturePacketSize(packetSize)
     lib.MtpReceive.argtypes = [ctypes.c_char_p, ctypes.c_uint8]
+    lib.FixtureNamed.argtypes = [ctypes.c_char_p]
     lib.FixtureEncoded.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
     for ptp in (0, 1):
         for writable in (0, 1):
@@ -109,6 +110,8 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
                 peer.Op(0x100c, [0x10001, 0x10002], ObjectInfo('WRONG.BIN', 1),
                         want=0x201a)
                 assert lib.FixtureCount() == before
+                for name in ('.HIDDEN', ' LEADING', 'TRAILING ', 'BR[ACK]'):
+                    peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo(name, 1), want=0xa806)
                 made = []
                 for size in (0, 1, 7, 8, 9, 127, 128, 129, 511, 512, 513, 4096):
                     payload = bytes((i*73+19) & 255 for i in range(size))
@@ -122,17 +125,28 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
                 for handle, payload in made[2:]:
                     assert peer.Op(0x1009, [handle])[0][3] == payload
                 peer.Op(0x1008, [made[1][0]], want=0x2009)
-                peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo('FIRST.BIN', 1),
-                        want=0x201d)
+                peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo('SPECIAL.BIN', 1),
+                        want=0x200f)
                 before = lib.FixtureCount()
                 peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo('CANCEL.BIN', 4096))
                 peer.tid += 1
                 peer.Send(Container(1, 0x100d, peer.tid))
                 peer.Send(struct.pack('<IHHI', 4108, 2, 0x100d, peer.tid) + b'x'*128)
                 lib.MtpReset()
-                assert lib.FixtureCount() == before
+                assert lib.FixtureCount() == before + 1
                 peer.Op(0x1002, [2])
                 assert peer.Op(0x1009, [1])[0][3] == b'123456789'
+            # Lose all volatile protocol state halfway through a download.
+            # Native files survive; a new session must rebuild its handles.
+            peer.tid += 1
+            peer.Send(Container(1, 0x1009, peer.tid, struct.pack('<I', 1)))
+            out = ctypes.create_string_buffer(packetSize)
+            assert lib.MtpTransmit(out) > 0
+            lib.MtpForget()
+            assert lib.MtpInit() == 0
+            peer.Op(0x1007, [0xffffffff, 0, 0], want=0x2003)
+            peer.Op(0x1002, [3])
+            assert peer.Op(0x1009, [1])[0][3] == b'123456789'
             peer.Op(0x1003)
             print(f'PASS {"PTP" if ptp else "MTP"} {"read/write" if writable else "read only"}')
 
@@ -168,7 +182,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
                 ('__bold__', '.md'), ('___bold italic___', '.md'),
                 ('under_score', '.txt'), ('```code```', '.md'), ('- item', '.md'),
                 ('a'*63+'**split**', '.md'), ('a'*127+'é€°', '.txt'),
-                ('a'*127+'\r\nnext', '.txt'), ('“quoted” € café ° §', '.txt')]):
+                ('a'*127+'\r\nnext', '.txt'), ('“quoted” € café °', '.txt')]):
             wire = b'\xef\xbb\xbf'+source.encode()
             canonical = source.replace('\r\n', '\n').replace('\r', '\n').encode()
             response = peer.Op(0x100c, [0x10001, 0x10001],
@@ -183,6 +197,18 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
         peer.Op(0x100b, [handle])
         peer.Op(0x1008, [handle], want=0x2009)
         peer.Op(0x1008, [handle+1], want=0x2009)
+        # Text suffix and case changes address the same native basename.
+        # Replacement must invalidate old handles without creating a duplicate.
+        first = peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo('Literal.txt', 3))[-1][3]
+        old = struct.unpack('<III', first)[2]
+        peer.Op(0x100d, payload=b'old')
+        count = lib.FixtureCount()
+        second = peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo('literal.md', 3))[-1][3]
+        new = struct.unpack('<III', second)[2]
+        peer.Op(0x100d, payload=b'new')
+        assert lib.FixtureCount() == count
+        peer.Op(0x1008, [old], want=0x2009)
+        assert peer.Op(0x1009, [new])[0][3] == b'new'
         response = peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo('EMPTY.md', 0))[-1][3]
         empty = struct.unpack('<III', response)[2]
         peer.Op(0x100d, payload=b'')
@@ -191,9 +217,20 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
         for wire, want in [(b'\xc0\xaf', 0xa806), (b'\xe2\x82', 0xa806),
                            ('emoji 😀'.encode(), 0xa806), (b'bad\0text', 0xa806)]:
             before = lib.FixtureCount()
+            existed = bool(lib.FixtureNamed(b'INVALID'))
             peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo('INVALID.md', len(wire)))
             peer.Op(0x100d, payload=wire, want=want)
-            assert lib.FixtureCount() == before
+            assert lib.FixtureCount() == before + (not existed)
+            file_id = lib.FixtureNamed(b'INVALID')
+            assert file_id and lib.FileQuerySize(file_id) == 0
+        for code in range(0xA1, 0xC0):
+            if code == 0xB0:
+                continue
+            wire = chr(code).encode()
+            peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo('RESERVED.txt', len(wire)))
+            peer.Op(0x100d, payload=wire, want=0xa806)
+            file_id = lib.FixtureNamed(b'RESERVED')
+            assert file_id and lib.FileQuerySize(file_id) == 0
         peer.Op(0x1003)
         # Advanced exports are disabled by default and selected on-device only.
         lib.FixtureInit(0, 1)
@@ -217,3 +254,40 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
             assert peer.Op(0x1009, [1])[0][3] == malformed
             peer.Op(0x1003)
         print(f'PASS owner {owner:04X}: text codecs, Markdown, UTF-8 and read-only raw aliases')
+
+    # Direct replacement uses a single allocation; failure keeps an ordinary
+    # empty file. No journal, staging name, or old-content preservation.
+    lib.FixtureNamed.argtypes = [ctypes.c_char_p]
+    lib.MtpForget()
+    lib.FixtureInit(0, 1)
+    assert lib.MtpInit() == 0
+    peer = Peer(lib)
+    peer.Op(0x1002, [1])
+    assert lib.FileAccessTag(1, 0x2D, None) == 0
+    response = peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo('FIRST.BIN', 4096))[-1][3]
+    handle = struct.unpack('<III', response)[2]
+    peer.tid += 1
+    peer.Send(Container(1, 0x100d, peer.tid))
+    peer.Send(struct.pack('<IHHI', 4108, 2, 0x100d, peer.tid)+b'x'*256)
+    file_id = lib.FixtureNamed(b'FIRST.BIN')
+    assert file_id and lib.FileQuerySize(file_id) == 0
+    assert lib.FixtureCount() == 3
+    lib.MtpForget()
+    assert lib.MtpInit() == 0
+    peer.Op(0x1002, [2])
+    file_id = lib.FixtureNamed(b'FIRST.BIN')
+    assert lib.FileQuerySize(file_id) == 0
+    # No space for a second allocation: deleting the old reserved file must
+    # reclaim enough RAM for the replacement before creation.
+    lib.FixtureFreeBudget(0)
+    peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo('FIRST.BIN', 3))
+    peer.Op(0x100d, payload=b'new')
+    file_id = lib.FixtureNamed(b'FIRST.BIN')
+    assert lib.FileQuerySize(file_id) == 3
+    tag = ctypes.c_uint16()
+    assert lib.FileAccessTag(file_id, 0, ctypes.byref(tag)) == 0 and tag.value == 0x2D
+    assert lib.FileTestFlags(file_id, 4) == 0
+    peer.Op(0x100c, [0x10001, 0x10001], ObjectInfo('SECRET.BIN', 1))
+    peer.Op(0x100d, payload=b'x', want=0x200f)
+    assert lib.FixtureNamed(b'SECRET.BIN')
+    print('PASS direct replacement, delayed length, interrupted empty files and protected collisions')

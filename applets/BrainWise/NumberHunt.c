@@ -13,6 +13,9 @@ typedef struct {
     char text[12];
 } PowerForm;
 static const PowerForm power_forms[] = {
+    {4, "2^1*2"},      {8, "2^2*2"},      {9, "3^1*3"},     {16, "2^2*4"},    {16, "2^1*8"},
+    {25, "5^1*5"},     {36, "3^2*4"},     {36, "2^2*9"},    {49, "7^1*7"},    {64, "4^2*4"},
+    {64, "8^1*8"},     {64, "2^3*8"},     {81, "3^2*9"},    {81, "3^3*3"},    {81, "9^1*9"},
     {16, "2^4"},       {16, "4^2"},       {16, "2^2^2"},    {16, "(2^2)^2"},  {64, "2^6"},
     {64, "4^3"},       {64, "8^2"},       {64, "(2^3)^2"},  {64, "(2^2)^3"},  {81, "3^4"},
     {81, "9^2"},       {81, "3^2^2"},     {81, "(3^2)^2"},  {256, "2^8"},     {256, "4^4"},
@@ -112,14 +115,22 @@ static bool power_matches_difficulty(const char* text, unsigned difficulty) {
         if(difficulty < 2 && (*digit == '(' || *digit == ')')) return false;
     }
     if(difficulty < 2 && carets != 1) return false;
-    if(difficulty) return true;
+    if(difficulty == 2) return true;
     digit = text;
     while(*digit >= '0' && *digit <= '9')
         base = base * 10 + *digit++ - '0';
     ++digit;
     while(*digit >= '0' && *digit <= '9')
         exponent = exponent * 10 + *digit++ - '0';
-    return base <= 9 && exponent <= 4;
+    unsigned factor = 1;
+    if(*digit == '*') {
+        factor = 0;
+        ++digit;
+        while(*digit >= '0' && *digit <= '9')
+            factor = factor * 10 + *digit++ - '0';
+    }
+    return !*digit && base >= 2 && base <= (difficulty ? 12 : 9) && exponent >= 1 &&
+           exponent <= bw_power_exponent_limit(base, difficulty) && factor >= 1 && factor <= 9;
 }
 
 static unsigned evaluate_power(unsigned base, unsigned exponent) {
@@ -249,9 +260,9 @@ static void build_power_board(BWHunt* hunt, const BWGame* game) {
     uint8_t order[COUNT];
     uint32_t random = hunt->seed;
     unsigned cell_index, other_index, filled_cells = 0;
-    hunt->target = targets[hunt->seed % (game->difficulty == 0   ? 3
-                                         : game->difficulty == 1 ? 7
-                                                                 : 8)];
+    static const uint16_t starter_targets[] = {4, 8, 9};
+    hunt->target = game->difficulty == 0 ? starter_targets[hunt->seed % 3]
+                                         : targets[hunt->seed % (game->difficulty == 1 ? 3 : 8)];
     for(cell_index = 0; cell_index < COUNT; ++cell_index)
         order[cell_index] = cell_index;
     for(cell_index = COUNT - 1; cell_index; cell_index--) {
@@ -278,6 +289,76 @@ static void build_power_board(BWHunt* hunt, const BWGame* game) {
     }
 }
 
+static bool store_equivalent_match(BWHuntCell* cell, const BWGame* game, unsigned target,
+                                   unsigned match_index) {
+    unsigned count = 0;
+    unsigned operand_limit = game->difficulty == 0 ? 9 : game->difficulty == 1 ? 12 : 99;
+    unsigned topic = game->topic;
+    if(topic == BW_MIXED) topic = match_index == 0 ? BW_ADD : match_index == 1 ? BW_SUB : BW_MULT;
+    for(unsigned first = 1; first <= operand_limit; ++first) {
+        unsigned second_begin = 1, second_end = operand_limit;
+        if(topic == BW_ADD) {
+            if(first >= target) continue;
+            second_begin = second_end = target - first;
+        } else if(topic == BW_SUB) {
+            if(first <= target) continue;
+            second_begin = second_end = first - target;
+        } else if(topic == BW_MULT) {
+            if(target % first) continue;
+            second_begin = second_end = target / first;
+        }
+        if(second_begin > operand_limit) continue;
+        for(unsigned second = second_begin; second <= second_end; ++second) {
+            char text[24] = {0};
+            unsigned answer = topic == BW_ADD    ? first + second
+                              : topic == BW_SUB  ? first >= second ? first - second : 0
+                              : topic == BW_MULT ? first * second
+                                                 : target;
+            if(answer != target) continue;
+            if(topic == BW_FRACTIONS && game->difficulty == 1) {
+                if(second < 2 || second > 9 || first >= second) continue;
+                append_number(text, first);
+                strcat(text, "/");
+                append_number(text, second);
+                strcat(text, "+");
+                append_number(text, target * second - first);
+                strcat(text, "/");
+                append_number(text, second);
+            } else if(topic == BW_FRACTIONS && game->difficulty == 2) {
+                if(first != 1 || second < 2 || second > 9) continue;
+                strcpy(text, "1/");
+                append_number(text, second);
+                strcat(text, "*");
+                append_number(text, target * second);
+            } else if(topic == BW_DIV || topic == BW_FRACTIONS) {
+                if(first != 1) continue;
+                append_number(text, target * second);
+                strcat(text, "/");
+                append_number(text, second);
+            } else {
+                append_number(text, first);
+                char operation[2] = {topic == BW_ADD ? '+' : topic == BW_SUB ? '-' : '*', 0};
+                strcat(text, operation);
+                append_number(text, second);
+            }
+            if(store_cell(cell, text) && count++ == (game->topic == BW_MIXED ? 0 : match_index))
+                return true;
+        }
+    }
+    return false;
+}
+
+static unsigned regular_target(const BWHunt* hunt, const BWGame* game) {
+    static const uint8_t products[] = {4, 6, 8, 9, 12, 16, 18, 24, 36};
+    unsigned limit = game->difficulty == 0 ? 9 : game->difficulty == 1 ? 12 : 99;
+    if(game->topic == BW_MULT) return products[hunt->seed % 9];
+    if(game->topic == BW_ADD) return 4 + hunt->seed % (limit - 2);
+    if(game->topic == BW_SUB) return 1 + hunt->seed % (limit - 3);
+    if(game->topic == BW_FRACTIONS && game->difficulty) return 1 + hunt->seed % 3;
+    if(game->topic == BW_MIXED) return 6 + hunt->seed % (limit - 6);
+    return 1 + hunt->seed % 9;
+}
+
 void bw_hunt_cache(BWHunt* hunt, const BWGame* game, uint8_t* storage) {
     unsigned cell_index;
     BWGame generator = *game;
@@ -291,12 +372,16 @@ void bw_hunt_cache(BWHunt* hunt, const BWGame* game, uint8_t* storage) {
         build_mixed_board(hunt);
         return;
     }
+    hunt->target = regular_target(hunt, game);
     generator.random = hunt->seed;
     generator.lanes = 3;
     for(cell_index = 0; cell_index < BW_HUNT_CELLS; ++cell_index) {
         BWEnemy enemy = {0};
         BWHuntCell* cell = &hunt->cells[cell_index];
         unsigned attempt;
+        if(cell_index < 3 && store_equivalent_match(cell, game, hunt->target, cell_index)) {
+            continue;
+        }
         /* Retry deterministic candidates until the expression fits one grid cell. */
         for(attempt = 0; attempt < 256; ++attempt) {
             if(!bw_generate(&generator, &enemy)) continue;
@@ -317,7 +402,16 @@ void bw_hunt_cache(BWHunt* hunt, const BWGame* game, uint8_t* storage) {
         cell->width = enemy.width;
         cell->height = enemy.height;
     }
-    hunt->target = hunt->cells[(hunt->seed >> 8) % BW_HUNT_CELLS].answer;
+    {
+        uint32_t random = hunt->seed;
+        for(unsigned index = BW_HUNT_CELLS - 1; index; --index) {
+            random = next_seed(random);
+            unsigned other = random % (index + 1);
+            BWHuntCell saved = hunt->cells[index];
+            hunt->cells[index] = hunt->cells[other];
+            hunt->cells[other] = saved;
+        }
+    }
 }
 
 static void start_next_board(BWHunt* hunt, BWGame* game) {

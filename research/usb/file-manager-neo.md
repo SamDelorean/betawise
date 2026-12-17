@@ -29,7 +29,7 @@ enter the ROM external-link event workflow while it owns USB.
 The shared native metadata adapter selects the Neo folder table FD2 and applet
 table E0A, with 512 KiB RAM and the 400000..7FFFFF flash window. The applet table
 is not derived by blindly adding the file-global 90h delta. Writer conversion
-continues to use the public native scanner/inserter syscalls.
+uses the native scanner for encoded export and maps plain-text uploads.
 
 ## Silicon contract and emulator correction
 
@@ -146,3 +146,10 @@ USB status, selected rows, Home/End scrolling beyond the five-row viewport,
 native filename/size/ID/tag rows, and empty folders. All three AS3000 USB cases
 also pass. The terminal renderer is absent from the linked FileManager
 image. The list renderer now also has no persistent font pointer or open/close lifecycle.
+
+## Interrupted sessions, 2026-12-12
+
+Focus recovery now verifies the live callback rather than trusting retained
+private ownership. Transfers discard volatile state on re-entry without KillFocus. Interrupted
+uploads remain empty destination files; there is no upload journal. See [interrupted-transfer research](interrupted-transfers.md)
+for startup-policy evidence, snapshot-loss handling and qualification limits.

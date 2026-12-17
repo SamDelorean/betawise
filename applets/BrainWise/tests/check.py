@@ -107,7 +107,14 @@ def run(lib):
                     if isinstance(n,ast.UnaryOp):return -exact(n.operand)
                     a,b=exact(n.left),exact(n.right)
                     return {ast.Add:lambda:a+b,ast.Sub:lambda:a-b,ast.Mult:lambda:a*b,ast.Div:lambda:a/b,ast.Pow:lambda:a**int(b)}[type(n.op)]()
-                want=exact(ast.parse(s.replace('^','**'),mode='eval').body)
+                parsed=ast.parse(s.replace('^','**'),mode='eval').body
+                if topic in (5,6) and level<2:
+                    for node in ast.walk(parsed):
+                        if isinstance(node,ast.BinOp) and isinstance(node.op,ast.Pow):
+                            base,exponent=node.left.value,node.right.value
+                            cap=(3 if base<=3 else 2) if level==0 else 6 if base==2 else 3 if base<=5 else 2
+                            assert 2<=base<=(9 if level==0 else 12) and 2<=exponent<=cap,(topic,level,s)
+                want=exact(parsed)
                 assert want==int(e.answer),(s,want,e.answer)
                 assert e.width<=48 and e.height<=24 and e.height<=64//g.lanes-2
                 count+=1
@@ -173,6 +180,19 @@ def run(lib):
         actual=Image.new('1',(264,65))
         actual.putdata([bool(panel[(y//8)*264+x] & 1<<(y%8)) if y<64 else False for y in range(65) for x in range(264)])
         assert actual.tobytes()==expected.tobytes(),(game.mode,game.elapsed,game.hits,game.beam_ms)
+    # Reveal cached/uncached/readback math sprites from a fixed right-edge cell.
+    entry_widths=set()
+    for seed in range(1,9):
+        entry=Game();view=View();lib.bw_game_init(C.byref(entry),seed);entry.topic=seed%7
+        lib.bw_game_start(C.byref(entry));enemy=next(e for e in entry.enemies if e.active==1)
+        assert enemy.x==258;entry_widths.add(enemy.width)
+        for step in range(50):
+            lib.bw_view_draw(C.byref(view),C.byref(entry),False);assert_screen(entry)
+            lib.bw_game_tick(C.byref(entry),180)
+        lib.bw_game_char(C.byref(entry),b' ');lib.bw_view_draw(C.byref(view),C.byref(entry),False);assert_screen(entry)
+        lib.bw_view_reset(C.byref(view));lib.bw_view_draw(C.byref(view),C.byref(entry),False);assert_screen(entry)
+    assert min(entry_widths)<max(entry_widths)
+    print('PASS math entry: fixed leading edge, clipped packed strides, reveal growth and modal redraw')
     # Complete one encounter in every topic/level, including exact large-core
     # pixels, cache restoration, single bonus, wave progression and timeouts.
     for topic in range(7):
@@ -196,6 +216,17 @@ def run(lib):
             core=boss.enemies[0];assert exact(ast.parse(core.expression.decode().replace('^','**'),mode='eval').body)==int(core.answer)
             assert core.width<=48 and core.height<=24
             if topic<=2:assert sum(core.expression.count(op) for op in [b'+',b'-',b'*'])==2
+            if topic==2 and level<2:
+                operands=list(map(int,core.expression.decode().split('*')))
+                assert max(operands[:2])<=(6 if level else 4) and operands[2]<=3
+            # An unsolved bonus expires or can be skipped without life loss.
+            optional=Game.from_buffer_copy(boss)
+            old_score=optional.score
+            for _ in range(80):lib.bw_game_tick(C.byref(optional),250)
+            assert (optional.boss,optional.round,optional.lives,optional.score)==(4,2,3,old_score)
+            skipped=Game.from_buffer_copy(boss)
+            lib.bw_game_char(C.byref(skipped),b'\r')
+            assert (skipped.boss,skipped.round,skipped.lives,skipped.score)==(4,2,3,old_score)
             if DIALOG:
                 C.memset(core.bitmap,0x5a,144);arena=(C.c_uint8*576)();lib.bw_game_cache(C.byref(boss),arena);picture()
             before=boss.score;shoot(0);picture()
