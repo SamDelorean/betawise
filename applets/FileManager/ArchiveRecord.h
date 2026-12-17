@@ -54,9 +54,5 @@ bool ArchiveGzipNameValid(const char* name);
 bool ArchiveGzipHeader(uint8_t* header, const ArchiveRecord* record, const char* name);
 bool ArchiveRecordBuild(uint8_t header[ARCHIVE_HEADER_BYTES], const ArchiveRecord* record);
 int32_t ArchiveRecordRead(uint32_t address, uint32_t end, ArchiveRecord* record);
-/* Unpublished, CRC-protected intent; never a visible/archive-live record.
- * Its bounded extent allows compaction to discard an interrupted append. */
-int32_t ArchiveRecordPending(uint32_t address, uint32_t end, ArchiveRecord* record);
-bool ArchiveRecordBytes(const ArchiveRecord* record, uint32_t offset, void* output, uint32_t count);
 bool ArchiveRecordVerify(const ArchiveRecord* record);
 #endif

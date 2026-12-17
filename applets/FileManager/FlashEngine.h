@@ -54,12 +54,10 @@ int32_t FlashEngineSector(const FlashDevice* device, uint32_t address, FlashSect
 /* No retained RAM. Worker and request use the active stack. Time budget is
  * soft: a still-busy device must stay in RAM even after the budget expires. */
 int32_t FlashEngineRun(const FlashDevice* device, FlashCommand* command);
-int32_t FlashEngineIdentify(const FlashDevice* device, uint16_t* manufacturer, uint16_t* part);
 /* CFI output contains count big-endian words (high then low byte), even on
  * an eight-bit bus. Identification/query always reset both command families. */
 int32_t FlashEngineQuery(const FlashDevice* device, uint8_t shift, void* words, uint32_t count,
                          uint16_t* lanes);
 int32_t FlashEngineProgram(const FlashDevice* device, uint32_t address, const void* data,
                            uint32_t length, uint32_t polls, uint32_t* completed);
-int32_t FlashEngineErase(const FlashDevice* device, uint32_t address, uint32_t polls);
 #endif

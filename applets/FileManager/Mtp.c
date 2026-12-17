@@ -1194,10 +1194,6 @@ int MtpEvent(u8* p) {
 #endif
     return -1;
 }
-unsigned MtpPhase(void) {
-    return phase;
-}
-
 int MtpHasOutput(void) {
     return phase == OUTPUT;
 }

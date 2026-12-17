@@ -151,11 +151,17 @@ check which input sections survived garbage collection.
 | Disable ordinary inlining | 80,324 | 83,160 |
 | Inline volatile byte reads | 78,026 | 80,162 |
 | Also remove unused USB counters | 78,036 | 80,144 |
+| Also remove unused helpers and simplify record reads | 77,924 | 79,976 |
 
 Only the applicable recovery gate and slot template survive in each image.
-The legacy flash driver, test-only record accessors and the AS3000 build's
-Neo backend already disappear during linking. Per-file changes varied by
-model. For example, disabling ordinary inlining in Usb.c saved 470 bytes
+At 4f0f2bd the linker discarded the Intel probe driver, the AS3000 build's
+Neo USB backend and both unused archive entry points. The shared record
+reader still handled unpublished records. Removing that path and its
+wrapper reduced the reader itself. The last row includes linker layout
+changes as well. File Manager now builds the Neo USB backend only for Neo,
+and the Intel probe driver lives with the research probe.
+
+Per-file changes varied by model. For example, disabling ordinary inlining in Usb.c saved 470 bytes
 on AS3000 and cost 12 on Neo. Keep the ordinary optimizer settings. The
 shared byte reader preserves volatile byte accesses at odd addresses and
 eliminates repeated function calls. The USB tests use named symbols for

@@ -211,7 +211,7 @@ bool ArchiveGzipHeader(uint8_t* header, const ArchiveRecord* record, const char*
     return true;
 }
 
-static int32_t ReadRecord(uint32_t address, uint32_t end, ArchiveRecord* record, bool pending) {
+int32_t ArchiveRecordRead(uint32_t address, uint32_t end, ArchiveRecord* record) {
     if(!record || (address & 1) || address < 0x400000 || end > 0x800000 || address > end ||
        end - address < 140) {
         return ARCHIVE_RECORD_INVALID;
@@ -219,13 +219,6 @@ static int32_t ReadRecord(uint32_t address, uint32_t end, ArchiveRecord* record,
     uint8_t header[ARCHIVE_HEADER_BYTES] __attribute__((aligned(2)));
     for(unsigned i = 0; i < sizeof header; ++i) {
         header[i] = UsbFilesMemoryByte(address + i);
-    }
-    if(pending) {
-        uint32_t magic = Read32(header);
-        if(magic == 0xc0ffeead || (magic & 0xc0ffeead) != 0xc0ffeead) {
-            return ARCHIVE_RECORD_OTHER;
-        }
-        Put32(header, 0xc0ffeead);
     }
     if(Read32(header) != 0xc0ffeead || Read16(header + 20) != ARCHIVE_FILE_KIND ||
        Read32(header + FORMAT_MAGIC_OFFSET) != ARCHIVE_RECORD_MAGIC) {
@@ -292,33 +285,12 @@ static int32_t ReadRecord(uint32_t address, uint32_t end, ArchiveRecord* record,
     if(!IsValidRecord(record) || record->size > end - address) {
         return ARCHIVE_RECORD_INVALID;
     }
-    if(pending) {
-        return ARCHIVE_RECORD_OK;
-    }
     uint32_t footer = address + record->size - 4;
     if(UsbFilesMemoryByte(footer) != 0xca || UsbFilesMemoryByte(footer + 1) != 0xfe ||
        UsbFilesMemoryByte(footer + 2) != 0xfe || UsbFilesMemoryByte(footer + 3) != 0xed) {
         return ARCHIVE_RECORD_INVALID;
     }
     return ARCHIVE_RECORD_OK;
-}
-
-int32_t ArchiveRecordRead(uint32_t address, uint32_t end, ArchiveRecord* record) {
-    return ReadRecord(address, end, record, false);
-}
-
-int32_t ArchiveRecordPending(uint32_t address, uint32_t end, ArchiveRecord* record) {
-    return ReadRecord(address, end, record, true);
-}
-
-bool ArchiveRecordBytes(const ArchiveRecord* record, uint32_t offset, void* output,
-                        uint32_t count) {
-    if(!record || !output || offset > record->stored || count > record->stored - offset)
-        return false;
-    uint8_t* p = output;
-    for(uint32_t i = 0; i < count; i++)
-        p[i] = UsbFilesMemoryByte(record->address + ARCHIVE_HEADER_BYTES + offset + i);
-    return true;
 }
 
 bool ArchiveRecordVerify(const ArchiveRecord* record) {

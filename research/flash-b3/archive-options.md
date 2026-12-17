@@ -173,7 +173,7 @@ with normal interactive or power-off behavior.
 
 ## Implemented foundation and qualification boundary
 
-File Manager's private [`Flash.h`](../../applets/FileManager/Flash.h),
+The research probe's [`Flash.h`](Flash.h),
 `Flash.c` and self-contained `FlashWorker.S`
 assembly worker provide geometry, partition opening/identification,
 bounded reads, preflighted byte programming, complete-block erase, verification,

@@ -165,21 +165,6 @@ int32_t FlashEngineQuery(const FlashDevice* device, uint8_t shift, void* words, 
     return result;
 }
 
-int32_t FlashEngineIdentify(const FlashDevice* device, uint16_t* manufacturer, uint16_t* part) {
-    FlashCommand command = {0};
-    command.operation = FLASH_ENGINE_IDENTIFY;
-    int32_t result = FlashEngineRun(device, &command);
-    if(!result) {
-        if(manufacturer) {
-            *manufacturer = command.manufacturer;
-        }
-        if(part) {
-            *part = command.device;
-        }
-    }
-    return result;
-}
-
 int32_t FlashEngineProgram(const FlashDevice* device, uint32_t address, const void* data,
                            uint32_t length, uint32_t polls, uint32_t* completed) {
     FlashCommand command = {0};
@@ -193,17 +178,4 @@ int32_t FlashEngineProgram(const FlashDevice* device, uint32_t address, const vo
         *completed = command.completed;
     }
     return result;
-}
-
-int32_t FlashEngineErase(const FlashDevice* device, uint32_t address, uint32_t polls) {
-    FlashSector sector;
-    if(FlashEngineSector(device, address, &sector)) {
-        return FLASH_ENGINE_RANGE;
-    }
-    FlashCommand command = {0};
-    command.operation = FLASH_ENGINE_ERASE;
-    command.address = address;
-    command.length = sector.end - sector.begin;
-    command.polls = polls;
-    return FlashEngineRun(device, &command);
 }

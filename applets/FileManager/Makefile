@@ -14,16 +14,17 @@ else ifeq ($(PLATFORM),neo)
 OUT := build/neo
 HW := 2
 SUFFIX := -Neo
+NEO_USB := $(OUT)/UsbNeo.o
 else
 $(error Unknown File Manager platform $(PLATFORM))
 endif
 OS3K_MODE_DIR := $(OUT)
 CPPFLAGS += -DFM_HARDWARE=$(HW)
 
-OBJ = $(OUT)/FileManager.o $(OUT)/Space.o $(OUT)/AppletWalk.o $(OUT)/Flash.o $(OUT)/FlashWorker.o \
+OBJ = $(OUT)/FileManager.o $(OUT)/Space.o $(OUT)/AppletWalk.o \
       $(OUT)/ArchiveRecord.o $(OUT)/ArchiveCodec.o $(OUT)/ArchiveInflate.o $(OUT)/ArchiveStore.o $(OUT)/ArchiveFiles.o $(OUT)/ArchiveService.o $(OUT)/AppletInstall.o $(OUT)/ArchiveUsb.o $(OUT)/ArchiveUI.o $(OUT)/DwnPrefix.o $(OUT)/Compaction.o \
       $(OUT)/FlashEngine.o $(OUT)/FlashCatalog.o $(OUT)/FirmwareDiscovery.o $(OUT)/BootstrapInstall.o \
-      $(OUT)/UsbLayout.o $(OUT)/Usb.o $(OUT)/UsbNeo.o $(OUT)/UsbUpload.o $(OUT)/Mtp.o $(OUT)/UsbFiles.o $(OUT)/UsbText.o
+      $(OUT)/UsbLayout.o $(OUT)/Usb.o $(NEO_USB) $(OUT)/UsbUpload.o $(OUT)/Mtp.o $(OUT)/UsbFiles.o $(OUT)/UsbText.o
 TARGET = $(OUT)/FileManager$(SUFFIX).OS3KApp
 
 include ../../Makefile.common
@@ -32,16 +33,12 @@ $(OUT)/%.o: %.c $(OS3K_GENERATED_HEADERS) $(OS3K_COMPILER_STAMP)
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(OS3K_DEPFLAGS) -c $< -o $@
 
-$(OBJ): Flash.h Makefile
+$(OBJ): Makefile
 $(OUT)/FileManager.o $(OUT)/Space.o: Usb.h Space.h UsbFiles.h UsbLayout.h
 $(OUT)/Space.o $(OUT)/AppletWalk.o: AppletWalk.h
 $(OUT)/UsbLayout.o $(OUT)/Usb.o $(OUT)/UsbNeo.o $(OUT)/UsbUpload.o $(OUT)/Mtp.o $(OUT)/UsbFiles.o $(OUT)/UsbText.o: UsbLayout.h AppletWalk.h Usb.h UsbNeo.h UsbUpload.h Mtp.h UsbFiles.h UsbText.h
 
 $(OUT)/UsbNeo.o: Usb1161.h
-
-$(OUT)/FlashWorker.o: FlashWorker.S
-	@mkdir -p $(@D)
-	$(CC) -m68000 -c $< -o $@
 
 $(OUT)/FlashBlob.h: build-flash-worker.py FlashEngineWorker.c Platform.h FlashEngine.h $(OS3K_COMPILER_STAMP)
 	python3 build-flash-worker.py $(OUT) --hardware $(HW)

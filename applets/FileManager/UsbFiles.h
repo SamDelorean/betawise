@@ -32,7 +32,6 @@ bool UsbFilesClipboard(uint32_t* entry);
 int UsbFilesRawCount(uint16_t app, uint16_t* count);
 int UsbFilesRawFile(uint16_t app, uint16_t index, struct UsbFilesFile* out, char password[7]);
 uint8_t UsbFilesNameByte(const struct UsbFilesName* name, uint16_t index);
-int UsbFilesBytes(uint32_t address, uint8_t* destination, uint16_t count);
 uint32_t UsbFilesMetadataHash(void);
 /* Keep each target read byte-wide even on odd addresses. Sharing the
  * definition lets GCC fold address offsets and avoid calls per byte. */

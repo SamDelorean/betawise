@@ -158,13 +158,6 @@ uint8_t UsbFilesNameByte(const struct UsbFilesName* name, uint16_t index) {
         return (uint8_t) "APP"[index];
     return UsbFilesMemoryByte(name->address + index);
 }
-int UsbFilesBytes(uint32_t address, uint8_t* destination, uint16_t count) {
-    if(!FileRange(address, count))
-        return -1;
-    while(count--)
-        *destination++ = UsbFilesMemoryByte(address++);
-    return 0;
-}
 static uint32_t Mix(uint32_t h, uint32_t v) {
     return ((h << 5) | (h >> 27)) ^ v;
 }

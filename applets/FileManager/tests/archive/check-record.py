@@ -79,13 +79,6 @@ with tempfile.TemporaryDirectory(prefix="fm-record-") as temporary:
     lib.ArchiveRecordRead.argtypes = [C.c_uint32, C.c_uint32, C.POINTER(Record)]
     lib.ArchiveRecordVerify.argtypes = [C.POINTER(Record)]
     lib.ArchiveRecordVerify.restype = C.c_bool
-    lib.ArchiveRecordBytes.argtypes = [
-        C.POINTER(Record),
-        C.c_uint32,
-        C.c_void_p,
-        C.c_uint32,
-    ]
-    lib.ArchiveRecordBytes.restype = C.c_bool
     address = 0x480000
 
     def HeaderCRC(h):
@@ -158,21 +151,8 @@ with tempfile.TemporaryDirectory(prefix="fm-record-") as temporary:
             and parsed.native.capacity == n + 512
             and parsed.native.opaque == 0x5A
         )
+        assert parsed.address == address and parsed.stored == n
         assert lib.ArchiveRecordVerify(C.byref(parsed))
-        data = (C.c_uint8 * max(1, n))()
-        assert lib.ArchiveRecordBytes(C.byref(parsed), 0, data, n) and bytes(data)[
-            :n
-        ] == bytes((i * 13 + 7) & 255 for i in range(n))
-        for offset in sorted(set([0, 1, 18, 19, 20, 21, max(0, n - 1), n])):
-            if offset > n:
-                continue
-            count = min(37, n - offset)
-            chunk = (C.c_uint8 * max(1, count))()
-            assert lib.ArchiveRecordBytes(C.byref(parsed), offset, chunk, count)
-            assert bytes(chunk)[:count] == bytes(
-                (i * 13 + 7) & 255 for i in range(offset, offset + count)
-            )
-        assert not lib.ArchiveRecordBytes(C.byref(parsed), n, data, 1)
         assert (
             lib.ArchiveRecordRead(address, address + r.size - 1, C.byref(Record())) != 0
         )

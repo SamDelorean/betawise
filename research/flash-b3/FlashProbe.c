@@ -1,5 +1,5 @@
 #include "os3k.h"
-#include "../../applets/FileManager/Flash.h"
+#include "Flash.h"
 
 APPLET_HEADER_BEGIN
     APPLET_ID(0xFF03)

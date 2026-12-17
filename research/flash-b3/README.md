@@ -23,10 +23,9 @@ encoded size and native 68000 speed for RLE, LZSS and Huffman coding.
 ## Hardware and firmware investigations
 
 See [archive options, geometry, endurance and latency](archive-options.md) for
-the design report and datasheet references. The experimental driver lives
-privately in `applets/FileManager/{Flash.h,Flash.c,FlashWorker.S}`. It is not part
-of the SDK. Both the applet and this probe use the unchanged standard linker
-script and CRT; this probe compiles the same applet-local sources.
+the design report and datasheet references. The Intel-only probe keeps its
+experimental driver here in `Flash.h`, `Flash.c` and `FlashWorker.S`. It uses
+the standard SDK linker script and CRT. File Manager uses its own flash engine.
 
 The [firmware boundary investigation](firmware-boundary.md) traces normal
 Manager allocation, reporting, scanning and erase-all, distinguishes RAM
