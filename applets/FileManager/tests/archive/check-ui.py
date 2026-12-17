@@ -34,6 +34,9 @@ def References(rom, recipe, workspace):
     deletion = notice(
         "Delete archive copy?", "Archive source", "Space is reclaimed by compaction"
     )
+    if recipe == "full":
+        return [Render(rom, "No room. Delete archived files.", "Any key:back",
+                       ["Existing archive copies are retained", ""])]
     if recipe == "cancel":
         return [setup]
     if recipe == "compact":
@@ -91,6 +94,7 @@ with (
             ("cancel", 2),
             ("backup", 0),
             ("browse", 1),
+            ("full", 3),
             ("compact", 2),
         ]:
             if model == "neo":
@@ -114,6 +118,8 @@ with (
             )
             if recipe == "cancel":
                 assert nor.read_bytes() == before, "cancel changed NOR"
+            elif recipe == "full":
+                assert nor.read_bytes() == archived, "insufficient space changed NOR"
             elif recipe == "compact":
                 after = run.CheckNOR(c, nor, before, image, True, compressed=True)
                 start = c["target"] - 0x400000

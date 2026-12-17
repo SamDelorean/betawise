@@ -83,7 +83,6 @@ static int32_t Prepare(Compaction* plan, ArchiveService* s, uint32_t destination
     }
     plan->oldTail = walk.cursor;
     plan->newTail = base + r->n;
-    plan->freeBytes = u - r->n;
     plan->changed = destination || plan->newTail != walk.cursor || store->dirty;
     if(!plan->changed) {
         return COMPACTION_NOTHING;
@@ -137,6 +136,9 @@ static int32_t Prepare(Compaction* plan, ArchiveService* s, uint32_t destination
         if(UsbFilesMemoryByte(base + i) != 255) {
             return COMPACTION_CHANGED;
         }
+    }
+    if(!destination) {
+        plan->freeBytes = ArchiveStorePackedSpace(store, plan->newTail, base + boundary);
     }
     r->checksum = BootstrapCRC(r, 74);
     r->commit = s->identity.device.width == 1 ? 255 : 0;

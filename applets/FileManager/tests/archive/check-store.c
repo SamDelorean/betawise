@@ -181,6 +181,7 @@ int main(void) {
     assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd));
     s.append = s.limit - 140;
     assert(ArchiveStoreBackup(&s, 0xa000, 0x1000, 0, 0, 0) == ARCHIVE_STORE_FULL && !calls);
+    assert(s.required > 140 && s.required <= 1164);
     /* Non-chain legacy data is not permission to overwrite it. Appends can
      * use the earlier blank gap only while leaving a full FF scanner gate. */
     Source(0);
@@ -188,6 +189,8 @@ int main(void) {
     assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd) && !s.dirty &&
            ArchiveStoreAvailable(&s) == 196);
     assert(!ArchiveStoreBackup(&s, 0xa000, 0x1000, 0, 0, 0));
+    assert(ArchiveStorePackedSpace(&s, l.begin, s.append) == 196);
+    assert(ArchiveStorePackedSpace(&s, l.begin + 2, s.append) == 194);
     assert(Read(s.append) == 0xffffffff && Memory[0x480000 + 200] == 0xc0);
     Source(0);
     Memory[0x480000 + 140] = 0xc0;

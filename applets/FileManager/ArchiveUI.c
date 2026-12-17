@@ -69,7 +69,7 @@ static void ShowArchiveError(int32_t status) {
         text = "No free recovery upgrade slots";
         break;
     case ARCHIVE_STORE_FULL:
-        text = "Not enough flash; compact first";
+        text = "No room. Delete archived files.";
         break;
     case ARCHIVE_STORE_DIRTY:
         text = "Flash tail needs compaction";
@@ -183,15 +183,23 @@ static bool EnsureArchiveReady(bool recovery) {
 
 /* Keep the sector plan on a separate stack frame: ordinary list drawing and
  * file codecs do not need to reserve it. Preparation is entirely read-only. */
-static __attribute__((noinline)) void ConfirmCompaction(void) {
+static __attribute__((noinline)) void ConfirmCompaction(uint32_t required) {
     Compaction plan;
     int32_t status = CompactionPrepare(&plan, &g_archiveService);
+    if(required && (status == COMPACTION_NOTHING || (!status && required > plan.freeBytes))) {
+        ShowArchiveError(ARCHIVE_STORE_FULL);
+        return;
+    }
     if(status == COMPACTION_NOTHING) {
         ShowNotice("Nothing to compact", "No reclaimable flash space", "", false);
         return;
     }
     if(status) {
         ShowArchiveError(status);
+        return;
+    }
+    /* Do not install a permanent hook for a retry that cannot fit. */
+    if(required && !EnsureArchiveReady(true)) {
         return;
     }
     if(!ConfirmFlashWrite("Compact applets and archive?",
@@ -278,9 +286,7 @@ static void BackupFile(uint16_t applet, uint16_t id, bool move, const bool* acti
     int32_t status =
         ArchiveStoreBackup(&g_archiveService.store, owner, entry, UpdateProgress, NULL, &published);
     if(status == ARCHIVE_STORE_FULL || status == ARCHIVE_STORE_DIRTY) {
-        if(EnsureArchiveReady(true)) {
-            ConfirmCompaction();
-        }
+        ConfirmCompaction(g_archiveService.store.required);
         return;
     }
     if(status) {
@@ -593,13 +599,13 @@ void ArchiveUIInfo(char* text, uint32_t* freeBytes, uint32_t* totalBytes) {
     g_expectedEpoch = expected;
 }
 
-void ArchiveUICompact(const bool* active) {
+void ArchiveUICompact(const bool* active, uint32_t required) {
     const bool* previous = g_browserActive;
     uint32_t expected = g_expectedEpoch;
     g_browserActive = active;
     g_expectedEpoch = g_focusEpoch;
-    if(HasFocus() && EnsureArchiveReady(true)) {
-        ConfirmCompaction();
+    if(HasFocus() && EnsureArchiveReady(!required)) {
+        ConfirmCompaction(required);
     }
     g_browserActive = previous;
     g_expectedEpoch = expected;

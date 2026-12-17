@@ -124,7 +124,11 @@ editor can represent. Larger books and binary files can still be stored and
 downloaded. Upload checks the gzip signature and stored bytes. Restore
 checks each compressed member and converts the text.
 
-When a backup runs out of space, File Manager offers [compaction](../../research/flash-b3/compaction-publication.md).
+When a backup or USB flash upload runs out of room, File Manager offers
+[compaction](../../research/flash-b3/compaction-publication.md) only if the
+requested record or applet will fit afterwards. Press Esc to leave USB
+before reviewing the offer. If there is still too little space, delete
+unneeded archives first.
 Confirming restarts applets and preserves current files and live backups.
 Undo history and clipboard data are lost. Request the backup again after
 compaction. No pending file action is stored.

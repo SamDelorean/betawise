@@ -4,6 +4,7 @@
 #include "Space.h"
 #include "ArchiveUI.h"
 #include "AppletInstall.h"
+#include "ArchiveUsb.h"
 #if FM_HARDWARE != 1 && FM_HARDWARE != 2
 #error File Manager requires an AS3000 or Neo target
 #endif
@@ -195,12 +196,16 @@ static void PaintStatusRow(const FontHeader_t* font, SmallListItem item,
     SmallListText(font, 6, y, 258, lines[item]);
 }
 
+static uint32_t UsbSpaceRequest(void) {
+    return AppletInstallEnabled() ? AppletInstallRequired() : ArchiveUsbRequired();
+}
+
 static const char* UsbStatusText(void) {
     if(AppletInstallPending()) {
         return "Applet verified; Esc restarts apps";
     }
-    if(AppletInstallNeedsCompact()) {
-        return "Flash cleanup: Esc for compaction";
+    if(UsbSpaceRequest()) {
+        return "Flash full. Esc for options";
     }
     if(AppletInstallEnabled()) {
         return "Applets ON; install restarts apps";
@@ -282,9 +287,9 @@ static void RunUsb(bool automatic) {
             DrawUsbScreen(ptp, writable, false);
             pendingShown = true;
         }
-        if(AppletInstallNeedsCompact() && !fullShown) {
+        if((UsbSpaceRequest() != 0) != fullShown) {
             DrawUsbScreen(ptp, writable, false);
-            fullShown = true;
+            fullShown = !fullShown;
         }
         ScanKeyboard();
         key = GetKey(false);
@@ -331,8 +336,9 @@ static void RunUsb(bool automatic) {
     if(AppletInstallPending()) {
         AppletInstallRestart();
     }
-    if(AppletInstallNeedsCompact()) {
-        ArchiveUICompact(&g_state.active);
+    uint32_t required = UsbSpaceRequest();
+    if(required) {
+        ArchiveUICompact(&g_state.active, required);
     }
     if(g_state.files) RefreshFiles();
 }
@@ -654,7 +660,7 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
         CancelScanTimer();
         UsbStop();
         g_modal = true;
-        ArchiveUICompact(&g_state.active);
+        ArchiveUICompact(&g_state.active, 0);
         if(!g_state.active || epoch != ArchiveUIEpoch()) {
             return;
         }

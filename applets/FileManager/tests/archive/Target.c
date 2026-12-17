@@ -682,10 +682,10 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
             }
         }
         if(!status) {
-            if(param == 2) {
+            if(param == 2 || param == 3) {
                 /* The native menu can leave another folder selected after a warm boot. */
                 FileSetFolder(AppletFindById(TEST_ID), NULL);
-                ArchiveUICompact(&active);
+                ArchiveUICompact(&active, param == 3 ? 0x400000 : 0);
             } else if(!param) {
                 Mail()[12] = 7;
                 ArchiveUIBackup(AppletFindById(TEST_ID), SourceId, false, &active);

@@ -14,6 +14,7 @@ local function Pixels()
 end
 local powerWarning = "Battery 99% left. Keep power on"
 local recipes = {
+    full = { { "No room. Delete archived files.", "Escape" } },
     cancel = { { "Install recovery?", "Escape", powerWarning } },
     compact = {
         { "Install recovery?", "Enter", powerWarning },

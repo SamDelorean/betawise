@@ -16,6 +16,7 @@ typedef struct {
     FlashDevice device;
     AppletLayout layout;
     uint32_t limit, append, cleanEnd, records, deleted, damaged, nextSerial;
+    uint32_t required; /* Complete measured record size for a failed local backup. */
     bool dirty, readOnly;
 } ArchiveStore;
 
@@ -26,6 +27,7 @@ bool ArchiveNativeRead(uint32_t address, uint32_t ramBegin, uint32_t ramEnd, Arc
 int32_t ArchiveStoreOpen(ArchiveStore* store, const FlashDevice* device, const AppletLayout* layout,
                          uint32_t limit);
 uint32_t ArchiveStoreAvailable(const ArchiveStore* store);
+uint32_t ArchiveStorePackedSpace(const ArchiveStore* store, uint32_t tail, uint32_t clearedEnd);
 bool ArchiveStoreFind(const ArchiveStore* store, uint32_t ordinal, ArchiveRecord* record);
 int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeEntry,
                            ArchiveProgress progress, void* context, uint32_t* published);

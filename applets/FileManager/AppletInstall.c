@@ -16,7 +16,8 @@ enum { SCANNER_PREFIX_BYTES = 136, APPLET_FLAGS_OFFSET = 16, APPLET_CALLBACK_OFF
 #define REMOVED_FLAGS_WORD 0xfeffffffu
 
 static ArchiveService g_installService;
-static bool g_enabled, g_receiving, g_pending, g_needsCompaction;
+static bool g_enabled, g_receiving, g_pending;
+static uint32_t g_required;
 static uint32_t g_expectedBytes, g_receivedBytes, g_destination, g_inputCrc, g_previousHeader;
 static uint8_t g_header[SCANNER_PREFIX_BYTES] __attribute__((aligned(2)));
 static uint16_t g_appletId;
@@ -48,13 +49,14 @@ static uint16_t Read16(uint32_t address) {
 
 void AppletInstallForget(void) {
     g_lastError = 0;
-    g_enabled = g_receiving = g_pending = g_needsCompaction = false;
+    g_enabled = g_receiving = g_pending = false;
+    g_required = 0;
     g_expectedBytes = g_receivedBytes = g_destination = g_previousHeader = g_appletId = 0;
 }
 
 void AppletInstallAbort(void) {
     if(g_enabled && !g_pending && g_installService.store.dirty) {
-        g_needsCompaction = true;
+        g_required = g_expectedBytes;
     }
     g_receiving = false;
     g_receivedBytes = 0;
@@ -81,8 +83,8 @@ bool AppletInstallProgress(uint32_t* done, uint32_t* total) {
     return true;
 }
 
-bool AppletInstallNeedsCompact(void) {
-    return g_needsCompaction;
+uint32_t AppletInstallRequired(void) {
+    return g_required;
 }
 
 int32_t AppletInstallEnable(bool enable) {
@@ -91,7 +93,7 @@ int32_t AppletInstallEnable(bool enable) {
     }
     g_receiving = false;
     g_enabled = false;
-    g_needsCompaction = false;
+    g_required = 0;
     g_lastError = 0;
     if(!enable) {
         return 0;
@@ -280,10 +282,11 @@ int32_t AppletInstallBegin(uint32_t size, uint32_t* handle) {
         return status;
     }
     if(g_installService.store.dirty || size > ArchiveStoreAvailable(&g_installService.store)) {
-        g_needsCompaction = true;
+        g_required = size;
         return g_installService.store.dirty ? ARCHIVE_STORE_DIRTY : ARCHIVE_STORE_FULL;
     }
     g_lastError = 0;
+    g_required = 0;
     g_destination = g_installService.store.append;
     g_expectedBytes = size;
     g_receivedBytes = 0;

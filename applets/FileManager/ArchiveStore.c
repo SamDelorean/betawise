@@ -36,18 +36,30 @@ static bool IsErased(uint32_t begin, uint32_t end) {
     return FindErasedEnd(begin, end) == end;
 }
 
-uint32_t ArchiveStoreAvailable(const ArchiveStore* store) {
-    if(!store || store->cleanEnd < store->append) {
-        return 0;
-    }
-    uint32_t bytes = store->cleanEnd - store->append;
+static uint32_t Available(uint32_t tail, uint32_t cleanEnd, uint32_t limit) {
+    uint32_t bytes = cleanEnd - tail;
     /* The next native header must remain FF even when an earlier interrupted
      * payload contains a real applet image. Do not land the chain on it. The
      * erased scratch sector supplies this gate when filling exactly to limit. */
-    if(store->cleanEnd < store->limit) {
+    if(cleanEnd < limit) {
         bytes = bytes > 4 ? bytes - 4 : 0;
     }
     return bytes;
+}
+
+uint32_t ArchiveStoreAvailable(const ArchiveStore* store) {
+    return store && store->cleanEnd >= store->append
+               ? Available(store->append, store->cleanEnd, store->limit)
+               : 0;
+}
+
+uint32_t ArchiveStorePackedSpace(const ArchiveStore* store, uint32_t tail, uint32_t clearedEnd) {
+    if(tail > clearedEnd || clearedEnd > store->limit) {
+        return 0;
+    }
+    /* Cleanup ends at a sector boundary. Bytes beyond that boundary can
+     * belong to a disconnected ROM segment and still need a scanner gate. */
+    return Available(tail, FindErasedEnd(clearedEnd, store->limit), store->limit);
 }
 
 bool ArchiveNativeRead(uint32_t address, uint32_t ramBegin, uint32_t ramEnd, ArchiveRecord* record,
@@ -286,9 +298,7 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
     if(store->readOnly) {
         return ARCHIVE_STORE_READ_ONLY;
     }
-    if(store->dirty) {
-        return ARCHIVE_STORE_DIRTY;
-    }
+    store->required = 0;
     ArchiveRecord record = {0};
     uint32_t data;
     record.address = store->append;
@@ -315,6 +325,10 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
     record.checksum = encoding.checksum;
     record.storedChecksum = encoding.storedChecksum;
     record.size = ArchiveRecordSize(record.stored);
+    store->required = record.size;
+    if(store->dirty) {
+        return ARCHIVE_STORE_DIRTY;
+    }
     if(!ContainsRange(store->layout.begin, store->limit, record.address, record.size)) {
         return ARCHIVE_STORE_FULL;
     }

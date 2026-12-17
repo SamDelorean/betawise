@@ -498,8 +498,10 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
         free = lambda: struct.unpack_from("<Q", peer.Op(0x1005, [0x20001])[0][3], 14)[0]
         before = free()
         peer.Op(0x100C, args, GzipInfo("a.gz", before + 1), want=0x200c)
+        assert lib.ArchiveUsbRequired() == before + 142
         peer.Op(0x100C, args, GzipInfo("../a.gz", len(data)), want=0xa806)
         peer.Op(0x100C, args, meta)
+        assert lib.ArchiveUsbRequired() == 0
         peer.Op(0x100D, payload=data[:-1], want=0x2007)
         peer.Op(0x100C, args, meta)
         peer.Op(0x100D, payload=bytes(len(data)), want=0xa806)
@@ -655,7 +657,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
         assert lib.AppletInstallFinish() < 0 and not lib.AppletInstallPending()
         assert Flash(0x409000, 4) == b"\xff" * 4 and Flash(0x408010, 1) == b"\xff"
         lib.AppletInstallAbort()
-        assert bool(lib.AppletInstallNeedsCompact()) == (stage >= 136)
+        assert bool(lib.AppletInstallRequired()) == (stage >= 136)
     for image in [Image(0xA1F1), Image()[:-4] + b"bad!"]:
         InstallPeer()
         assert lib.AppletInstallEnable(1) == 0
@@ -686,7 +688,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
     handle = ctypes.c_uint32()
     for size in [0, 153, 155, 0x98000]:
         assert lib.AppletInstallBegin(size, ctypes.byref(handle)) < 0
-    assert lib.AppletInstallNeedsCompact() and lib.FixtureInstallWrites() == 0
+    assert lib.AppletInstallRequired() == 0x98000 and lib.FixtureInstallWrites() == 0
     # Large direct streams exceed free RAM while using only bounded chunks.
     InstallPeer()
     assert lib.AppletInstallEnable(1) == 0

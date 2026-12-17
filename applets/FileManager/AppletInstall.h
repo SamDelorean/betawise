@@ -23,7 +23,7 @@ bool AppletInstallEnabled(void);
 bool AppletInstallPending(void);
 int32_t AppletInstallLastError(void);
 bool AppletInstallProgress(uint32_t* done, uint32_t* total);
-bool AppletInstallNeedsCompact(void);
+uint32_t AppletInstallRequired(void);
 uint32_t AppletInstallCount(void);
 uint32_t AppletInstallHandle(uint32_t ordinal);
 bool AppletInstallObject(uint32_t handle, AppletObject* object);

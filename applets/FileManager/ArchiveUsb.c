@@ -7,6 +7,7 @@ static ArchiveService g_archiveService;
 static AppletWalkState g_cursor;
 static uint32_t g_recordCount, g_capacity, g_ordinal, g_lastHandle;
 static bool g_ready;
+static uint32_t g_required;
 static struct {
     char name[ARCHIVE_NAME_BYTES];
     uint32_t size, offset, crc;
@@ -20,6 +21,7 @@ static bool IsExportable(const AppletWalkEntry* item, ArchiveRecord* record) {
 
 void ArchiveUsbForget(void) {
     g_ready = false;
+    g_required = 0;
     g_upload.size = 0;
     g_recordCount = g_capacity = g_ordinal = g_lastHandle = 0;
 }
@@ -156,6 +158,10 @@ uint32_t ArchiveUsbFree(void) {
     return free >= 160 ? free - 140 : 0;
 }
 
+uint32_t ArchiveUsbRequired(void) {
+    return g_required;
+}
+
 void ArchiveUsbAbort(void) {
     /* Once any bytes reached NOR the store remains dirty. A new session
      * re-inspects the tail and accounts for the orphaned span. */
@@ -170,7 +176,6 @@ int32_t ArchiveUsbStart(const char* name, uint32_t size, uint32_t* handle) {
     ArchiveStore* s = &g_archiveService.store;
     if(!ArchiveUsbWritable() || !ArchiveGzipNameValid(name) || size < 20)
         return ARCHIVE_RECORD_INVALID;
-    if(size > ArchiveUsbFree()) return ARCHIVE_STORE_FULL;
     /* Reject name collisions. Replacing a file must never require clearing
      * the old record before we have its verified successor. */
     AppletWalkState walk;
@@ -187,6 +192,12 @@ int32_t ArchiveUsbStart(const char* name, uint32_t size, uint32_t* handle) {
             return ARCHIVE_RECORD_INVALID;
     }
     if(walk.stop == APPLET_WALK_UNSAFE) return ARCHIVE_STORE_CORRUPT;
+    if(size > ArchiveUsbFree()) {
+        g_required = ArchiveRecordSize(size);
+        if(!g_required) g_required = UINT32_MAX;
+        return ARCHIVE_STORE_FULL;
+    }
+    g_required = 0;
     unsigned i = 0;
     do {
         g_upload.name[i] = name[i];
