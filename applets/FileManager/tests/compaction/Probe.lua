@@ -140,6 +140,10 @@ local tap = mem:install_write_tap(
         if cutName == "scratch-data" then
             address = scratch + 252
         end
+        if cutName == "cleanup" then
+            address = scratch
+            value = neo and 0x30 or 0xd0
+        end
         if cutName == "target-erase" then
             address = poolBegin
             value = neo and 0x30 or 0xd0

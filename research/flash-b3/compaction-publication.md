@@ -30,8 +30,14 @@ segments. An unrecognized dirty tail can prevent compaction.
 Refresh the warm catalog by ID, clear stale file bindings and request global
 initialization. Retire the descriptor by staging its sector once more and
 restoring it with the reservation erased. Erase scratch last. A power cut
-after the last recognizable descriptor disappears can leave dirty scratch,
-in which case setup may refuse further writes. CRC detects accidental errors
+after the last recognizable descriptor disappears can leave dirty scratch.
+The installed bounds reserve that exact sector even if it contains arbitrary
+bytes. File Manager offers a power-checked erase before writes only after
+checking the native chain, installed geometry and absence of committed
+descriptors. The gap must be erased except for segments identified by
+the firmware package itself. Inspection alone never erases it. An external writer
+must treat disconnected data within this reservation as disposable.
+CRC detects accidental errors
 and does not authenticate executable input.
 
 See [the tests](../../applets/FileManager/tests/recovery/README.md).

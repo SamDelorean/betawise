@@ -33,6 +33,9 @@ uint32_t BootstrapCRC(const volatile void* data, uint32_t bytes);
 bool BootstrapReceipt(uint32_t smallEnd, BootstrapTrailer* trailer);
 bool BootstrapInstalled(uint32_t smallEnd, uint32_t flashEnd, uint32_t ramEnd,
                         BootstrapTrailer* trailer, DwnConfig* config);
+/* With a validated installed end, check that exact sector even when dirty. */
+bool BootstrapWorkspaceLocate(const FlashDevice* device, const FirmwareLayout* firmware,
+                              uint32_t append, uint32_t installedEnd, BootstrapWorkspace* workspace);
 /* Does not reserve anything until the user explicitly accepts provisioning.
  * Refuses nonempty bytes and existing chain overlap; never erases SmallROM. */
 bool BootstrapWorkspaceFind(const FlashDevice* device, const FirmwareLayout* firmware,

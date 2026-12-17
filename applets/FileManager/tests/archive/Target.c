@@ -346,6 +346,12 @@ static __attribute__((noinline)) int32_t StageCompaction(void) {
 
 static __attribute__((noinline)) int32_t StartCompaction(void) {
     int32_t status = ArchiveServiceInspect(&Service);
+    if(status == ARCHIVE_SETUP_CLEANUP) {
+        if(!Service.store.readOnly) {
+            return -194;
+        }
+        status = ArchiveServiceCleanup(&Service);
+    }
     if(status) {
         return status;
     }

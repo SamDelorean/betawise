@@ -157,8 +157,8 @@ static bool IsErased(uint32_t begin, uint32_t end) {
     return true;
 }
 
-bool BootstrapWorkspaceFind(const FlashDevice* device, const FirmwareLayout* firmware,
-                            uint32_t append, BootstrapWorkspace* workspace) {
+bool BootstrapWorkspaceLocate(const FlashDevice* device, const FirmwareLayout* firmware,
+                              uint32_t append, uint32_t installedEnd, BootstrapWorkspace* workspace) {
     if(!device || !firmware || !workspace || FlashEngineValidate(device) ||
        append < firmware->applets.begin || append > firmware->applets.end) {
         return false;
@@ -172,7 +172,10 @@ bool BootstrapWorkspaceFind(const FlashDevice* device, const FirmwareLayout* fir
     if(largest < 0x2000 || largest > 0x20000) {
         return false;
     }
-    uint32_t end = firmware->applets.end;
+    if(installedEnd > firmware->applets.end) {
+        return false;
+    }
+    uint32_t end = installedEnd ? installedEnd : firmware->applets.end;
     FlashSector s;
     uint32_t start = firmware->applets.begin;
     if((start & 127) || (largest & (largest - 1)) || FlashEngineSector(device, start, &s) ||
@@ -185,7 +188,7 @@ bool BootstrapWorkspaceFind(const FlashDevice* device, const FirmwareLayout* fir
             return false;
         }
         uint32_t scratch = s.begin;
-        if(s.end == end && end - scratch == largest && IsErased(scratch, end)) {
+        if(s.end == end && end - scratch == largest && (installedEnd || IsErased(scratch, end))) {
             for(uint32_t a = start + first; a < scratch; a += largest) {
                 if(FlashEngineSector(device, a, &s) || s.begin != a || s.end - a != largest) {
                     return false;
@@ -194,9 +197,17 @@ bool BootstrapWorkspaceFind(const FlashDevice* device, const FirmwareLayout* fir
             *workspace = (BootstrapWorkspace){scratch, end, largest, first};
             return true;
         }
+        if(installedEnd) {
+            return false;
+        }
         end = scratch;
     }
     return false;
+}
+
+bool BootstrapWorkspaceFind(const FlashDevice* device, const FirmwareLayout* firmware,
+                            uint32_t append, BootstrapWorkspace* workspace) {
+    return BootstrapWorkspaceLocate(device, firmware, append, 0, workspace);
 }
 #ifndef BOOTSTRAP_INSTALL_HOST
 static int32_t ProgramBootstrapBytes(const FlashDevice* device, uint32_t a, const void* p,

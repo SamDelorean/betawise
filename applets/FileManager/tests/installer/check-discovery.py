@@ -131,6 +131,10 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
         C.POINTER(Workspace),
     ]
     code.BootstrapWorkspaceFind.restype = C.c_bool
+    code.BootstrapWorkspaceLocate.argtypes = [
+        C.POINTER(Device), C.POINTER(Firmware), C.c_uint32, C.c_uint32, C.POINTER(Workspace)
+    ]
+    code.BootstrapWorkspaceLocate.restype = C.c_bool
     code.FirmwareDiscover.argtypes = [C.POINTER(Device), C.c_uint32, C.POINTER(Firmware)]
     code.FirmwareDiscover.restype = C.c_bool
 
@@ -479,6 +483,18 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
             C.byref(identity.device), C.byref(result), result.applets.begin, C.byref(replacement)
         )
         assert found and replacement.scratch + replacement.unit <= occupied
+        # Installed bounds must never slide past dirty scratch or a new applet.
+        for append, end, valid in [
+            (occupied, workspace.end, True),
+            (occupied + 2, workspace.end, False),
+            (result.applets.begin, workspace.end - 2, False),
+            (result.applets.begin, result.applets.end + 2, False),
+        ]:
+            assert code.BootstrapWorkspaceLocate(
+                C.byref(identity.device), C.byref(result), append, end, C.byref(replacement)
+            ) == valid
+            if valid:
+                assert replacement.scratch == occupied
         assert memory[occupied] == 0
         memory[occupied] = 255
         if new:

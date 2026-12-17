@@ -142,6 +142,13 @@ static bool ConfirmFlashWrite(const char* title, const char* effect) {
 
 static bool EnsureArchiveReady(bool recovery) {
     int32_t status = ArchiveServiceInspect(&g_archiveService);
+    if(status == ARCHIVE_SETUP_CLEANUP) {
+        if(!ConfirmFlashWrite("Clean recovery workspace?", "Erase reserved scratch sector.")) {
+            return false;
+        }
+        BeginProgress("Cleaning workspace");
+        status = ArchiveServiceCleanup(&g_archiveService);
+    }
     if(!status || (!recovery && status == ARCHIVE_SETUP_NEEDED)) {
         return true;
     }

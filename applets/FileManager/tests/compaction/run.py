@@ -144,6 +144,7 @@ def Main():
                     "descriptor",
                     "retry",
                     "commit",
+                    "cleanup",
                     "scratch-data",
                     "target-erase",
                     "target-data",
@@ -157,8 +158,18 @@ def Main():
                     # Cut the original publication and interrupt the next
                     # attempt farther into the same uncommitted descriptor.
                     Execute(folder, c, False, "descriptor")
+                if case == "cleanup":
+                    # No descriptor survives retirement. Simulate arbitrary
+                    # residue, then interrupt the confirmed cleanup itself.
+                    dirty = bytearray(baseline)
+                    offset = c["scratch"] - 0x400000
+                    dirty[offset : offset + 512] = b"\xa5" * 512
+                    nor.write_bytes(dirty)
                 if case != "complete":
                     Execute(folder, c, False, case)
+                if case == "cleanup":
+                    dirty[offset : offset + 256] = b"\xff" * 256
+                    nor.write_bytes(dirty)
                 if case in ("descriptor", "retry"):
                     site = begin + 512 + 256
                     partial = nor.read_bytes()
