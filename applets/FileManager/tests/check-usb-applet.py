@@ -287,10 +287,10 @@ async def Main():
         '732dca63399d883071ce41cc07ad352fa19c506b7b8c307ace16d5c53e6f8708'
     assert (args.roms/'asma3k/os3krom.os3kos').read_bytes() == full.read_bytes()
     subprocess.run(['make', '-C', str(ROOT/'os3k'), '-j2'], check=True)
-    subprocess.run(['make', '-C', str(HERE.parent), '-j2'], check=True)
+    subprocess.run(['make', '-C', str(HERE.parent), 'as3000', '-j2'], check=True)
     nm = ROOT/'toolchain/build/install/bin/m68k-elf-nm'
     symbols = {}
-    for line in subprocess.check_output([str(nm), '-P', str(HERE.parent/'build/FileManager.elf')],
+    for line in subprocess.check_output([str(nm), '-P', str(HERE.parent/'build/as3000/FileManager-AS3000.elf')],
                                         text=True).splitlines():
         fields = line.split()
         if fields[0] in (
@@ -308,7 +308,7 @@ async def Main():
             "g_raw",
         ):
             symbols[fields[0]] = int(fields[2], 16)
-    imageData = (HERE.parent / "build/FileManager.OS3KApp").read_bytes()
+    imageData = (HERE.parent / "build/as3000/FileManager-AS3000.OS3KApp").read_bytes()
     with tempfile.TemporaryDirectory(prefix='file-manager-usb-applet-') as tmp:
         for personality, access, owner_id in [('m', 'w', 0xA000), ('p', 'w', 0xFF60),
                                               ('p', 'r', 0xFF60)]:

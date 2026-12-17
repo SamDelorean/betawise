@@ -81,7 +81,7 @@ local function Return()
 end
 local fault = nil
 local writes = 0
-local receiptBegin = bank0 + unit - 8192
+
 local capsuleEnd = nil
 local tap = mem:install_write_tap(
     0x400000,
@@ -115,51 +115,24 @@ local tap = mem:install_write_tap(
                     cpu.state.SR.value
                 )
         end
-        local image = bank1 + 0x88
+        local image = poolBegin + 512 + 256
         local address, value = nil, nil
-        if cutName == "plan-body" then
+        if cutName == "descriptor" then
             address = image + 32
-            value = neo and 0x40 or 0
-        end
-        if cutName == "capsule" then
-            address = image + mem:read_u32(image + 160)
-            value = nil
         end
         if cutName == "commit" then
-            address = image + 20
-            value = neo and 0x4f or 0x43
-        end
-        if cutName == "scratch-erase" then
-            address = scratch
-            value = neo and 0x30 or 0xd0
+            address = image + 78
+            value = neo and 0 or nil
         end
         if cutName == "scratch-data" then
-            address = scratch + 140
-            value = nil
-        end
-        if cutName == "prepared" then
-            address = image + 216 + 20
-            value = 0
+            address = scratch + 252
         end
         if cutName == "target-erase" then
             address = poolBegin
             value = neo and 0x30 or 0xd0
         end
         if cutName == "target-data" then
-            address = poolBegin + 140
-            value = nil
-        end
-        if cutName == "applied" then
-            address = image + 216 + 24
-            value = 0
-        end
-        if cutName == "done" then
-            address = image + 24
-            value = 0
-        end
-        if cutName == "handoff" then
-            address = image + 28
-            value = neo and 0xff or 0x7f
+            address = poolBegin + 252
         end
         if address == a and (value == nil or data & 255 == value) then
             Save("cut", cutName)
@@ -174,8 +147,8 @@ local tap = mem:install_write_tap(
             or a == 0x400054
             or a == 0x4000aa
         local small = a >= bootstrap and a < smallEnd or a >= hookOperand and a < hookOperand + 4
-        local pool = a >= poolBegin and a < bank0
-        local work = a >= bank0 and a < scratch + unit
+        local pool = a >= poolBegin and a < scratch
+        local work = a >= scratch and a < scratch + unit
         if not vendor and not command and not small and not pool and not work then
             fault = fault or string.format("unowned flash %x data=%x mask=%x", a, data, mask)
         end
@@ -185,6 +158,11 @@ emu.register_frame_done(function()
     local ok, err = pcall(function()
         assert(tap)
         assert(not fault, fault)
+        if cpu.state.PC.value == bootstrap + (neo and 58 or 34) + 38 then
+            error(
+                string.format("worker failure d0=%x sp=%x", cpu.state.D0.value, cpu.state.SP.value)
+            )
+        end
         if frame % 600 == 0 then
             Save(
                 "phase",
@@ -194,8 +172,8 @@ emu.register_frame_done(function()
                     cpu.state.PC.value,
                     cpu.state.SR.value,
                     mem:read_u16(initMarker),
-                    mem:read_u32(bank1 + 0x88 + 24),
-                    mem:read_u32(bank1 + 0x88 + 28),
+                    mem:read_u32(poolBegin + 256 + 24),
+                    mem:read_u32(poolBegin + 256 + 28),
                     mem:read_u16(neo and 0x35e6 or 0x3556)
                 )
             )
@@ -208,12 +186,13 @@ emu.register_frame_done(function()
             and cpu.state.PC.value == idle
             and cpu.state.SR.value & 0x700 == 0
         then
+            SupplyBattery()
             started = true
             if resuming and mem:read_u32(directory + 4) == poolBegin then
                 Request(0xf5, 0)
                 phase = "verify"
             else
-                Request(limit and 0xf9 or journal and 0xf7 or 0xf4, stage and 0 or action + 1)
+                Request(limit and 0xf9 or 0xf4, stage and 0 or 1)
                 phase = stage and "stage" or "move"
             end
         elseif phase == "stage" and Return() then
@@ -225,11 +204,9 @@ emu.register_frame_done(function()
                 Return()
                 error("compaction returned instead of RAM handoff")
             end
-            local image = bank1 + 0x88
             if
-                mem:read_u32(image) == 0x46524a32
-                and mem:read_u32(image + 24) == 0
-                and mem:read_u32(image + 28) == 0x7fffffff
+                mem:read_u32(directory + 4) == poolBegin
+                and mem:read_u32(poolBegin + 256) == 0xffffffff
                 and mem:read_u16(initMarker) == 0x2675
                 and cpu.state.PC.value == idle
                 and cpu.state.SR.value & 0x700 == 0

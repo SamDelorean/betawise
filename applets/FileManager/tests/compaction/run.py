@@ -21,7 +21,7 @@ import run as archive
 fixture = archive.fixture
 
 
-def Execute(folder, c, stage, cutName="", resuming=False, journal=False, action=0, limit=False):
+def Execute(folder, c, stage, cutName="", resuming=False, limit=False):
     neo = c["driver"] != "asma3k"
     ramEnd = 0x80000 if neo else 0x40000
     constants = dict(
@@ -42,19 +42,15 @@ def Execute(folder, c, stage, cutName="", resuming=False, journal=False, action=
         reserve=ramEnd - 0x2800,
         ramEnd=ramEnd,
         flashEnd=0x400000 + c["size"],
-        bank0=c["journal"] - (0x10000 if neo else 0x20000),
-        bank1=c["journal"],
         scratch=c["scratch"],
         unit=0x10000 if neo else 0x20000,
         poolBegin=c["target"],
-        bootstrap=0x405A96 if neo else 0x403A96,
+        bootstrap=0x40581A if neo else 0x403A96,
         smallEnd=0x406000 if neo else 0x404000,
         hookOperand=c["patch"],
         stage=stage,
         cutName=cutName,
         resuming=resuming,
-        journal=journal,
-        action=action,
         limit=limit,
     )
     lua = (APP / "tests/flash-engine/NativeBoot.lua").read_text()
@@ -69,7 +65,7 @@ RegistrationReady = function()
     return false
 end
 """
-    lua = fixture.InsertProbe(lua, (HERE / "Probe.lua").read_text(), callbacks)
+    lua = fixture.InsertProbe(lua, (HERE / "Probe.lua").read_text(), callbacks, battery=True)
     script = (
         "".join(
             "local " + k + "=" + ("{}" if v == [] else json.dumps(v)) + "\n"
@@ -106,7 +102,6 @@ def Main():
     p.add_argument("--model", choices=["as3000", "neo", "neo1"])
     p.add_argument("--output", type=Path)
     p.add_argument("--all-cuts", action="store_true")
-    p.add_argument("--action", type=int, choices=[0, 1, 2], default=0)
     p.add_argument("--case", action="append")
     args = p.parse_args()
     with (
@@ -116,8 +111,8 @@ def Main():
     ) as temporary:
         root = Path(temporary)
         root.mkdir(parents=True, exist_ok=True)
-        image = archive.Build(root)
         for model in [args.model] if args.model else ["as3000", "neo"]:
+            image = archive.Build(root, platform=model)
             folder = root / model
             c, nor, initial = fixture.Prepare(folder, model, "removed")
             before = bytearray(initial)
@@ -144,17 +139,11 @@ def Main():
             cases = ["complete"]
             if args.all_cuts:
                 cases += [
-                    "plan-body",
-                    "capsule",
+                    "descriptor",
                     "commit",
-                    "scratch-erase",
                     "scratch-data",
-                    "prepared",
                     "target-erase",
                     "target-data",
-                    "applied",
-                    "done",
-                    "handoff",
                 ]
             for case in cases:
                 if args.case and case not in args.case:
@@ -162,8 +151,8 @@ def Main():
                 shutil.rmtree(folder / "nvram")
                 shutil.copytree(snapshot, folder / "nvram")
                 if case != "complete":
-                    Execute(folder, c, False, case, action=args.action)
-                Execute(folder, c, False, resuming=case != "complete", action=args.action)
+                    Execute(folder, c, False, case)
+                Execute(folder, c, False, resuming=case != "complete")
                 after = nor.read_bytes()
                 expected = bytearray(baseline)
                 unit = 0x10000 if model != "as3000" else 0x20000
@@ -171,22 +160,6 @@ def Main():
                 expected[begin : end - 0x400000] = b"\xff" * (end - 0x400000 - begin)
                 packed = b"".join(retained)
                 expected[begin : begin + len(packed)] = packed
-                if args.action:
-                    a = begin + len(packed)
-                    size = struct.unpack_from(">I", after, a + 4)[0]
-                    assert (
-                        struct.unpack_from(">I", after, a)[0] == 0xC0FFEEAD
-                        and struct.unpack_from(">H", after, a + 20)[0] == 0xF100
-                    )
-                    assert (
-                        struct.unpack_from(">I", after, a + 36)[0] == 65539
-                        and struct.unpack_from(">I", after, a + 52)[0] == 3
-                    )
-                    expected[a : a + size] = after[a : a + size]
-                bank1 = c["journal"]
-                scratch = c["scratch"]
-                for a, b in [(bank1, bank1 + unit), (scratch, scratch + unit)]:
-                    expected[a - 0x400000 : b - 0x400000] = after[a - 0x400000 : b - 0x400000]
                 assert after == expected, "collateral NOR change or incorrect byte packing"
                 print(
                     "PASS",

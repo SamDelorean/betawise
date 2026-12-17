@@ -1,7 +1,20 @@
 # File Manager
 
 Prototype SmartApplet `0xA1F1`. Build with `make -C applets/FileManager` from
-the BetaWise root. The recursive applet build discovers this directory.
+the BetaWise root. The default build creates two images. Choose one for
+the device. They share an applet ID and cannot coexist.
+
+| Make target in this directory | Image | USB controllers |
+| --- | --- | --- |
+| `as3000` | `build/as3000/FileManager-AS3000.OS3KApp` | PDIUSBD11 |
+| `neo` | `build/neo/FileManager-Neo.OS3KApp` | ISP1161 and ISP1763 |
+
+The family builds select the SmallROM bootstrap and flash bus width at
+compile time. Both retain Intel and AMD flash discovery. The Neo image
+sets the native Neo-required flag. File Manager checks the hardware level
+on entry because an AS3000 applet can also be installed on Neo.
+Dwn4 reconstructs the embedded recovery worker (at most 7,168 bytes) from
+up to two parts. The enclosing applet can exceed one erase sector.
 
 **Neo interface: requires System 3.7 or later; tested on US 3.15.** Its lists
 use the built-in small-font service. AS3000 support targets System 3.01. Neo
@@ -42,6 +55,7 @@ python3 applets/FileManager/tools/unpack-archive.py backup.fma --directory recov
 ### Installing applets
 
 Press **A** on the USB screen, review the warning and complete recovery setup.
+After each restart, press **A** again to authorize the next transfer.
 Reconnect and copy one compatible `.OS3KApp` to **Applets**. The volume also
 supports readback. Uploads stream into flash and activate after verification.
 Activation restarts applets, keeps current files and clears undo and clipboard
@@ -59,12 +73,17 @@ and [native tests](tests/applet-install/README.md).
 RAM includes reclaimable allocation slack. Deleted images still occupy flash.
 Unknown capacities show a question mark. See [applet discovery](../../research/flash-b3/applet-walk.md).
 
-**Experimental, tested only in MAME.** Recovery setup permanently modifies
-SmallROM and reserves two journal banks and a scratch sector. An interrupted
+**Experimental, emulator tests only.** Recovery setup permanently modifies
+SmallROM and reserves one scratch sector. An interrupted
 hook update may prevent normal boot. Opening File Manager does not install
-the hook. Vendor Manager erase or compaction can destroy backups and the
+the hook. Ordinary archive writes need no hook. The first compaction or USB
+applet installation prompts for permanent setup. Vendor Manager erase or compaction can destroy backups and the
 workspace. Do not turn off the device or remove batteries during writes.
 The AS3000 button can cut power even with interrupts masked.
+
+Use fully charged batteries. The prompt shows the ROM's estimated remaining
+capacity. The power check requires a valid measurement of at least 3,700 mV.
+The percentage at that voltage depends on the battery chemistry and firmware.
 
 | View | Key | Action |
 | --- | --- | --- |
@@ -82,13 +101,16 @@ fails, the backup remains available. New editor files do not take over File
 keys. Backups retain native metadata and passwords. Passwords do not encrypt
 the data. See the [archive format](../../research/flash-b3/archive-record-v0.md).
 
-New records use up to 20 spare header bytes. Older contiguous records remain readable.
-File Manager uses Huffman compression only when it reduces the complete record size.
+Each record stores a contiguous payload after the 136-byte header.
+File Manager uses DEFLATE with a 1 KiB LZ77 window when it reduces
+the complete record size. It measures the encoded data from the RAM file
+before writing flash. The USB Archive volume only exports records. To archive
+an upload, transfer it to Files first, then back it up on the device.
 
 When a backup runs out of space, File Manager offers [compaction](../../research/flash-b3/compaction-publication.md).
 Confirming restarts applets and preserves current files and live backups.
-Undo history and clipboard data are lost. File Manager checks the original
-file before resuming a pending backup. Declining cancels the operation.
+Undo history and clipboard data are lost. Request the backup again after
+compaction. No pending file action is stored.
 
 ## Implementation and tests
 
@@ -109,6 +131,6 @@ python3 applets/FileManager/tests/archive/run.py
 python3 applets/FileManager/tests/archive/check-ui.py
 python3 applets/FileManager/tests/archive/run.py --compressed
 python3 applets/FileManager/tests/compaction/run.py --all-cuts
-python3 applets/FileManager/tests/journal/run.py
+python3 applets/FileManager/tests/installer/check-slots.py
 python3 applets/FileManager/tests/recovery-display/run.py
 ```

@@ -56,6 +56,18 @@ static bool ShowNotice(const char* title, const char* first, const char* second,
 static void ShowArchiveError(int32_t status) {
     const char* text = "Archive operation failed";
     switch(status) {
+        case BOOTSTRAP_POWER_UNKNOWN:
+            text = "Cannot verify battery voltage";
+            break;
+        case BOOTSTRAP_POWER_LOW:
+            text = "Low power. Use charged batteries";
+            break;
+        case BOOTSTRAP_INCOMPATIBLE:
+            text = "Incompatible recovery bootstrap";
+            break;
+        case BOOTSTRAP_EXHAUSTED:
+            text = "No free recovery upgrade slots";
+            break;
         case ARCHIVE_STORE_FULL:
             text = "Not enough flash; compact first";
             break;
@@ -102,22 +114,44 @@ static void BeginProgress(const char* title) {
     UpdateProgress(0, 1, NULL);
 }
 
-static bool EnsureArchiveReady(void) {
+static bool ConfirmFlashWrite(const char* title, const char* effect) {
+    int32_t power = BootstrapPowerCheck();
+    if(power) {
+        ShowArchiveError(power);
+        return false;
+    }
+    /* The ROM reports capacity consumed using the sample just validated above. */
+    uint32_t used = GetBatteryDischargePercent();
+    if(used > 100) {
+        ShowArchiveError(BOOTSTRAP_POWER_UNKNOWN);
+        return false;
+    }
+    char line[41] __attribute__((aligned(2))), number[12] __attribute__((aligned(2)));
+    strcpy(line, "Battery ");
+    FormatInt32(100 - used, 10, number);
+    strcat(line, number);
+    strcat(line, "% left. Keep power on");
+    return ShowNotice(title, effect, line, true);
+}
+
+static bool EnsureArchiveReady(bool recovery) {
     int32_t status = ArchiveServiceInspect(&g_archiveService);
-    if(!status) {
+    if(!status || (!recovery && status == ARCHIVE_SETUP_NEEDED)) {
         return true;
     }
-    if(status != ARCHIVE_SETUP_NEEDED && status != ARCHIVE_SETUP_PENDING) {
+    if(status != ARCHIVE_SETUP_NEEDED && status != ARCHIVE_SETUP_PENDING &&
+       status != ARCHIVE_SETUP_UPGRADE) {
         ShowArchiveError(status);
         return false;
     }
-    if(!ShowNotice("Archive setup (prototype)", "Changes recovery ROM permanently",
-                   "Interruption may stop normal boot", true)) {
+    bool upgrade = status == ARCHIVE_SETUP_UPGRADE;
+    if(!ConfirmFlashWrite(upgrade ? "Update recovery?" : "Install recovery?",
+                          "Permanent change. Back up files first.")) {
         return false;
     }
     char title[40] __attribute__((aligned(2))), number[12] __attribute__((aligned(2)));
     strcpy(title, "Reserve ");
-    FormatInt32((g_archiveService.workspace.end - g_archiveService.workspace.bank0) / 1024, 10,
+    FormatInt32((g_archiveService.workspace.end - g_archiveService.workspace.scratch) / 1024, 10,
                 number);
     strcat(title, number);
     strcat(title, " KiB recovery workspace");
@@ -125,7 +159,7 @@ static bool EnsureArchiveReady(void) {
                    "Do not turn off or remove batteries", true)) {
         return false;
     }
-    BeginProgress("Installing recovery bootstrap");
+    BeginProgress(upgrade ? "Updating recovery" : "Installing recovery");
     status = ArchiveServiceInstall(&g_archiveService);
     if(status) {
         ShowArchiveError(status);
@@ -136,10 +170,9 @@ static bool EnsureArchiveReady(void) {
 
 /* Keep the sector plan on a separate stack frame: ordinary list drawing and
  * file codecs do not need to reserve it. Preparation is entirely read-only. */
-static __attribute__((noinline)) void ConfirmCompaction(uint32_t action, uint16_t owner,
-                                                        uint16_t file) {
+static __attribute__((noinline)) void ConfirmCompaction(void) {
     Compaction plan;
-    int32_t status = CompactionPrepare(&plan, &g_archiveService, action, owner, file);
+    int32_t status = CompactionPrepare(&plan, &g_archiveService);
     if(status == COMPACTION_NOTHING) {
         ShowNotice("Nothing to compact", "No reclaimable flash space", "", false);
         return;
@@ -148,8 +181,8 @@ static __attribute__((noinline)) void ConfirmCompaction(uint32_t action, uint16_
         ShowArchiveError(status);
         return;
     }
-    if(!ShowNotice("Compact applets and archive?", "Apps restart; files are kept",
-                   "Undo and clipboard are cleared", true)) {
+    if(!ConfirmFlashWrite("Compact applets and archive?",
+                          "Apps restart. Undo and clipboard clear.")) {
         return;
     }
     BeginProgress("Preparing flash recovery");
@@ -159,25 +192,6 @@ static __attribute__((noinline)) void ConfirmCompaction(uint32_t action, uint16_
         return;
     }
     CompactionStart(&g_archiveService);
-}
-
-static void ResumeArchiveAction(const bool* active) {
-    g_browserActive = active;
-    g_expectedEpoch = g_focusEpoch;
-    if(ArchiveServiceInspect(&g_archiveService)) {
-        return;
-    }
-    if(!CompactionPending(&g_archiveService, NULL)) {
-        return;
-    }
-    BeginProgress("Resuming file backup");
-    int32_t status = CompactionResume(&g_archiveService, UpdateProgress, NULL);
-    if(status == ARCHIVE_STORE_SOURCE) {
-        ShowNotice("Backup was not resumed", "Source changed or is unavailable",
-                   "Existing copies are retained", false);
-    } else if(status) {
-        ShowArchiveError(status);
-    }
 }
 
 static bool AuthorizeRecord(const ArchiveRecord* record) {
@@ -221,7 +235,7 @@ static bool AuthorizeRecord(const ArchiveRecord* record) {
 static void BackupFile(uint16_t applet, uint16_t id, bool move, const bool* active) {
     g_browserActive = active;
     g_expectedEpoch = g_focusEpoch;
-    if(!HasFocus() || !EnsureArchiveReady()) {
+    if(!HasFocus() || !EnsureArchiveReady(false)) {
         return;
     }
     uint16_t owner = AppletGetId(applet);
@@ -251,7 +265,9 @@ static void BackupFile(uint16_t applet, uint16_t id, bool move, const bool* acti
     int32_t status =
         ArchiveStoreBackup(&g_archiveService.store, owner, entry, UpdateProgress, NULL, &published);
     if(status == ARCHIVE_STORE_FULL || status == ARCHIVE_STORE_DIRTY) {
-        ConfirmCompaction(move ? RECOVERY_ACTION_ARCHIVE : RECOVERY_ACTION_BACKUP, owner, id);
+        if(EnsureArchiveReady(true)) {
+            ConfirmCompaction();
+        }
         return;
     }
     if(status) {
@@ -440,7 +456,7 @@ static void RestoreRecord(uint32_t ordinal, bool move) {
 static void BrowseArchive(const bool* active) {
     g_browserActive = active;
     g_expectedEpoch = g_focusEpoch;
-    if(!HasFocus() || !EnsureArchiveReady()) {
+    if(!HasFocus() || !EnsureArchiveReady(false)) {
         return;
     }
     g_archivePage = 0;
@@ -513,11 +529,11 @@ static void GetArchiveSpace(char* text, uint32_t* freeBytes, uint32_t* totalByte
     }
     int32_t status = ArchiveServiceInspect(&g_archiveService);
     strcpy(text, "Archive: ");
-    if(status == ARCHIVE_SETUP_NEEDED || status == ARCHIVE_SETUP_SPACE) {
+    if(status == ARCHIVE_SETUP_SPACE) {
         strcat(text, "not configured");
         return;
     }
-    if(status) {
+    if(status && status != ARCHIVE_SETUP_NEEDED) {
         strcat(text, "unavailable");
         return;
     }
@@ -565,17 +581,9 @@ void ArchiveUICompact(const bool* active) {
     uint32_t expected = g_expectedEpoch;
     g_browserActive = active;
     g_expectedEpoch = g_focusEpoch;
-    if(HasFocus() && EnsureArchiveReady()) {
-        ConfirmCompaction(0, 0, 0);
+    if(HasFocus() && EnsureArchiveReady(true)) {
+        ConfirmCompaction();
     }
-    g_browserActive = previous;
-    g_expectedEpoch = expected;
-}
-
-void ArchiveUIResume(const bool* active) {
-    const bool* previous = g_browserActive;
-    uint32_t expected = g_expectedEpoch;
-    ResumeArchiveAction(active);
     g_browserActive = previous;
     g_expectedEpoch = expected;
 }
@@ -588,7 +596,7 @@ bool ArchiveUIAppletMode(const bool* active) {
     bool allowed = HasFocus() &&
                    ShowNotice("Enable applet installation?", "Direct flash; do not turn off",
                               "Apps restart; undo/clipboard cleared", true) &&
-                   EnsureArchiveReady();
+                   EnsureArchiveReady(true);
     allowed = allowed && HasFocus();
     g_browserActive = previous;
     g_expectedEpoch = expected;

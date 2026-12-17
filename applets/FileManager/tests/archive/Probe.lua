@@ -23,66 +23,49 @@ local registerNames = {
     "PC",
 }
 local fault = nil
-local timings = {}
+
+-- The preceding RTS can prefetch the first word. Require execution in the
+-- codec prologue and verify this tap on a normal backup as a positive control.
+local codecEntered = false
 taps[#taps + 1] = mem:install_read_tap(
     codecEntry,
-    codecEntry + 1,
+    codecEntry + 11,
     "low-stack-codec-entry",
     function()
-        if lowStack and fixtureStarted then
-            fault = "low-stack backup entered compression"
+        local pc = cpu.state.CURPC.value
+        if fixtureStarted and pc >= codecEntry and pc < codecEntry + 12 then
+            codecEntered = true
+            if lowStack then
+                fault = "low-stack backup entered compression"
+            end
         end
     end
 )
-taps[#taps + 1] = mem:install_write_tap(
-    reserve + 32,
-    reserve + 35,
-    "archive-codec-time",
-    function(a, data, mask)
-        if a ~= reserve + 34 then
-            return
-        end
-        local word = data & 65535
-        if word == 0x5931 then
-            timings.verify = machine.time:as_double()
-        end
-        if word == 0x5932 and timings.verify then
-            timings.verify = machine.time:as_double() - timings.verify
-        end
-        if word == 0x4431 then
-            timings.decode = machine.time:as_double()
-        end
-        if word == 0x4432 and timings.decode then
-            timings.decode = machine.time:as_double() - timings.decode
-        end
+-- Count from physical RAM top, including caller, firmware and interrupt
+-- frames. Leave the mailbox/helper and the active frame untouched.
+local labels = {"backup", "restore", "replace", "ui-backup", "ui-browse"}
+local canary = 0xa55ac33c
+local bottom = reserve + 512
+local limit
+taps[#taps+1] = mem:install_write_tap(reserve+48, reserve+51, "archive-stack", function(a, data)
+    if not fixtureStarted or fixtureFinished or a ~= reserve+50 then return end
+    if data < 1 or data > 10 then return end
+    if data % 2 == 1 then
+        limit = (cpu.state.SP.value-16) & ~3
+        for addr = bottom, limit-4, 4 do mem:write_u32(addr, canary) end
+    elseif limit then
+        local low = bottom
+        while low < limit and mem:read_u32(low) == canary do low=low+4 end
+        print(string.format("ARCHIVE-STACK %s peak=%d free=%d",labels[data//2],ramEnd-low,low-reserve))
+        if low < reserve+768 then fault = "archive stack reserve exhausted" end
+        limit=nil
     end
-)
+end)
 local function RestoreFixture()
     if not fixtureStarted or fixtureFinished or mem:read_u32(reserve + 64) ~= 0x54455354 then
         return
     end
     local status = mem:read_u32(reserve + 4)
-    if timings.decode and timings.verify then
-        print(
-            string.format(
-                "CODEC kind=%d stored=%d decoded=131072 decode_seconds=%.6f verify_seconds=%.6f",
-                mem:read_u32(reserve + 36),
-                mem:read_u32(reserve + 40),
-                timings.decode,
-                timings.verify
-            )
-        )
-        Save(
-            "codec-time.json",
-            string.format(
-                '{"kind":%d,"stored":%d,"decoded":131072,"decodeSeconds":%.9f,"verifySeconds":%.9f}',
-                mem:read_u32(reserve + 36),
-                mem:read_u32(reserve + 40),
-                timings.decode,
-                timings.verify
-            )
-        )
-    end
     for i = 1, #savedStack do
         mem:write_u8(reserve + i - 1, savedStack[i])
     end
@@ -91,6 +74,9 @@ local function RestoreFixture()
     end
     fixtureFinished = true
     assert(not fault, fault)
+    if requestMessage == 0xf0 and status == 0 then
+        assert(codecEntered, "ordinary backup did not enter the codec")
+    end
     assert(status == 0, "archive status=" .. string.format("%08x", status))
 end
 taps[#taps + 1] = mem:install_write_tap(
@@ -122,7 +108,6 @@ taps[#taps + 1] = mem:install_write_tap(
         if
             not command
             and not installer
-            and not (a >= receiptBegin and a < receiptBegin + 32)
             and not (a >= recordStart and a < recordEnd)
         then
             fault = string.format("unowned flash write %x", a)
@@ -148,6 +133,7 @@ emu.register_frame_done(function()
             and cpu.state.PC.value == idle
             and cpu.state.SR.value & 0x700 == 0
         then
+            SupplyBattery()
             fixtureStarted = true
             savedRegisters = {}
             savedStack = {}

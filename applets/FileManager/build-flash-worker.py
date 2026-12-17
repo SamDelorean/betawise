@@ -9,10 +9,11 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 
-def Build(out, prefix=None):
+def Build(out, prefix=None, *, hardware):
     out.mkdir(parents=True, exist_ok=True)
     prefix = prefix or str(ROOT / "toolchain/build/install/bin/m68k-elf-")
     flags = [
+        f"-DFM_HARDWARE={hardware}",
         "-m68000",
         "-mno-os3k-relax",
         "-mno-sep-data",
@@ -85,5 +86,6 @@ def Build(out, prefix=None):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("output", type=Path)
+    p.add_argument("--hardware", type=int, choices=(1, 2), required=True)
     a = p.parse_args()
-    Build(a.output.resolve())
+    Build(a.output.resolve(), hardware=a.hardware)

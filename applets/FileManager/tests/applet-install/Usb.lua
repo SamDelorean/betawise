@@ -1,5 +1,6 @@
 -- Real FileManager, foreground keys and controller packets; no replaced calls.
 local started = false
+local reconnect
 local phase = "boot"
 local held, untilFrame, after
 local function Press(name, nextPhase)
@@ -34,7 +35,7 @@ local function Active()
 end
 local resetSequence, resetBaseline = 0, 0
 local noticeNames =
-    { "Enable applet installation?", "Archive setup (prototype)", "recovery workspace" }
+    { "Enable applet installation?", "Install recovery?", "recovery workspace" }
 local function MatchNotice(n)
     if neo then
         local bits = {}
@@ -59,6 +60,9 @@ emu.register_frame_done(function()
     local ok, err = pcall(function()
         if frame % 600 == 0 then
             local a, b, h = Active()
+            if not neo then
+                Save("menu", Screen())
+            end
             Save(
                 "debug",
                 string.format(
@@ -74,6 +78,12 @@ emu.register_frame_done(function()
         end
         assert(frame < 72000, "USB installation deadline " .. phase)
         local active, b, h = Active()
+        if active and b and mem:read_u32(b + (errorOffset & 0x7fffffff)) ~= 0 then
+            Save(
+                "install-error",
+                string.format("%08x", mem:read_u32(b + (errorOffset & 0x7fffffff)))
+            )
+        end
         if phase == "release" then
             if frame >= untilFrame then
                 Key(held, false)
@@ -83,6 +93,7 @@ emu.register_frame_done(function()
             return
         end
         if phase == "boot" and active and stable >= 3 then
+            SupplyBattery()
             started = true
             Save("ready", "native USB foreground")
             phase = "running"
@@ -125,6 +136,11 @@ emu.register_frame_done(function()
             file:close()
             Save("cancelled", "no write consent")
             phase = "running"
+        elseif phase == "reenable" and stable >= 3 and MatchNotice(1) then
+            Press("Enter", "reconnected")
+        elseif phase == "reconnected" and active and stable >= 3 then
+            Save("activated-" .. reconnect, "native INIT complete, new USB opt-in")
+            phase = "running"
         elseif phase == "enable-notice" and stable >= 3 and MatchNotice(1) then
             Press("Enter", Exists("setup-done") and "enabled" or "setup")
         elseif phase == "setup" and stable >= 3 and MatchNotice(2) then
@@ -151,41 +167,40 @@ emu.register_frame_done(function()
         end
         -- A verified upload must leave foreground, perform native INIT and return to
         -- USB only after the host consumed its successful response. Observe the real
-        -- journal retirement and changed directory rather than a fixed delay.
+        -- descriptor retirement and changed directory rather than a fixed delay.
         if phase == "running" and Exists("activation-expected") then
             local f = assert(io.open(out .. "/activation-expected"))
             local text = f:read("*a")
             f:close()
             local wanted, expected = text:match("^(%d+) (%d+)$")
             wanted, expected = tonumber(wanted), tonumber(expected)
-            if active and h ~= initialHeader then
-                local bank = nil
-                for _, a in ipairs({ bank0, bank1 }) do
-                    local image = a + 0x88
-                    local extra = image + mem:read_u32(image + 180) + mem:read_u32(image + 184) * 16
-                    if
-                        mem:read_u32(image) == 0x46524a32
-                        and mem:read_u32(image + 24) == 0
-                        and mem:read_u32(image + 28) == 0x3fffffff
-                        and mem:read_u32(extra + 24) == wanted
-                        and mem:read_u32(extra + 44) == expected
-                    then
-                        bank = a
-                    end
+            if
+                not active
+                and h ~= initialHeader
+                and mem:read_u16(initMarker) == 0x2675
+                and stable >= 3
+                and not Exists("activated-" .. wanted)
+            then
+                -- The normal startup preference survives activation. Reopen
+                -- File Manager through the native menu if it isn't selected.
+                if not neo and Screen():find("File Manager", 1, true) then
+                    Press("Enter", "running")
+                elseif neo and cpu.state.PC.value == idle then
+                    Press("Applets", "launch-home")
                 end
-                if bank then
+            elseif active and h ~= initialHeader and not Exists("activated-" .. wanted) then
+                if mem:read_u32((initialHeader + 383) & ~127) == 0xffffffff then
                     local found = false
                     for i = 1, 31 do
                         local a = mem:read_u32(directory + i * 4)
-                        if a ~= 0 and mem:read_u16(a + 20) == wanted then
+                        if a == expected and mem:read_u16(a + 20) == wanted then
                             found = true
                         end
                     end
                     if found then
-                        Save(
-                            "activated-" .. wanted,
-                            "native INIT, retirement and USB ownership restored"
-                        )
+                        SupplyBattery()
+                        reconnect = wanted
+                        Press("A", "reenable")
                     end
                 end
             end

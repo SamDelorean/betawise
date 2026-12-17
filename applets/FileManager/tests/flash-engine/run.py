@@ -22,16 +22,18 @@ def Import(name, path):
     return module
 
 
-bootstrap = Import("bootstrap_builder", APP / "build-bootstrap.py")
 fixture = Import("envelopes", HERE / "NativeFixture.py")
 builder = Import("worker_builder", APP / "build-flash-worker.py")
 
 
-def Build(out, model, driver=None):
-    binary = builder.Build(out / "build")
-    bootstrap.Build(out / "build")
+def Build(out, model, driver=None, release=1):
+    hardware = 1 if model == "as3000" else 2
+    binary = builder.Build(out / "build", hardware=hardware)
+    subprocess.run([sys.executable, APP / "build-dwn4.py", out / "build", "--slots", "--hardware", str(hardware)], check=True)
     prefix = str(ROOT / "toolchain/build/install/bin/m68k-elf-")
     flags = [
+        f"-DFM_HARDWARE={hardware}",
+        f"-DBOOTSTRAP_RELEASE={release}",
         "-mno-os3k-relax",
         "-mno-sep-data",
         "-mpcrel",
@@ -110,7 +112,7 @@ def Main():
             run = Path(temporary) / model
             c, nor, before = fixture.Prepare(run, model, "removed")
             Build(run, model)
-            target, length = (0x7F0000, 0x10000) if model == "neo" else (0x4A0000, 0x20000)
+            target, length = (0x7F0000, 0x10000) if model != "as3000" else (0x4A0000, 0x20000)
             script = run / "probe.lua"
             lua = script.read_text()
             lua = (

@@ -3,7 +3,7 @@
 The 2 MiB AMD Neo boots the original 2005 SmallROM and all three US
 System 3.15 segments in MAME. The firmware selects ISP1161 (041A = 2).
 The native applet pool is 470000..5F0000, end exclusive. With a blank tail
-scratch occupies 5E0000..5F0000. The last sector is reserved.
+the Dwn4 workspace occupies 5E0000..5F0000. The last sector is reserved.
 
 [Discovery](../../applets/FileManager/FirmwareDiscovery.c) preserves the
 original 40132A operand's destination, 5FFF98, in the recovery binding.
@@ -25,6 +25,7 @@ available for the USB tests.
 python3 research/flash-b3/check-mixed-neo.py
 cd applets/FileManager
 python3 tests/installer/run.py --model neo1
+python3 tests/installer/check-slots.py --model neo1
 python3 tests/compaction/run.py --model neo1 --all-cuts
 python3 tests/applet-install/run.py --model neo1 --all-cuts
 python3 tests/applet-install/check-usb.py --model neo1
@@ -32,8 +33,9 @@ python3 tests/check-usb-neo.py --neo1
 ```
 
 The cold boot reached the native scanner and applet callback. MAME rejected
-a mounted applet crossing the pool end by two bytes. Use the suites above to check setup, retry, USB self-upgrade, append
-and recovery from interrupted compaction.
+a mounted applet crossing the pool end by two bytes. Setup, retry, slot
+replacement, USB self-upgrade and append passed. Compaction recovered at
+descriptor, commit, scratch write, target erase and target write cuts.
 Whole-image comparisons include the reserved sector. Unplug before Esc
 so the stock firmware cannot claim the cable on return.
 

@@ -1,3 +1,4 @@
+#include "Platform.h"
 #include "FlashEngine.h"
 #include <stddef.h>
 #ifndef FLASH_ENGINE_HOST
@@ -10,7 +11,9 @@ static int IsRangeWithin(uint32_t begin, uint32_t end, uint32_t address, uint32_
 
 int32_t FlashEngineValidate(const FlashDevice* device) {
     if(!device || device->base < 0x400000 || device->base > 0x7fffff || !device->capacity ||
-       device->capacity > 0x800000 - device->base || (device->width != 1 && device->width != 2) ||
+       device->capacity > 0x800000 - device->base ||
+       (device->width != 1 && device->width != 2) ||
+       (FM_BUS_WIDTH && device->width != FM_BUS_WIDTH) ||
        (device->family != FLASH_ENGINE_INTEL && device->family != FLASH_ENGINE_AMD) ||
        (device->commandMask != 0xff && device->commandMask != 0xffff) ||
        (device->width == 1 && device->commandMask != 0xff) ||

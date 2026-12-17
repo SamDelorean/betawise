@@ -1,16 +1,23 @@
 /* Standalone, copied as one audited PIC blob. No SDK, globals, literal tables,
  * library helpers or calls outside this blob. All MMIO values are passed in. */
+#include "Platform.h"
 #include "FlashEngine.h"
 #define BYTE(a) (*(volatile uint8_t*)(uintptr_t)(a))
 #define WORD(a) (*(volatile uint16_t*)(uintptr_t)(a))
 #define INLINE static __attribute__((always_inline)) inline
+
+/* The AS3000 uses an 8-bit bus and Neo a 16-bit bus. Check the command
+ * before changing chip selects, then fold the unused bus operations away. */
+INLINE unsigned BusWidth(const FlashCommand* command) {
+    return FM_BUS_WIDTH ? FM_BUS_WIDTH : command->width;
+}
 
 INLINE uint16_t ReadBus(const FlashCommand* command, uint32_t address) {
 #ifdef FLASH_ENGINE_TEST
     extern uint16_t FlashTestRead(const FlashCommand*, uint32_t);
     return FlashTestRead(command, address);
 #else
-    return command->width == 1 ? BYTE(address) : WORD(address);
+    return BusWidth(command) == 1 ? BYTE(address) : WORD(address);
 #endif
 }
 
@@ -19,7 +26,7 @@ INLINE void WriteBus(const FlashCommand* command, uint32_t address, uint16_t val
     extern void FlashTestWrite(const FlashCommand*, uint32_t, uint16_t);
     FlashTestWrite(command, address, value);
 #else
-    if(command->width == 1) {
+    if(BusWidth(command) == 1) {
         BYTE(address) = value;
     } else {
         WORD(address) = value;
@@ -30,7 +37,7 @@ INLINE void WriteBus(const FlashCommand* command, uint32_t address, uint16_t val
 static __attribute__((noinline)) void SendCommand(const FlashCommand* command, uint32_t address,
                                                   uint8_t value) {
     uint16_t word = value;
-    if(command->width == 2 && command->commandMask == 0xffff) {
+    if(BusWidth(command) == 2 && command->commandMask == 0xffff) {
         word |= (uint16_t)value << 8;
     }
     WriteBus(command, address, word);
@@ -41,8 +48,8 @@ static __attribute__((noinline)) void RestoreReadArray(const FlashCommand* comma
 }
 #ifndef FLASH_RECOVERY_ONLY
 static __attribute__((noinline)) void ResetBoth(const FlashCommand* command) {
-    WriteBus(command, command->base, command->width == 1 ? 0xf0 : 0xf0f0);
-    WriteBus(command, command->base, command->width == 1 ? 0xff : 0xffff);
+    WriteBus(command, command->base, BusWidth(command) == 1 ? 0xf0 : 0xf0f0);
+    WriteBus(command, command->base, BusWidth(command) == 1 ? 0xff : 0xffff);
 }
 #endif
 static __attribute__((noinline)) void UnlockAmd(const FlashCommand* command) {
@@ -85,6 +92,9 @@ static __attribute__((noinline)) int32_t WaitForReady(FlashCommand* command, uin
 }
 
 __attribute__((section(".entry"))) int32_t FlashWorker(FlashCommand* command) {
+    if(FM_HARDWARE && command->width != FM_BUS_WIDTH) {
+        return FLASH_ENGINE_DEVICE;
+    }
     uint16_t savedStatus, chipSelect = WORD(0xfffff110u);
 #ifdef FLASH_ENGINE_TEST
     extern uint16_t FlashTestSR;
@@ -108,7 +118,7 @@ __attribute__((section(".entry"))) int32_t FlashWorker(FlashCommand* command) {
             SendCommand(command, command->base, 0x90);
         }
         command->manufacturer = ReadBus(command, command->base);
-        command->device = ReadBus(command, command->base + (command->width << command->reserved));
+        command->device = ReadBus(command, command->base + (BusWidth(command) << command->reserved));
     } else if(command->operation == FLASH_ENGINE_QUERY) {
         ResetBoth(command);
         uint32_t a = command->base + (0x10u << command->reserved);
@@ -127,7 +137,7 @@ __attribute__((section(".entry"))) int32_t FlashWorker(FlashCommand* command) {
                 hy = BYTE(command->source + 0x24);
         if(original || q != 'Q' || r != 'R' || y != 'Y') {
             result = FLASH_ENGINE_DEVICE;
-        } else if(command->width == 1 || (!hq && !hr && !hy)) {
+        } else if(BusWidth(command) == 1 || (!hq && !hr && !hy)) {
             command->status = 0xff;
         } else if(hq == 'Q' && hr == 'R' && hy == 'Y') {
             command->status = 0xffff;
@@ -149,7 +159,7 @@ __attribute__((section(".entry"))) int32_t FlashWorker(FlashCommand* command) {
             UnlockAmd(command);
             SendCommand(command, command->address, 0x30);
         }
-        result = WaitForReady(command, command->address, command->width == 1 ? 0xff : 0xffff);
+        result = WaitForReady(command, command->address, BusWidth(command) == 1 ? 0xff : 0xffff);
         RestoreReadArray(command);
         if(!result) {
             for(uint32_t i = 0; i < command->length; ++i) {
@@ -163,11 +173,11 @@ __attribute__((section(".entry"))) int32_t FlashWorker(FlashCommand* command) {
     } else if(command->operation == FLASH_ENGINE_PROGRAM) {
         while(command->completed < command->length) {
             uint32_t position = command->address + command->completed;
-            uint32_t address = command->width == 2 ? position & ~1u : position;
+            uint32_t address = BusWidth(command) == 2 ? position & ~1u : position;
             uint16_t old = ReadBus(command, address), value = old;
             uint32_t count = 1;
             uint8_t first = BYTE(command->source + command->completed);
-            if(command->width == 1) {
+            if(BusWidth(command) == 1) {
                 value = first;
             } else if(position & 1) {
                 value = (old & 0xff00) | first;

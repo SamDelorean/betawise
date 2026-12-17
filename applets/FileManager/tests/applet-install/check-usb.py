@@ -68,10 +68,9 @@ async def Run(root, model, image, symbols):
         gateEnd=0,
         ramEnd=0x80000 if neo else 0x40000,
         flashEnd=0x400000 + c["size"],
-        bank0=c["journal"] - (0x10000 if neo else 0x20000),
-        bank1=c["journal"],
         activeOffset=symbols["g_active"],
         statsOffset=symbols["g_stats"],
+        errorOffset=symbols["g_lastError"],
         initialHeader=c["target"],
     )
     notice = lambda title, a, b: Render(
@@ -86,12 +85,12 @@ async def Run(root, model, image, symbols):
                 "Apps restart; undo/clipboard cleared",
             ),
             notice(
-                "Archive setup (prototype)",
-                "Changes recovery ROM permanently",
-                "Interruption may stop normal boot",
+                "Install recovery?",
+                "Permanent change. Back up files first.",
+                "Battery 94% left. Keep power on",
             ),
             notice(
-                "Reserve 192 KiB recovery workspace",
+                "Reserve 64 KiB recovery workspace",
                 "Manager erase/compact deletes backups",
                 "Do not turn off or remove batteries",
             ),
@@ -108,7 +107,7 @@ RegistrationReady = function()
     return false
 end
 """
-    lua = fixture.InsertProbe(lua, (HERE / "Usb.lua").read_text(), callbacks)
+    lua = fixture.InsertProbe(lua, (HERE / "Usb.lua").read_text(), callbacks, battery=True)
     (folder / "probe.lua").write_text(
         "".join(
             "local " + k + "=" + ("{}" if v == [] else json.dumps(v)) + "\n"
@@ -223,17 +222,12 @@ end
             expected[cursor : cursor + len(image)] = image
             cursor += len(image)
             expected[cursor : cursor + len(child)] = child
-            unit = 0x10000 if neo else 0x20000
-            bank0 = c["journal"] - (0x10000 if neo else 0x20000)
             for a, b in [
                 (c["patch"], c["patch"] + 4),
-                (0x405A96 if neo else 0x403A96, 0x406000 if neo else 0x404000),
-                (bank0, bank0 + 3 * unit),
+                (0x40581A if neo else 0x403A96, 0x406000 if neo else 0x404000),
             ]:
                 expected[a - 0x400000 : b - 0x400000] = after[a - 0x400000 : b - 0x400000]
             assert after == expected, "USB activation changed unrelated NOR bytes"
-            for bank in [bank0, bank0 + unit]:
-                assert after[bank - 0x400000 : bank - 0x400000 + 136] == b"\xff" * 136
             print(
                 "PASS",
                 model,
@@ -268,13 +262,6 @@ async def Main():
     args = p.parse_args()
     subprocess.run(["make", "-s", "-C", str(APP), "-j4"], check=True)
     prefix = ROOT / "toolchain/build/install/bin/m68k-elf-nm"
-    symbols = {}
-    for line in subprocess.check_output(
-        [str(prefix), "-P", str(APP / "build/FileManager.elf")], text=True
-    ).splitlines():
-        f = line.split()
-        symbols[f[0]] = int(f[2], 16)
-    image = (APP / "build/FileManager.OS3KApp").read_bytes()
     with (
         contextlib.nullcontext(str(args.output))
         if args.output
@@ -283,7 +270,15 @@ async def Main():
         root = Path(tmp)
         root.mkdir(parents=True, exist_ok=True)
         for model in [args.model] if args.model else ["as3000", "neo"]:
-            await Run(root, model, image, symbols)
+            stem = "as3000/FileManager-AS3000" if model == "as3000" else "neo/FileManager-Neo"
+            target = APP / "build" / stem
+            symbols = {}
+            for line in subprocess.check_output(
+                [str(prefix), "-P", str(target.with_suffix(".elf"))], text=True
+            ).splitlines():
+                f = line.split()
+                symbols[f[0]] = int(f[2], 16)
+            await Run(root, model, target.with_suffix(".OS3KApp").read_bytes(), symbols)
 
 
 if __name__ == "__main__":

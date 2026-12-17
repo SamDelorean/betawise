@@ -94,7 +94,7 @@ void FixtureArchiveClear(void);
 void FixtureInstallClear(void);
 void FixtureInit(int isPtp, int isWritable) {
     UsbLayout native = {.applets = {0x408000, 0x4c0000, 0x4558, 0x3d800, 0, 0, 0},
-                        .directory = 0xd82, .folders = 0xf42,
+                        .directory = 0xd82, .folders = 0xf42, .clipboardSlot = 0x344a,
                         .codeBegin = 0x4c0000, .codeEnd = 0x500000};
     UsbFilesBind(&native);
     FixtureArchiveClear();
@@ -310,14 +310,14 @@ bool AppletWalkValidate(uint32_t routine, uint32_t address, uint32_t ram) {
 #include <stdlib.h>
 #include <assert.h>
 static bool installFixture;
-static uint32_t installWrites, intents;
+static uint32_t installWrites, publications;
 static bool installFault;
 
 void FixtureInstallFault(void) {
     installFault = true;
 }
 
-static uint32_t planShadow[16384];
+static uint32_t pendingDestination, pendingOld;
 static bool published;
 
 static void FlashPut32(uint32_t a, uint32_t v) {
@@ -328,7 +328,7 @@ static void FlashPut32(uint32_t a, uint32_t v) {
 
 void FixtureInstallClear(void) {
     installFixture = published = installFault = false;
-    installWrites = intents = 0;
+    installWrites = publications = 0;
 }
 
 void FixtureInstallInit(void) {
@@ -370,14 +370,14 @@ int32_t ArchiveServiceInspect(ArchiveService* s) {
     d->regions[1] = (FlashRegion){0x4000, 2, 0x2000};
     d->regions[2] = (FlashRegion){0x8000, 1, 0x18000};
     d->regions[3] = (FlashRegion){0x20000, 7, 0x20000};
-    s->workspace = (BootstrapWorkspace){0x460000, 0x480000, 0x4a0000, 0x4c0000, 0x20000};
+    s->workspace = (BootstrapWorkspace){0x4a0000, 0x4c0000, 0x20000, 0x18000};
     s->firmware.applets = (AppletLayout){0x408000, 0x4c0000, 0x4558, 0x3d800, 0x392a8, 0, 1};
     s->firmware.directory = 0xd82;
     s->firmware.ramIds = 0xe02;
     s->firmware.ramStartup = 0x3556;
     FlashDevice pool = *d;
-    pool.ownedEnd = 0x460000;
-    return ArchiveStoreOpen(&s->store, &pool, &s->firmware.applets, 0x460000);
+    pool.ownedEnd = 0x4a0000;
+    return ArchiveStoreOpen(&s->store, &pool, &s->firmware.applets, 0x4a0000);
 }
 
 int32_t AppletInstallHostProgram(const FlashDevice* d, uint32_t a, const void* bytes, uint32_t n,
@@ -415,118 +415,16 @@ uint32_t FixtureInstallWrites(void) {
     return installWrites;
 }
 
-uint32_t FixtureInstallIntents(void) {
-    return intents;
+uint32_t FixtureInstallPublications(void) {
+    return publications;
 }
 
-int32_t ArchiveJournalIntentKind(ArchiveService* s, uint32_t a, uint32_t n, uint32_t header,
-                                 uint32_t checksum, uint16_t kind, uint16_t owner,
-                                 ArchiveProgress progress, void* context) {
-    (void)s;
-    (void)header;
-    (void)checksum;
-    (void)progress;
-    (void)context;
-    assert(a >= 0x409000 && a < 0x460000 && n >= 154 && kind == ARCHIVE_APPLET_KIND && owner);
-    ++intents;
-    return 0;
-}
-
-int32_t ArchiveJournalCurrent(const ArchiveService* s, const RecoveryImage** image) {
-    (void)s;
-    *image = published ? (const RecoveryImage*)planShadow : NULL;
-    return 0;
-}
-
-const RecoveryExtra* ArchiveJournalExtra(const RecoveryImage* p) {
-    return p ? (const RecoveryExtra*)((const uint8_t*)p + p->catalogOffset +
-                                      p->catalogCount * sizeof(RecoveryCatalog))
-             : NULL;
-}
-
-void ArchiveJournalBase(const ArchiveService* s, RecoveryImage* p, RecoveryExtra* e) {
-    memset(p, 0, sizeof *p);
-    memset(e, 0, sizeof *e);
-    p->magic = RECOVERY_MAGIC;
-    p->commit = RECOVERY_COMMIT;
-    p->done = p->handoff = 0xffffffff;
-    p->base = s->identity.device.base;
-    p->capacity = s->identity.device.capacity;
-    p->ramEnd = 0x40000;
-    p->ownedBegin = 0x408000;
-    p->ownedEnd = 0x4c0000;
-    p->bank0 = 0x460000;
-    p->bank1 = 0x480000;
-    p->bankSize = 0x20000;
-    p->scratch = 0x4a0000;
-    p->scratchEnd = 0x4c0000;
-    p->capsuleLength = 2;
-    p->stepOffset = sizeof *p;
-    p->managerId = 0xa1f1;
-    p->previousStartup = 0xa000;
-    p->planVersion = 1;
-    p->ramStartup = 0x3556;
-    e->magic = RECOVERY_EXTRA_MAGIC;
-    e->metadataEnd = 0x4558;
-    e->originalStartup = 0xa000;
-}
-
-bool ArchiveJournalWords(const void* words, uint32_t bytes, JournalSink sink, void* context) {
-    const uint32_t* p = words;
-    assert(!(bytes & 3));
-    while(bytes) {
-        uint32_t value = *p++;
-        for(unsigned i = 0; i < 4; ++i) {
-            if(!sink(context, value >> (24 - i * 8))) {
-                return false;
-            }
-        }
-        bytes -= 4;
-    }
-    return true;
-}
-
-bool CompactionMirrors(ArchiveService* s, uint32_t metadataEnd, JournalSink sink, void* context,
-                       uint32_t* count) {
-    (void)s;
-    (void)metadataEnd;
-    (void)sink;
-    (void)context;
-    *count = 0;
-    return true;
-}
-
-static uint32_t emitOffset;
-
-static bool PlanByte(void* context, uint8_t b) {
-    (void)context;
-    assert(emitOffset < 65536);
-    flash[0x80088 + emitOffset++] = b;
-    return true;
-}
-
-int32_t ArchiveJournalPublish(ArchiveService* s, RecoveryImage* p, JournalEmit emit, void* context,
-                              ArchiveProgress progress, void* progressContext) {
-    (void)s;
-    (void)progress;
-    (void)progressContext;
-    assert(!published);
-    p->generation = 1;
-    emitOffset = 0;
-    assert(emit(context, p, PlanByte, NULL) && emitOffset == p->bytes);
-    for(unsigned i = 0; i < p->bytes / 4; ++i) {
-        planShadow[i] = Flash32(0x480088 + i * 4);
-    }
-    published = true;
-    return 0;
-}
-
-int32_t CompactionFinish(ArchiveService* s, const RecoveryImage* p) {
-    (void)s;
-    RecoveryImage* image = (RecoveryImage*)p;
-    const RecoveryExtra* e = ArchiveJournalExtra(p);
-    Put16(p->ramStartup, e->originalStartup);
-    image->handoff = RECOVERY_RETIRING;
+/* Packet tests stop at publication. Native NOR tests run the actual worker. */
+int32_t DwnInstall(ArchiveService*s,uint32_t destination,uint32_t old,uint32_t n){
+    assert(destination==s->store.append && n<=s->store.limit-destination);
+    pendingDestination=destination;pendingOld=old;
+    ++publications;
+    published=true;
     return 0;
 }
 
@@ -540,38 +438,12 @@ uint8_t FixtureFlashByte(uint32_t a) {
     return flash[a - 0x400000];
 }
 
-uint32_t FixturePlanWord(uint32_t i) {
-    assert(published && i < 16384);
-    return planShadow[i];
-}
-
-void FixtureApplyInstall(void) {
+void FixtureApplyInstall(void){
     assert(published);
-    RecoveryImage* p = (RecoveryImage*)planShadow;
-    const RecoveryStep* steps = (const RecoveryStep*)((const uint8_t*)p + p->stepOffset);
-    const RecoveryPart* parts = (const RecoveryPart*)((const uint8_t*)p + p->partOffset);
-    uint8_t temp[0x20000];
-    for(unsigned i = 0; i < p->stepCount; ++i) {
-        const RecoveryStep* step = &steps[i];
-        assert(step->length <= sizeof temp);
-        memset(temp, 255, step->length);
-        for(unsigned k = 0; k < step->count; ++k) {
-            const RecoveryPart* part = &parts[step->first + k];
-            assert(part->offset + part->length <= step->length);
-            for(unsigned n = 0; n < part->length; ++n) {
-                temp[part->offset + n] = UsbFilesMemoryByte(part->source + n);
-            }
-        }
-        assert(ArchiveCRC(temp, step->length) == step->checksum);
-        memcpy(flash + step->target - 0x400000, temp, step->length);
-    }
-    const RecoveryCatalog* catalog = (const RecoveryCatalog*)((const uint8_t*)p + p->catalogOffset);
-    for(unsigned i = 1; i < 32; ++i) {
-        Put32(0xd82 + i * 4, i <= p->catalogCount ? catalog[i - 1].address : 0);
-    }
-    Put16(0x3556, 0xa1f1);
-    p->done = 0;
-    p->handoff = RECOVERY_ACK;
+    FlashPut32(pendingDestination,0xc0ffeead);
+    if(pendingOld)flash[pendingOld-0x400000+16]=254;
+    Put32(pendingOld?0xd86:0xd8a,pendingDestination);
+    published=false;
 }
 
 void FixtureInstallAccess(int p, int w) {

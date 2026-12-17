@@ -42,7 +42,7 @@ class Layout(C.Structure):
 
 
 class Workspace(C.Structure):
-    _fields_ = [(x, C.c_uint32) for x in ["bank0", "bank1", "scratch", "end", "unit"]]
+    _fields_ = [(x, C.c_uint32) for x in ["scratch", "end", "unit", "first"]]
 
 
 class Firmware(C.Structure):
@@ -90,6 +90,9 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
             "-Wextra",
             "-Werror",
             "-DFLASH_ENGINE_HOST",
+            "-DOS3K_ROM_HOST",
+            "-I" + str(ROOT / "os3k"),
+            str(ROOT / "os3k/os3k_rom.c"),
             "-DAPPLET_WALK_HOST",
             "-DBOOTSTRAP_INSTALL_HOST",
             "-I" + str(APP / "tests/stubs"),
@@ -137,6 +140,37 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
 
     def Put(a, value):
         memory[a : a + len(value)] = value
+
+    # Exercise the shared SDK resolver without firmware. A dispatcher mask
+    # can index beyond the end of an actual table, so check both limits.
+    dispatch = code._OS3K_RomDispatch
+    target = code._OS3K_RomTarget
+    table_type = C.c_uint32 * 4
+    dispatch.argtypes = [C.c_uint32, C.c_uint32, C.POINTER(table_type)]
+    dispatch.restype = C.c_bool
+    target.argtypes = [C.POINTER(table_type), C.c_uint32, C.c_uint32]
+    target.restype = C.c_uint32
+    resolved = table_type()
+    begin, end, table = 0x410000, 0x411000, 0x410800
+    U32(0x28, begin)
+    Put(begin, bytes.fromhex("206f000230100280000003fc41f900410800d1c05c8f20504ed0"))
+    for mask in (0x3fc, 0x7fc):
+        U32(begin + 8, mask)
+        assert dispatch(begin, end, resolved)
+        U32(table + mask, end - 8)
+        assert target(resolved, mask // 4, 8) == end - 8
+        assert not target(resolved, mask // 4, 9)
+        assert not target(resolved, mask // 4 + 1, 2)
+        assert not target(resolved, 0xffffffff, 2)
+        assert not target(resolved, 0, 2)
+        U32(table, begin + 1)
+        assert not target(resolved, 0, 2)
+        U32(table, 0)
+    U32(begin + 14, end - 4)
+    assert dispatch(begin, end, resolved) and not target(resolved, 1, 2)
+    U32(begin + 8, 0xffc)
+    assert not dispatch(begin, end, resolved) and not any(resolved)
+    print("PASS private SDK A-line dispatcher and target bounds")
 
     inventory = json.loads((ROOT / "research/abi-audit/rom-inventory.json").read_text())
     smalls = (
@@ -319,7 +353,7 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
         if args.roms:
             class UsbLayout(C.Structure):
                 _fields_ = [("applets", Layout)] + [
-                    (x, C.c_uint32) for x in ("directory", "folders", "begin", "end", "callback", "slot", "board")
+                    (x, C.c_uint32) for x in ("directory", "folders", "begin", "end", "callback", "slot", "board", "clipboard")
                 ] + [("controller", C.c_bool)]
 
             def discover():
@@ -330,6 +364,7 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
 
             usb = discover()
             assert usb and usb.folders == folders and usb.slot == slot, r["name"]
+            assert usb.clipboard == folders + 0x2508
             assert usb.applets.begin == (start if new else 0x408000)
             assert usb.applets.end == (0x800000 if new else r["base"])
             assert usb.controller == (isp or not neo), r["name"]
@@ -432,30 +467,26 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
             assert code.BootstrapWorkspaceFind(
                 C.byref(top.device), C.byref(result), result.applets.begin, C.byref(workspace)
             )
-            assert (workspace.bank0, workspace.scratch, workspace.end, workspace.unit) == (
-                0x7C0000,
+            assert (workspace.scratch, workspace.end, workspace.unit) == (
                 0x7E0000,
-                0x800000,
+                0x7F0000,
                 0x10000,
             )
         assert code.BootstrapWorkspaceFind(
             C.byref(identity.device), C.byref(result), result.applets.begin, C.byref(workspace)
         )
-        occupied = workspace.bank0
+        occupied = workspace.scratch
         memory[occupied] = 0
         replacement = Workspace()
         found = code.BootstrapWorkspaceFind(
             C.byref(identity.device), C.byref(result), result.applets.begin, C.byref(replacement)
         )
-        if neo:
-            assert found and replacement.scratch + replacement.unit <= occupied
-            assert memory[occupied] == 0
-        else:
-            assert not found
+        assert found and replacement.scratch + replacement.unit <= occupied
+        assert memory[occupied] == 0
         memory[occupied] = 255
         if new:
             # A 2 MiB Neo may retain disconnected legacy bytes in its last
-            # sector. Reserve three earlier blank main sectors without erasing
+            # sector. Reserve one earlier blank main sector without erasing
             # that fringe or counting it as archive/app installation space.
             two = Identity()
             assert code.FlashCatalogLegacy(1, 0x2249, 2, 0, 0x80000, C.byref(two)) == 0
@@ -466,11 +497,9 @@ bool AppletWalkValidate(uint32_t a,uint32_t b,uint32_t c) {(void)a;(void)b;(void
             assert code.BootstrapWorkspaceFind(
                 C.byref(two.device), C.byref(short), short.applets.begin, C.byref(workspace)
             )
-            assert (workspace.bank0, workspace.bank1, workspace.scratch, workspace.end) == (
-                0x5C0000,
-                0x5D0000,
+            assert (workspace.scratch, workspace.end) == (
                 0x5E0000,
-                0x600000,
+                0x5F0000,
             )
             assert memory[0x5FFC00] == 0x12
             memory[0x5FFC00] = 255

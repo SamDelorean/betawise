@@ -1,5 +1,6 @@
 #include "BootstrapInstall.h"
 #include "FlashCatalog.h"
+#include "os3k_power.h"
 #include "os3k_applet_internal.h"
 #include <stddef.h>
 
@@ -38,7 +39,7 @@ __attribute__((section(".entry"))) void Driver(void) {
     FirmwareLayout f, again;
     BootstrapWorkspace w;
     BootstrapTrailer t;
-    RecoveryBootstrapConfig c;
+    DwnConfig c;
     MAIL[0] = 1;
     MAIL[1] = 0;
     CHECK(!FlashCatalogProbe(
@@ -59,13 +60,16 @@ __attribute__((section(".entry"))) void Driver(void) {
     MAIL[5] = f.smallEnd;
     MAIL[0] = 2;
     {
+        bool automatic = IsAutoPowerOffEnabled();
         int32_t status = BootstrapInstall(&identity.device, &f, &w);
         MAIL[6] = status;
+        CHECK(IsAutoPowerOffEnabled() == automatic, 10);
         CHECK(!status, 5);
     }
     CHECK(BootstrapInstalled(f.smallEnd, identity.device.base + identity.device.capacity,
                              identity.device.ramEnd, &t, &c),
           6);
+    CHECK(BootstrapRelease(&t) == BOOTSTRAP_RELEASE, 11);
     CHECK(FirmwareDiscover(&identity.device, f.directory, &again), 7);
     CHECK(again.original == f.original && again.hookOperand == f.hookOperand &&
               again.bootstrap == f.bootstrap,

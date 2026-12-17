@@ -17,7 +17,7 @@ spec.loader.exec_module(run)
 def Record(serial, deleted):
     h = bytearray(b"\xff" * 136)
     struct.pack_into(">5IHBB", h, 0, 0xC0FFEEAD, 140, 0, 0, 0xFE000000, 0xF100, 0, 0)
-    h[24:32] = b"FMA0\0\0\1" + bytes([127 if deleted else 255])
+    h[24:32] = b"FMA0\0\0\4" + bytes([127 if deleted else 255])
     struct.pack_into(">HBB", h, 32, 0xA1F1, 0, 0)
     struct.pack_into(">13I", h, 36, 0, 0, 0, 0, serial, 0, 0, 0, 0, 0, 0, 0, 0)
     h[80:88] = b"\0" * 8
@@ -31,8 +31,8 @@ def Record(serial, deleted):
 
 with tempfile.TemporaryDirectory(prefix="fm-compaction-limit-") as temporary:
     root = Path(temporary)
-    image = run.archive.Build(root)
     for model in ["as3000", "neo"]:
+        image = run.archive.Build(root, platform=model)
         folder = root / model
         c, nor, before = run.archive.Prepare(folder, model, image)
         run.Execute(folder, c, True)

@@ -37,7 +37,7 @@ def Decode(blob):
     if (
         version
         or codec not in [0, 1]
-        or layout not in [0, 1]
+        or layout != 4
         or state not in [127, 255]
         or blob[35]
     ):
@@ -45,8 +45,7 @@ def Decode(blob):
     if zlib.crc32(blob[:31] + blob[32:48] + blob[52:136]) != U32(48):
         raise ValueError("Header checksum mismatch")
     extent, stored = U32(36), U32(40)
-    prefix = min(stored, 20) if layout else 0
-    if extent > 0x80000 or stored > 0x80000 or U32(4) != ((136 + stored - prefix + 5) & ~1):
+    if extent > 0x80000 or stored > 0x80000 or U32(4) != ((136 + stored + 5) & ~1):
         raise ValueError("Invalid payload bounds")
     if (
         not U32(52)
@@ -63,62 +62,23 @@ def Decode(blob):
         raise ValueError("Invalid file identity")
     if b"\0" not in blob[92:108] or b"\0" not in blob[80:87]:
         raise ValueError("Unterminated native strings")
-    payload = blob[112 : 112 + prefix] + blob[136 : 136 + stored - prefix]
-    if any(x != 255 for x in blob[136 + stored - prefix : -4]) or zlib.crc32(payload) != U32(56):
+    payload = blob[136 : 136 + stored]
+    if any(x != 255 for x in blob[136 + stored : -4]) or zlib.crc32(payload) != U32(56):
         raise ValueError("Stored checksum or padding mismatch")
     if not codec:
         if stored != extent:
             raise ValueError("Raw size mismatch")
         data = payload
     else:
-        if (
-            len(payload) < 34
-            or not extent
-            or len(blob) >= ((136 + extent - (min(extent, 20) if layout else 0) + 5) & ~1)
-        ):
-            raise ValueError("Truncated Huffman dictionary")
-        counts = struct.unpack_from(">16H", payload)
-        symbols = sum(counts)
-        if counts[0] or not 1 <= symbols <= 256 or len(payload) < 32 + symbols:
-            raise ValueError("Invalid Huffman dictionary")
-        alphabet = payload[32 : 32 + symbols]
-        if len(set(alphabet)) != symbols:
-            raise ValueError("Duplicate Huffman symbols")
-        space = 1
-        for width in range(1, 16):
-            space = space * 2 - counts[width]
-            if space < 0:
-                raise ValueError("Oversubscribed Huffman tree")
-        if space and not (symbols == 1 and counts[1] == 1):
-            raise ValueError("Incomplete Huffman tree")
-        codes = {}
-        code = offset = 0
-        for width in range(1, 16):
-            for symbol in alphabet[offset : offset + counts[width]]:
-                codes[width, code] = symbol
-                code += 1
-            offset += counts[width]
-            code <<= 1
-        bits = payload[32 + symbols :]
-        position = 0
-        result = bytearray()
-        while len(result) < extent:
-            code = 0
-            for width in range(1, 16):
-                if position >= len(bits) * 8:
-                    raise ValueError("Truncated Huffman data")
-                code = code * 2 + ((bits[position // 8] >> (7 - position % 8)) & 1)
-                position += 1
-                if (width, code) in codes:
-                    result.append(codes[width, code])
-                    break
-            else:
-                raise ValueError("Invalid Huffman code")
-        if (position + 7) // 8 != len(bits) or any(
-            (bits[p // 8] >> (7 - p % 8)) & 1 for p in range(position, len(bits) * 8)
-        ):
-            raise ValueError("Trailing Huffman data or nonzero padding")
-        data = bytes(result)
+        if not extent or len(blob) >= ((136 + extent + 5) & ~1):
+            raise ValueError("Invalid compressed extent")
+        decoder = zlib.decompressobj(-10)
+        try:
+            data = decoder.decompress(payload, extent + 1)
+        except zlib.error as exc:
+            raise ValueError("Invalid DEFLATE payload") from exc
+        if len(data) != extent or not decoder.eof or decoder.unused_data:
+            raise ValueError("Invalid DEFLATE length or trailing bytes")
     if zlib.crc32(data) != U32(44):
         raise ValueError("Decoded checksum mismatch")
     metadata = dict(

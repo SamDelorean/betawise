@@ -6,16 +6,15 @@ IDs are intentional: native enumeration skips these envelopes. Version, codec
 and layout are explicit bytes. `F101`..`F103` remain reserved for future kinds.
 
 All integers are big endian. The native header occupies 136 bytes (`0x88`),
-followed by any remaining payload and an even-aligned `CAFEFEED` footer.
-Layout 0 uses `(136 + stored + 5) & ~1` bytes. See [inline layout](#inline-layout)
-for layout 1. Padding is FF. The callback offset at
+followed by the complete stored payload and an even-aligned `CAFEFEED` footer.
+Layout 4 is mandatory. Padding is FF. The callback offset at
 `0x84` remains `0x88`; no executable callback is stored or called.
 
 | Offset | Bytes | Meaning |
 | --- | --- | --- |
 | 00 | 24 | Native magic, size, zero RAM/settings, FE removed flags, F100 ID, zero language |
 | 18 | 4 | FMA0 format magic |
-| 1C | 4 | Version 0, codec 0 raw or 1 Huffman, layout 0 contiguous or 1 inline, live FF/deleted 7F |
+| 1C | 4 | Version 0, codec 0 raw or 1 DEFLATE, layout 4 contiguous, live FF/deleted 7F |
 | 20 | 4 | Owner ID, original native group, required flags (zero) |
 | 24 | 12 | Decoded extent, stored extent, decoded CRC32 |
 | 30 | 4 | Header CRC32 |
@@ -24,9 +23,9 @@ for layout 1. Padding is FF. The callback offset at
 | 50 | 8 | Seven password bytes, opaque native byte |
 | 58 | 20 | Native flags, sixteen name bytes |
 | 6C | 4 | Original ID and tag (provenance) |
-| 70 | 20 | Inline payload prefix in layout 1 |
+| 70 | 20 | Reserved, erased FF |
 | 84 | 4 | Fixed callback offset 88 |
-| 88 | variable | Stored bytes after any inline prefix |
+| 88 | variable | Contiguous stored bytes |
 
 CRC32 uses the reflected IEEE polynomial. The header CRC excludes itself and
 its monotonic deletion byte. Serial numbers distinguish versions and never wrap;
@@ -59,11 +58,10 @@ Passwords follow native device protection and are not encryption.
 
 ## Workspace and UI
 
-Explicit prototype setup reserves two journal banks and one scratch sector in
-three verified blank maximum-size physical sectors. Nonblank trailing legacy ROM
-or smaller boot sectors are preserved and excluded too. The resulting reservation
-can exceed three sectors. The first 136 bytes of both journal banks stay FF as a
-permanent scanner gate; the bootstrap locates journal images at bank + `0x88`.
+Ordinary backups need no recovery installation. The first compaction or
+USB applet installation requires [Dwn4 recovery](compaction-publication.md).
+It uses one scratch sector and a descriptor inside File Manager. Trailing
+vendor ROM data and smaller boot sectors can further reduce usable space.
 
 No SmallROM programming occurs on focus. Setup displays the permanent recovery
 change and interruption risk, the actual reserved size, and the incompatibility
@@ -88,69 +86,39 @@ bug. A 300-version host fixture crosses the picker page boundary and verifies
 serial ordering after deletion and reopen. Existing USB/browser acceptance
 passes with the new shortcuts and space information.
 
-## Inline layout
+## Contiguous layout and DEFLATE
 
-New records set layout 1. The first `min(stored, 20)` payload bytes occupy
-70..83 hex; any remainder begins at 88 hex. Callback bytes 84..87 are never
-payload, and the footer/padding never belongs to the logical byte stream.
-The physical size is `(136 + max(stored - 20, 0) + 5) & ~1`.
-Layout 0 remains readable and uses the original contiguous size formula.
-Both were specified before release, so the format version remains zero.
+The stored bytes start at 0x88. Total size is 140 plus the stored length,
+rounded up to even alignment. The stored CRC covers exactly the payload.
+Codec 1 is one raw RFC 1951 stream. The encoder uses dynamic Huffman codes
+and a 1 KiB LZ77 window. A counting pass determines the size and checksum
+before flash programming. Incompressible inputs and code lengths above
+15 bits fall back to raw storage. Verification rejects out-of-window
+matches, output length mismatches, trailing bytes and CRC failures.
 
-Span-based reads and CRC verification traverse the inline prefix and external
-body without exposing the intervening callback slot. The header CRC covers the
-inline bytes too. Publication still programs the signature last, after verifying
-both spans, metadata and footer. Odd and zero lengths preserve even native
-boundaries. Firmware-free goldens cover both layouts, offsets on either side
-of 19/20, empty/odd/large extents and corruption; byte-cut tests cover every
-programmed boundary with the reduced physical size. Native round-trip and
-interruption acceptance uses the inline layout on both models.
+The decoder reuses its code-length workspace for two 64-entry tables.
+Long codes use canonical decoding. Native verification retains a 1 KiB
+history ring and computes CRC incrementally. Restore takes history from
+the unpublished destination. The stored payload remains in flash.
 
-## Huffman codec
+Run `python3 tests/archive/run.py --compressed --case complete` and
+`python3 tests/archive/check-ui.py` from the FileManager directory.
+The emulator fills unused stack below the active frame, measures from
+RAM top, and checks for at least 768 bytes of margin. Tests cover the
+native allocator, flash programming, verification, replacement, modal
+dialogs and firmware callbacks. Canary measurements are observed peaks
+at four-byte resolution. They cannot detect untouched stack allocations.
 
-Codec 1 uses a canonical Huffman dictionary: sixteen big-endian 16-bit counts
-for widths 0..15 (count zero must be zero), followed by the symbols ordered by
-width, then ascending byte value within each width. MSB-first code bits follow;
-unused low bits in the last byte must be zero. Counts must describe a complete
-prefix tree, except a single symbol has the one-bit code zero. Duplicate symbols,
-oversubscription, incomplete other trees, extra bytes and truncation are errors.
-Both physical layouts work; only decoded bytes are restored to native file RAM.
+Measured peaks for a 131,072-byte repeated-byte source with a 65,539-byte
+current length and a retained witness file, in bytes from RAM top.
 
-The encoder uses a bounded stack tree, then exact encoding/count/CRC before any
-NOR write. It chooses Huffman only when the complete even-aligned record is
-smaller than raw. Tiny, high-entropy and excessive-depth inputs fall back to raw;
-there is no forced expansion and no length-limiting heuristic initially. The
-source histogram establishes the decoded CRC; the count/CRC pass also captures
-the inline prefix and exact stored size. The emission pass streams through a
-256-byte flash sink. This deliberately uses up to three source passes so size,
-checksums and metadata are known before publication. USB compressed uploads are
-still deferred: the input here is an existing seekable native RAM file.
+| Operation | AS3000 | Neo |
+| --- | ---: | ---: |
+| Backup through the native test entry | 5,604 | 5,612 |
+| Restore or replace through that entry | 3,028 | 3,028 |
+| Backup through the production modal | 5,708 | 5,724 |
+| Browse, replace and delete through the production modal | 3,400 | 4,692 |
 
-The tree builder's pinned frame is 3,204 bytes and returns before flash emission.
-The caller's encoding table is transient too. Backup's frame is 1,484 bytes;
-the decoder uses a transient 8-bit lookup plus canonical slow paths, with restore
-at 1,304 bytes. No writable codec globals or heap calls exist. A conservative
-native stack preflight precedes tree construction; the flash worker retains its
-independent low-stack check. Compiler budget checks run in firmware-free CI.
-Compression itself executes from ROM between synchronous RAM-worker calls, after
-the chip has returned to read-array mode; the whole encoder need not run in RAM.
-
-An independent Python canonical implementation agrees byte-for-byte on empty,
-tiny, prose, native gap-byte, uniform, random and excessive-depth fixtures, plus
-threshold lengths. Stored and decoded CRCs are independently verified. Malformed
-dictionaries, trailing padding/bytes and exact streaming output bounds are tested.
-The host power-cut matrix also interrupts every compressed programmed byte.
-
-Native 128-KiB repeated-byte data stores in 16,417 bytes; a second distribution
-exercises widths above eight and stores in 16,551 bytes. Decoder time is about
-2.64 s on AS3000 and 1.27 s on Neo in MAME for either distribution; verification
-(including CRC work) is about 5.93/2.86 s. These are emulated guest-time measurements,
-not physical benchmarks. The initial uncached decoder took 15.86/7.65 s on the
-same repeated-byte fixture. Both optimized distributions pass native allocation,
-metadata, witness-file and complete-NOR round-trip checks.
-
-The native constrained-stack acceptance also passes on both models. A read tap
-proves compression is never entered, a write tap forbids every NOR command, and
-subsequent ordinary-stack calls verify both the source and witness file CRCs.
-Raw and compressed payloads each pass all fourteen native interruption/restart
-cases, and both platform archive dialog suites pass with raw fallback enabled.
+The smallest observed margin was 4,516 bytes out of 10,240. UI tests enter
+the production dialogs from the acceptance applet. The values include
+its calling frame, firmware calls and the emulator's active interrupts.

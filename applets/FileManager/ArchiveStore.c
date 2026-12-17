@@ -43,7 +43,7 @@ uint32_t ArchiveStoreAvailable(const ArchiveStore* store) {
     uint32_t bytes = store->cleanEnd - store->append;
     /* The next native header must remain FF even when an earlier interrupted
      * payload contains a real applet image. Do not land the chain on it. The
-     * permanent bank prefix supplies this gate when filling exactly to limit. */
+     * erased scratch sector supplies this gate when filling exactly to limit. */
     if(store->cleanEnd < store->limit) {
         bytes = bytes > 4 ? bytes - 4 : 0;
     }
@@ -74,8 +74,7 @@ bool ArchiveNativeRead(uint32_t address, uint32_t ramBegin, uint32_t ramEnd, Arc
     *data = Read32(address);
     record->extent = native->length > native->saved ? native->length : native->saved;
     record->stored = record->extent;
-    record->layout = 1;
-    record->size = ArchiveRecordSize(record->stored, record->layout);
+    record->size = ArchiveRecordSize(record->stored);
     record->group = native->id >> 8;
     record->codec = ARCHIVE_RAW;
     record->state = ARCHIVE_LIVE;
@@ -177,7 +176,6 @@ static int32_t ProgramArchiveBytes(const FlashDevice* device, uint32_t address, 
 typedef struct {
     ArchiveStore* store;
     ArchiveRecord* record;
-    const ArchiveEncoding* encoding;
     ArchiveProgress progress;
     void* context;
     uint32_t offset, crc;
@@ -191,7 +189,7 @@ static bool FlushPayload(Writer* writer) {
         return true;
     }
     uint32_t address = writer->record->address + ARCHIVE_HEADER_BYTES + writer->offset -
-                       writer->used - ArchiveRecordInline(writer->record);
+                       writer->used;
     writer->status =
         ProgramArchiveBytes(&writer->store->device, address, writer->buffer, writer->used);
     if(writer->status) {
@@ -210,13 +208,7 @@ static bool EmitPayloadByte(void* context, uint8_t byte) {
         return false;
     }
     writer->crc = ArchiveCRCByte(writer->crc, byte);
-    if(writer->offset < ArchiveRecordInline(writer->record)) {
-        if(byte != writer->encoding->prefix[writer->offset]) {
-            return false;
-        }
-    } else {
-        writer->buffer[writer->used++] = byte;
-    }
+    writer->buffer[writer->used++] = byte;
     ++writer->offset;
     return writer->used < sizeof writer->buffer || FlushPayload(writer);
 }
@@ -247,9 +239,8 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
 #ifndef ARCHIVE_STORE_HOST
     uint32_t stack;
     __asm__ volatile("move.l %%sp,%0" : "=d"(stack) : : "cc");
-    /* The checked 3.3 KiB tree plus preparation/call margin must fit before
-     * any histogram traversal. Its frame is gone before the flash worker. */
-    if(store->device.ramEnd < 0x2800 || stack < store->device.ramEnd - 0x2800 + 3400 + 128 + 768) {
+    /* The tree and 1 KiB matcher overlap during frequency collection. */
+    if(store->device.ramEnd < 0x2800 || stack < store->device.ramEnd - 0x2800 + 3800 + 128 + 768) {
         return FLASH_ENGINE_RANGE;
     }
 #endif
@@ -261,7 +252,7 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
     record.stored = encoding.stored;
     record.checksum = encoding.checksum;
     record.storedChecksum = encoding.storedChecksum;
-    record.size = ArchiveRecordSize(record.stored, record.layout);
+    record.size = ArchiveRecordSize(record.stored);
     if(!ContainsRange(store->layout.begin, store->limit, record.address, record.size)) {
         return ARCHIVE_STORE_FULL;
     }
@@ -273,31 +264,18 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
         return ARCHIVE_STORE_DIRTY;
     }
     uint8_t header[ARCHIVE_HEADER_BYTES] __attribute__((aligned(2)));
-    uint32_t prefix = ArchiveRecordInline(&record);
-    if(!ArchiveRecordBuild(header, &record, encoding.prefix)) {
+    if(!ArchiveRecordBuild(header, &record)) {
         return ARCHIVE_STORE_SOURCE;
     }
     int32_t status = 0;
-    if(store->intent) {
-        uint32_t headerCRC = (uint32_t)header[0x30] << 24 | (uint32_t)header[0x31] << 16 |
-                             (uint32_t)header[0x32] << 8 | header[0x33];
-        status = store->intent(store->intentContext, record.address, record.size, headerCRC,
-                               record.checksum, owner, progress, context);
-        if(status) {
-            return status;
-        }
-    }
     store->dirty = true;
-    /* Publish the bounded, checksummed intent before any body bytes. Native
-     * enumeration still stops at the FF signature. Compaction can now reclaim
-     * the entire interrupted body without guessing past unknown ROM data. */
+    /* Keep the signature erased until the body has been verified. */
     status = ProgramArchiveBytes(&store->device, record.address + 4, header + 4, sizeof header - 4);
     if(status) {
         return status;
     }
     Writer writer = {.store = store,
                      .record = &record,
-                     .encoding = &encoding,
                      .progress = progress,
                      .context = context,
                      .crc = 0xffffffff};
@@ -306,17 +284,6 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
         return writer.status ? writer.status : FLASH_ENGINE_VERIFY;
     }
     if(writer.offset != record.stored || ~writer.crc != record.storedChecksum) {
-        return FLASH_ENGINE_VERIFY;
-    }
-    uint32_t crc = 0xffffffff;
-    for(uint32_t offset = 0; offset < record.stored; ++offset) {
-        uint8_t byte =
-            offset < prefix
-                ? header[0x70 + offset]
-                : UsbFilesMemoryByte(record.address + ARCHIVE_HEADER_BYTES + offset - prefix);
-        crc = ArchiveCRCByte(crc, byte);
-    }
-    if(~crc != record.storedChecksum) {
         return FLASH_ENGINE_VERIFY;
     }
     const uint8_t footer[4] __attribute__((aligned(2))) = {0xca, 0xfe, 0xfe, 0xed};

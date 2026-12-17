@@ -83,7 +83,7 @@ static void Source(unsigned n) {
     Memory[0x1045] = 1;
     Memory[0x1047] = 0x2d;
     for(unsigned i = 0; i < n; ++i) {
-        Memory[0x8000 + i] = (i * 13 + 7) & 255;
+        Memory[0x8000 + i] = i ? ((i * 0x9e3779b1u) ^ (i * 0x9e3779b1u >> 13)) >> 16 : 7;
     }
     calls = changed = 0;
     limit = 0xffffffff;
@@ -94,7 +94,7 @@ int main(void) {
     AppletLayout l = Layout();
     ArchiveStore s;
     ArchiveRecord r;
-    unsigned n = 1001, total = n - 20 + 132 + 4 + 4;
+    unsigned n = 1001, total = n + 132 + 4 + 4;
     /* Interrupt after every programmed byte across data, metadata, footer and
      * both signature words. Reopening may expose the complete record only. */
     for(unsigned cut = 0; cut <= total; ++cut) {
@@ -128,7 +128,7 @@ int main(void) {
     memset(Memory + 0x8000, 'A', 512);
     assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd));
     assert(!ArchiveStoreBackup(&s, 0xa000, 0x1000, 0, 0, 0));
-    assert(ArchiveStoreFind(&s, 0, &r) && r.codec == ARCHIVE_HUFFMAN && r.stored == 97 &&
+    assert(ArchiveStoreFind(&s, 0, &r) && r.codec == ARCHIVE_DEFLATE && r.stored < 64 &&
            ArchiveRecordVerify(&r));
     unsigned compressedTotal = changed;
     for(unsigned cut = 0; cut <= compressedTotal; ++cut) {

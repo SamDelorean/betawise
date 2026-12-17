@@ -1,0 +1,168 @@
+/* Execute the production RAM worker with a cuttable NOR model under qemu-m68k.
+ * This test runs as a Linux process. It never accesses device hardware. */
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include "DwnWorker.c"
+
+enum { unit = 1024, scratch = 6 * unit, base = 0x408000 };
+
+static U* const f = (U*)base;
+static U original[scratch + unit], expected[scratch];
+static DwnRecord r;
+static D boundsAddr = 0x403a00;
+static int cut, ops;
+
+static D crc(const void* p, D n) {
+    Cache c;
+    init(&c);
+    return feed(&c, p, n, 0);
+}
+
+int32_t FlashWorker(FlashCommand* cmd) {
+    U *to = (U*)cmd->address, *from = (U*)cmd->source;
+    D n = cmd->length;
+    assert(to >= f && to + n <= f + sizeof original);
+    int torn = ++ops == cut;
+    if(cmd->operation == 2) {
+        assert(!((to - f) % unit) && n == unit);
+        memset(to, 255, torn ? n / 2 : n);
+    } else {
+        for(D i = 0; i < (torn ? n / 2 : n); i++) {
+            assert((to[i] & from[i]) == from[i]);
+            to[i] = from[i];
+        }
+    }
+    return torn;
+}
+
+static int boot(int where) {
+    ops = 0;
+    cut = where;
+    memset((void*)0x3d800, 0x55, 2048);
+    const DwnRecord* found = NULL;
+    for(D x = 0; x < sizeof original; x += 128) {
+        if(!memcmp(f + x, &r, sizeof r)) {
+            found = (const DwnRecord*)(f + x);
+        }
+    }
+    if(!found) {
+        assert(!memcmp(f, expected, scratch));
+        return 0;
+    }
+    for(unsigned j = 0; j < 2; j++) {
+        DwnPart* p = &r.part[j];
+        int ok = 0;
+        for(int k = 0; k < 3; k++) {
+            if(crc(f + p->source[k], p->length) == p->crc) {
+                ok = 1;
+            }
+        }
+        assert(ok);
+    }
+    int result = Resume(found, (D*)boundsAddr);
+    assert(!result || (cut > 0 && ops == cut));
+    if(!result) {
+        assert(!memcmp(f, expected, scratch));
+    }
+    return result;
+}
+
+static void layout(D gap, D q, int install) {
+    D p = q + gap;
+    D sizes[] = {gap, q, 1820, 140, 152, 1640};
+    memset(original, 255, sizeof original);
+    memset(expected, 255, sizeof expected);
+    D x = 0, y = 0;
+    for(unsigned i = 0; i < 6; i++) {
+        D len = sizes[i];
+        if(!len) {
+            continue;
+        }
+        U* h = original + x;
+        memset(h, 10 + i, len);
+        L(h) = MAGIC;
+        L(h + 4) = len;
+        L(h + 8) = 256;
+        L(h + 128) = 0;
+        B(h + 16) = i == 0 || i == 3 || i == 4 ? 254 : 255;
+        H(h + 20) = i == 2 ? DWN_ID : i == 3 ? 0xf100 : 100 + i;
+        if(i == 3) {
+            h[31] = 255;
+        }
+        L(h + len - 4) = FOOT;
+        if(i == 2) {
+            memset(h + 256, 255, 208);
+        }
+        if(install || (i != 0 && i != 4)) {
+            memcpy(expected + y, h, len);
+            y += len;
+        }
+        x += len;
+    }
+    r = (DwnRecord){
+        .magic = DWN_MAGIC, .oldEnd = x, .q = q, .n = y, .crc = crc(expected, y), .commit = 255};
+    U sample[4] = {expected[0], expected[1], expected[4096], expected[4097]};
+    r.sample = crc(sample, y > 4096 ? 4 : 2) & 32767;
+    for(int i = 0; i < 2; i++) {
+        r.sites[i] = ((i ? q : p) + 383) & ~127u;
+        r.sites[i + 2] = scratch + r.sites[i] % unit;
+    }
+    for(D i = 0, j = 0; i < 2 && j < 900; i++) {
+        D a = q + 464 + j, b = p + 464 + j, n = unit - a % unit;
+        if(n > 900 - j) {
+            n = 900 - j;
+        }
+        r.part[i] = (DwnPart){{b, a, scratch + a % unit}, crc(original + b, n), n};
+        j += n;
+    }
+    if(install) {
+        memset(original + x - 1640, 255, 4);
+        r.sample = DWN_INSTALL;
+    }
+    r.checksum = crc(&r, 74);
+    memcpy(original + r.sites[0], &r, 80);
+    memcpy(f, original, sizeof original);
+    boot(0);
+    int total = ops;
+    for(int i = 1; i <= total; i++) {
+        memcpy(f, original, sizeof original);
+        if(boot(i) && boot(2)) {
+            boot(0);
+        }
+        assert(!memcmp(f, expected, scratch));
+    }
+    printf("PASS gap=%u FM=%u, %d cut points plus recovery cuts\n", gap, q, total);
+}
+
+int main(void) {
+    assert(mmap((void*)0x30000, 0x10000, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) ==
+           (void*)0x30000);
+    assert(mmap((void*)0x400000, 0x10000, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) ==
+           (void*)0x400000);
+    DwnConfig* c = (DwnConfig*)(0x404000 - 96);
+    c->begin = L(boundsAddr) = base;
+    c->end = L(boundsAddr + 4) = base + sizeof original;
+    c->first = c->unit = unit;
+    c->ramEnd = 0x40000;
+    c->init = 0x31000;
+    c->checksum = crc(c, 60);
+    c->directory = 0x32000;
+    c->ids = 0x32100;
+    c->startup = 0x33000;
+    c->progress = 0x33100;
+    c->checksum = crc(c, 60);
+    layout(152, 0, 0);
+    layout(256, 512, 0);
+    layout(300, 1022, 0);
+    layout(1152, 384, 0);
+    layout(0, 750, 0);
+    H(c->init - 2) = 0xd89;
+    memset((void*)c->ids, 255, 64);
+    H(c->ids + 2) = 101;
+    H(c->ids + 4) = DWN_ID;
+    layout(0, 750, 1);
+    assert(H(c->ids + 6) == 105 && L(c->directory + 12) == base + r.n - 1640);
+    assert(L(c->startup - 8) == 0x3d800 - 3 * 256);
+}

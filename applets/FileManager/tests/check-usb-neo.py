@@ -394,7 +394,9 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
                 [
                     f"File RAM free: {capacity['ramFree']} / {capacity['ramTotal']}",
                     f"Applet flash free: {capacity['romFree']} / {capacity['romTotal']}",
-                    "Archive: not configured",
+                    # Raw, compressed and protected are live. Deleted and
+                    # damaged entries consume space but are not live records.
+                    "Archive: 3 files; shared flash",
                 ],
             )
             if access == 'w':
@@ -442,10 +444,10 @@ async def Main():
     parser.add_argument('--case', choices=['m-w', 'p-w', 'p-r'])
     args = parser.parse_args()
     subprocess.run(['make', '-C', str(ROOT/'os3k'), '-j2'], check=True)
-    subprocess.run(['make', '-C', str(HERE.parent), '-j2'], check=True)
+    subprocess.run(['make', '-C', str(HERE.parent), 'neo', '-j2'], check=True)
     nm = ROOT/'toolchain/build/install/bin/m68k-elf-nm'
     symbols = {}
-    for line in subprocess.check_output([str(nm), '-P', str(HERE.parent/'build/FileManager.elf')],
+    for line in subprocess.check_output([str(nm), '-P', str(HERE.parent/'build/neo/FileManager-Neo.elf')],
                                         text=True).splitlines():
         fields = line.split()
         if fields[0] in (
@@ -477,7 +479,7 @@ async def Main():
             "g_raw",
         ):
             symbols[fields[0]] = int(fields[2], 16)
-    imageData = (HERE.parent / "build/FileManager.OS3KApp").read_bytes()
+    imageData = (HERE.parent / "build/neo/FileManager-Neo.OS3KApp").read_bytes()
     with (contextlib.nullcontext(str(args.output.resolve())) if args.output else
           tempfile.TemporaryDirectory(prefix='file-manager-usb-neo-')) as tmp:
         Path(tmp).mkdir(parents=True, exist_ok=True)

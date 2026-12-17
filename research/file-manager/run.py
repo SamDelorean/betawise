@@ -28,9 +28,9 @@ nvram.mkdir(parents=True)
 script = OUT / 'probe.lua'
 script.write_text((ROOT / 'tests/mame/asma3k/asma3k.lua').read_text() + (HERE / 'probe.lua').read_text())
 with (OUT / 'mame.log').open('w') as log:
-    result = subprocess.run([str(ROOT.parent / 'mame/mame'), 'asma3k', '-rompath', str(roms),
+    result = subprocess.run([str(ROOT.parent / 'mame/mame'), 'asma3k', '-noreadconfig', '-rompath', str(roms),
         '-nvram_directory', str(OUT / 'nvram'), '-snapshot_directory', str(OUT / 'snap'),
-        '-applet', str(ROOT / 'applets/FileManager/build/FileManager.OS3KApp'),
+        '-applet', str(ROOT / 'applets/FileManager/build/as3000/FileManager-AS3000.OS3KApp'),
         '-video', 'none', '-sound', 'none', '-nothrottle', '-seconds_to_run', '40',
         '-autoboot_delay', '0', '-autoboot_script', str(script)], cwd=OUT,
         env={**os.environ, 'SDL_VIDEODRIVER':'dummy'}, stdout=log, stderr=subprocess.STDOUT)

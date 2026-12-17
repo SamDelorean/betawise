@@ -26,6 +26,7 @@ local function Launch()
     if launched then
         return
     end
+    SupplyBattery()
     launched = true
     local f = assert(io.open(driver, "rb"))
     local b = f:read("*a")
@@ -111,8 +112,8 @@ taps[#taps + 1] = mem:install_write_tap(0x1f280, 0x1f283, "installer-result", fu
         machine:exit()
         return
     end
-    if expectedCheck == 5 and mem:read_u32(0x1f298) ~= 0xfffffffe then
-        Save("failure", "conflict did not return BITS")
+    if expectedCheck == 5 and mem:read_u32(0x1f298) ~= expectedStatus then
+        Save("failure", "unexpected status " .. string.format("%08x",mem:read_u32(0x1f298)))
         machine:exit()
         return
     end
@@ -130,7 +131,11 @@ emu.register_frame_done(function()
         -- Reenter the actual SmallROM handoff stub; it must run the installed
         -- bootstrap and the vendor warm path without initializing file RAM.
         local hook = mem:read_u32(0x1f28c)
-        cpu.state.PC.value = hook - 2
+        mem:write_u16(0x1f100, 0x2e7c)
+        mem:write_u32(0x1f102, flashEnd == 0x500000 and 0x3fff0 or 0x7fff0)
+        mem:write_u16(0x1f106, 0x4ef9)
+        mem:write_u32(0x1f108, hook - 2)
+        cpu.state.PC.value = 0x1f100
     elseif restarting and cpu.state.PC.value == idle then
         if fault then
             Save("failure", fault)
@@ -146,12 +151,14 @@ end)
 """
 
 
-def Execute(run, c, binary, nor, before, expectedCheck=0):
+def Execute(run, c, binary, nor, before, expectedCheck=0, status=-2, low=None):
     script = run / "probe.lua"
     lua = script.read_text()
-    lua = engine.fixture.InsertProbe(lua, PROBE, "OnRegistered = Launch")
+    lua = engine.fixture.InsertProbe(lua, PROBE, "OnRegistered = Launch", battery=True)
     lua = (
-        "local expectedCheck="
+        f"local expectedStatus={status & 0xFFFFFFFF}\n"
+        + (f"local lowFrom={low}\n" if low is not None else "")
+        + "local expectedCheck="
         + str(expectedCheck)
         + "\nlocal driver="
         + json.dumps(str(binary))
@@ -176,7 +183,10 @@ def Execute(run, c, binary, nor, before, expectedCheck=0):
         else (run / "mame.log").read_text()[-3000:]
     )
     after = nor.read_bytes()
-    if expectedCheck:
+    if low == 1:
+        patch = c["patch"] - 0x400000
+        assert after[patch : patch + 4] == before[patch : patch + 4]
+    elif expectedCheck:
         assert after == before, "refusal changed NOR"
     else:
         smallEnd = 0x406000 if c["driver"] != "asma3k" else 0x404000

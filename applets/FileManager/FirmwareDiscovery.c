@@ -144,15 +144,6 @@ static bool FindStartupState(FirmwareLayout* firmware) {
            VerifyNativeCaches(firmware);
 }
 
-static unsigned CountSetBits(uint32_t value) {
-    unsigned n = 0;
-    while(value) {
-        n += value & 1;
-        value >>= 1;
-    }
-    return n;
-}
-
 bool FirmwareDiscover(const FlashDevice* device, uint32_t directory, FirmwareLayout* out) {
     if(!device || !out || FlashEngineValidate(device) || !IsRamTable(directory, device->ramEnd)) {
         return false;
@@ -203,10 +194,10 @@ bool FirmwareDiscover(const FlashDevice* device, uint32_t directory, FirmwareLay
         return false;
     }
     BootstrapTrailer receipt;
-    RecoveryBootstrapConfig config;
+    DwnConfig config;
     bool pending = BootstrapReceipt(firmware.smallEnd, &receipt);
     bool installed = BootstrapInstalled(firmware.smallEnd, end, device->ramEnd, &receipt, &config);
-    unsigned hooks = 0, best = 33;
+    unsigned hooks = 0;
     for(uint32_t address = device->base; address + 8 <= firmware.smallEnd; address += 2) {
         if(Read16(address) != 0x4eb9 || Read16(address + 6) != 0x4e75) {
             continue;
@@ -229,33 +220,23 @@ bool FirmwareDiscover(const FlashDevice* device, uint32_t directory, FirmwareLay
             continue;
         }
         ++hooks;
-        for(uint32_t jump = firmware.smallEnd - 0x100; jump + 70 + 32 <= firmware.smallEnd;
-            jump += 2) {
-            if((target & jump) != jump || jump < device->base + 0x502) {
-                continue;
-            }
-            uint32_t entry = jump - 0x502;
-            if(pending) {
-                if(entry != receipt.entry || jump != receipt.trampoline) {
-                    continue;
-                }
-            } else if(!IsErased(entry, firmware.smallEnd - 32)) {
-                continue;
-            }
-            /* A torn identification trailer is retried only while its entire
-             * code window remains erased. The installer checks every desired
-             * trailer bit before programming any additional byte. */
-            unsigned bits = CountSetBits(target ^ jump);
-            if(bits < best || (bits == best && jump > firmware.trampoline)) {
-                best = bits;
-                firmware.original = target;
-                firmware.hookOperand = address + 2;
-                firmware.trampoline = jump;
-                firmware.bootstrap = entry;
-            }
+        uint32_t jump = firmware.smallEnd - 104;
+        if((target & jump) != jump || jump < device->base + BOOTSTRAP_DISTANCE(device->ramEnd)) {
+            return false;
         }
+        uint32_t entry = jump - BOOTSTRAP_DISTANCE(device->ramEnd);
+        /* A partial receipt is retriable only before writing any code. The
+         * installer checks that every remaining transition is one-way. */
+        if(pending ? (entry != receipt.entry || jump != receipt.trampoline)
+                   : !IsErased(entry, firmware.smallEnd - 32)) {
+            return false;
+        }
+        firmware.original = target;
+        firmware.hookOperand = address + 2;
+        firmware.trampoline = jump;
+        firmware.bootstrap = entry;
     }
-    if(hooks != 1 || best == 33) {
+    if(hooks != 1) {
         return false;
     }
     *out = firmware;

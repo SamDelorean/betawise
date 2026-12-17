@@ -14,16 +14,15 @@ python3 applets/FileManager/tests/applet-install/check-usb.py
 ```
 
 The first two commands are part of `make check`. They exercise the actual MTP
-parser, installer, walker and sector planner with a synthetic native allocator
-and independent activation interpreter. Refusals cover bad size, ID, version,
+parser, installer and walker with a synthetic native allocator. They simulate
+the catalog update at the USB boundary. Refusals cover bad size, ID, version,
 initial-file requests, alignment, callback/resource/footer, RAM/slot/full limits,
 missing self-upgrade contract, partial uploads and failed flash writes. Further
 writes after failure are rejected. Split magic across two sectors, three-sector
 replacement, alternate footer and payloads larger than free RAM are covered.
 
 `run.py` uses real native firmware file operations, the RAM flash worker,
-production journal publisher, installed immutable bootstrap and replaceable
-capsule. Append/grow/shrink/boundary cases run on AS3000 and Neo 3.15. Append
+Dwn4 publisher, installed bootstrap and embedded RAM worker. Append/grow/shrink/boundary cases run on AS3000 and Neo 3.15. Append
 images are 240 KiB / 1 MiB, larger than available file RAM. A newly added SDK
 applet must receive ordinary INIT with a separate, valid A5 allocation. Checks
 also cover the repaired file/A5 boundary, changed RAM requests, native current
@@ -31,9 +30,8 @@ files/passwords/positions, old archive versions, bound clipboard cleanup and
 whole-NOR equality outside explicitly owned writes. The added SDK child must
 create/write a file in its own native folder without damaging existing files.
 
-`--all-cuts` stops on executed flash commands at receipt body/magic, image
-header/body/footer, plan body/capsule/commit, scratch erase/data, prepared,
-target erase/data, applied, done, handoff and final retirement. Uncommitted
+`--all-cuts` stops on executed flash commands during upload, descriptor
+publication, signature activation, scratch programming and target rewrite. Uncommitted
 uploads must remain invisible and boot without further NOR writes. Committed
 plans must resume to the same complete NOR as an uninterrupted activation.
 A cut after image verification may already have snapshotted current lengths;
@@ -44,7 +42,7 @@ partial uploads must retain the earlier saved extents. Select cases with
 foreground keys and D11/ISP1763 packets through the production FileManager,
 including cancel with live whole-NOR comparison, setup, hidden/visible volumes,
 self-upgrade, a new applet, complete success response consumption, native restart,
-plan retirement, callback/controller reacquisition and exact installed readback.
+descriptor retirement, callback/controller reacquisition and exact installed readback.
 Neo notices use independently authored native-font bitmaps, stable controller
 RAM and explicit cursor-state checks; no screenshot inference is used.
 

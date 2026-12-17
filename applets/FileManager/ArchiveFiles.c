@@ -148,28 +148,9 @@ int32_t ArchiveFileRestore(ArchiveStore* store, uint32_t address, uint16_t repla
     }
     target->data_address_mirror = target->length_mirror = 0;
     target->capacity_mirror = target->position_mirror = 0;
-    ArchiveDecoder decoder;
-    if(!ArchiveDecodeBegin(&decoder, &record)) {
+    if(!ArchiveDecode(&record, (uint8_t*)(uintptr_t)target->data_address, progress, context)) {
         status = ARCHIVE_RECORD_INVALID;
         goto Finish;
-    }
-    uint8_t buffer[256] __attribute__((aligned(2)));
-    for(uint32_t offset = 0; offset < record.extent;) {
-        uint32_t count = record.extent - offset;
-        if(count > sizeof buffer) {
-            count = sizeof buffer;
-        }
-        if(!ArchiveDecodeRead(&decoder, buffer, count)) {
-            status = ARCHIVE_RECORD_INVALID;
-            goto Finish;
-        }
-        for(unsigned i = 0; i < count; ++i) {
-            ((volatile uint8_t*)(uintptr_t)target->data_address)[offset + i] = buffer[i];
-        }
-        offset += count;
-        if(progress) {
-            progress(offset, record.extent, context);
-        }
     }
     if(ArchiveMemoryCRC(target->data_address, record.extent) != record.checksum) {
         status = FLASH_ENGINE_VERIFY;

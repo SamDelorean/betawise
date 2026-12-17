@@ -197,8 +197,10 @@ def Command(run, c, mame):
     ]
 
 
-def InsertProbe(script, probe, callbacks=""):
+def InsertProbe(script, probe, callbacks="", battery=False):
     """Keep local probe state in scope without matching Lua formatting."""
     marker = "-- INSERT NATIVE PROBE"
     assert script.count(marker) == 1
+    if battery:
+        probe = (HERE / "Battery.lua").read_text() + "\n" + probe
     return script.replace(marker, f"{probe}\n{callbacks}\n")

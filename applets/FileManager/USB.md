@@ -39,11 +39,18 @@ FileManager from inside an already-running stock keyboard USB loop.
 Unsupported hardware retains local browsing rather than showing a modal error
 on every focus.
 
+The private SDK helpers in [os3k_rom_internal.h](../../os3k/os3k_rom_internal.h)
+expose checked dispatcher, entry point and file-global discovery.
 The applet follows CPU vector 10 at 0x28, validates the A-line dispatcher
 and reads the table address from its LEA. It checks the directory returned
 by AppletFindById (143), the two folder operands and record stride in
 FileFindByTag (126), and the clipboard operand in FileGetFreeSpace (107).
 The file initializer, heap accounting and applet validator must agree.
+The clipboard slot points to a native file record. USB excludes that
+record and its reserved ID. Recovery checks the record and clears its
+stale mirror pointers when restarting applets. FileBindState returns
+a backing buffer and overwrites the four bindings, including when the
+caller passes null pointers. It cannot safely stand in for this lookup.
 Only the test harness uses firmware hashes to identify its inputs.
 
 Controller takeover also requires agreement between the IRQ5 wrapper and
@@ -67,10 +74,12 @@ ISP1161 or ISP1763 have native USB transfer tests.
 | Neo 3.15 US | Pass | ISP1161 or ISP1763 | Pass |
 
 The SC package from the Finnish installer boots through 5FFF98 in its
-third segment. That live address is inside the native applet range.
-The [2005 SmallROM with US 3.15](../../research/flash-b3/mixed-neo.md)
-has a protected final sector on the 2 MiB Neo. Discovery checks the
-third System descriptor and matching internal entry before accepting it.
+third segment. That address lies inside the 4 MiB applet range. The
+supplied SmallROM on 2 MiB hardware ends the range at 5F0000 instead.
+SmallROM uses the compatibility block before reaching the boot hook.
+The external entry is accepted only on 2 MiB layouts with a matching
+internal entry and a protected last sector. See the [2005 SmallROM
+checks](../../research/flash-b3/mixed-neo.md) for the verified US 3.15 case.
 Recognition of native structures alone does not qualify UI services,
 physical flash or an arbitrary firmware revision. See the
 [Neo integration notes](../../research/usb/file-manager-neo.md).

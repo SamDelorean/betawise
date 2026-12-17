@@ -22,8 +22,8 @@ static uint8_t g_header[SCANNER_PREFIX_BYTES] __attribute__((aligned(2)));
 static uint16_t g_appletId;
 static int32_t g_lastError;
 
-/* FMI1 marks compatible self-upgrades. It does not authenticate an image. */
-static const uint8_t g_upgradeContract[16] = {0x46, 0x4d, 0x49, 0x31, 0x5e, 0xc3, 0x71, 0xa9,
+/* FMI4 marks compatible self-upgrades. It does not authenticate an image. */
+static const uint8_t g_upgradeContract[16] = {0x46, 0x4d, 0x49, 0x34, 0x5e, 0xc3, 0x71, 0xa9,
                                               0x27, 0xd4, 0x62, 0x0b, 0x8f, 0xb5, 0x3a, 0x90};
 
 static uint32_t ReadHeader32(const uint8_t* bytes) {
@@ -96,7 +96,7 @@ int32_t AppletInstallEnable(bool enable) {
     if(!enable) {
         return 0;
     }
-    if(ArchiveCRC(g_upgradeContract, sizeof g_upgradeContract) != 0x13f6fca1u) {
+    if(ArchiveCRC(g_upgradeContract, sizeof g_upgradeContract) != 0xed94fb2u) {
         return APPLET_INSTALL_INVALID;
     }
     int32_t status = ArchiveServiceInspect(&g_installService);
@@ -111,7 +111,11 @@ static bool IsPrivateId(uint16_t id) {
     return id >= 0xf100 && id <= 0xf1ff;
 }
 
-static bool ReadLiveCatalog(RecoveryCatalog* catalog, uint32_t* count) {
+typedef struct {
+    uint32_t address, id, ram, flags;
+} LiveApplet;
+
+static bool ReadLiveCatalog(LiveApplet* catalog, uint32_t* count) {
     *count = 0;
     bool hole = false;
     for(unsigned i = 1; i < 32; ++i) {
@@ -125,9 +129,8 @@ static bool ReadLiveCatalog(RecoveryCatalog* catalog, uint32_t* count) {
            Read32(headerAddress) != NATIVE_APPLET_MAGIC) {
             return false;
         }
-        RecoveryCatalog entry = {headerAddress, Read16(headerAddress + 20),
-                                 Read32(headerAddress + 8),
-                                 Read32(headerAddress + APPLET_FLAGS_OFFSET)};
+        LiveApplet entry = {headerAddress, Read16(headerAddress + 20), Read32(headerAddress + 8),
+                            Read32(headerAddress + APPLET_FLAGS_OFFSET)};
         if(!entry.id || IsPrivateId(entry.id) || (entry.flags >> 24) != 255) {
             return false;
         }
@@ -311,7 +314,7 @@ static int32_t ValidateHeader(void) {
         ((resource & 1) || resource < SCANNER_PREFIX_BYTES || resource >= g_expectedBytes - 4))) {
         return APPLET_INSTALL_INVALID;
     }
-    RecoveryCatalog catalog[31];
+    LiveApplet catalog[31];
     uint32_t count;
     if(!ReadLiveCatalog(catalog, &count)) {
         return ARCHIVE_STORE_CORRUPT;
@@ -331,9 +334,7 @@ static int32_t ValidateHeader(void) {
        (ram > oldRam && ram - oldRam > FileGetFreeSpace())) {
         return APPLET_INSTALL_RAM;
     }
-    return ArchiveJournalIntentKind(&g_installService, g_destination, g_expectedBytes,
-                                    ArchiveCRC(g_header, sizeof g_header), 0, ARCHIVE_APPLET_KIND,
-                                    g_appletId, NULL, NULL);
+    return 0;
 }
 
 static int32_t ProgramUploadBytes(uint32_t address, const uint8_t* bytes, uint32_t count) {
@@ -383,203 +384,6 @@ int32_t AppletInstallWrite(const uint8_t* bytes, uint32_t count) {
         g_receivedBytes += count;
     }
     return 0;
-}
-
-typedef struct {
-    RecoveryImage image;
-    RecoveryExtra extra;
-    RecoveryCatalog catalog[31];
-    RecoveryStep steps[3];
-    RecoveryPart parts[9];
-    uint32_t bank, literalOffset, literals[2];
-} Activation;
-
-static uint8_t DesiredByte(uint32_t address) {
-    if(address >= g_destination && address < g_destination + 4) {
-        return g_header[address - g_destination];
-    }
-    if(g_previousHeader && address == g_previousHeader + APPLET_FLAGS_OFFSET) {
-        return 0xfe;
-    }
-    return UsbFilesMemoryByte(address);
-}
-
-static bool AddTarget(Activation* activation, uint32_t address) {
-    FlashSector sector;
-    if(FlashEngineSector(&g_installService.identity.device, address, &sector) ||
-       sector.begin < g_installService.store.layout.begin ||
-       sector.end > g_installService.store.limit) {
-        return false;
-    }
-    for(unsigned i = 0; i < activation->image.stepCount; ++i) {
-        if(activation->steps[i].target == sector.begin) {
-            return true;
-        }
-    }
-    if(activation->image.stepCount == 3) {
-        return false;
-    }
-    unsigned i = activation->image.stepCount++;
-    while(i && activation->steps[i - 1].target > sector.begin) {
-        activation->steps[i] = activation->steps[i - 1];
-        --i;
-    }
-    activation->steps[i] = (RecoveryStep){.target = sector.begin,
-                                          .length = sector.end - sector.begin,
-                                          .prepared = 0xffffffff,
-                                          .applied = 0xffffffff};
-    return true;
-}
-
-static bool AddPart(Activation* activation, uint32_t source, uint32_t offset, uint32_t length) {
-    if(!length) {
-        return true;
-    }
-    if(activation->image.partCount == 9) {
-        return false;
-    }
-    activation->parts[activation->image.partCount++] = (RecoveryPart){source, offset, length};
-    return true;
-}
-
-static bool EmitInstallPlan(void* context, const RecoveryImage* image, JournalSink sink,
-                            void* output) {
-    Activation* activation = context;
-    uint32_t count;
-    return ArchiveJournalWords(image, sizeof *image, sink, output) &&
-           ArchiveJournalWords(activation->steps, image->stepCount * sizeof(RecoveryStep), sink,
-                               output) &&
-           ArchiveJournalWords(activation->parts, image->partCount * sizeof(RecoveryPart), sink,
-                               output) &&
-           ArchiveJournalWords(activation->catalog, image->catalogCount * sizeof(RecoveryCatalog),
-                               sink, output) &&
-           ArchiveJournalWords(&activation->extra, sizeof activation->extra, sink, output) &&
-           CompactionMirrors(&g_installService, activation->extra.metadataEnd, sink, output,
-                             &count) &&
-           count == activation->extra.mirrorCount &&
-           ArchiveJournalWords(activation->literals, sizeof activation->literals, sink, output);
-}
-
-static __attribute__((noinline)) int32_t PublishInstallPlan(void) {
-    Activation activation = {0};
-    ArchiveJournalBase(&g_installService, &activation.image, &activation.extra);
-    const RecoveryImage* old;
-    int32_t status = ArchiveJournalCurrent(&g_installService, &old);
-    if(status) {
-        return status;
-    }
-    activation.bank = old && (uintptr_t)old == g_installService.workspace.bank1 + 0x88
-                          ? g_installService.workspace.bank0
-                          : g_installService.workspace.bank1;
-    if(!ReadLiveCatalog(activation.catalog, &activation.image.catalogCount)) {
-        return ARCHIVE_STORE_CORRUPT;
-    }
-    unsigned slot = activation.image.catalogCount;
-    for(unsigned i = 0; i < activation.image.catalogCount; ++i) {
-        if(activation.catalog[i].id == g_appletId) {
-            slot = i;
-            break;
-        }
-    }
-    if(slot == activation.image.catalogCount) {
-        if(slot == 31) {
-            return APPLET_INSTALL_SLOTS;
-        }
-        ++activation.image.catalogCount;
-    }
-    activation.catalog[slot] =
-        (RecoveryCatalog){g_destination, g_appletId, ReadHeader32(g_header + 8),
-                          ReadHeader32(g_header + APPLET_FLAGS_OFFSET)};
-    if(!AddTarget(&activation, g_destination) || !AddTarget(&activation, g_destination + 3) ||
-       (g_previousHeader && !AddTarget(&activation, g_previousHeader + APPLET_FLAGS_OFFSET))) {
-        return APPLET_INSTALL_INVALID;
-    }
-    activation.image.partOffset =
-        activation.image.stepOffset + activation.image.stepCount * sizeof(RecoveryStep);
-    /* Count parts first; source addresses for literals are filled below. */
-    for(unsigned i = 0; i < activation.image.stepCount; ++i) {
-        RecoveryStep* step = &activation.steps[i];
-        step->first = activation.image.partCount;
-        uint32_t cursor = step->target, end = cursor + step->length, crc = 0xffffffff;
-        for(uint32_t byteAddress = cursor; byteAddress < end; ++byteAddress) {
-            crc = ArchiveCRCByte(crc, DesiredByte(byteAddress));
-        }
-        step->checksum = ~crc;
-        while(cursor < end) {
-            uint32_t partLength = end - cursor, source = cursor;
-            if(cursor >= g_destination && cursor < g_destination + 4) {
-                partLength = g_destination + 4 - cursor;
-                if(partLength > end - cursor) {
-                    partLength = end - cursor;
-                }
-                source = cursor - g_destination;
-            } else if(g_previousHeader && cursor == g_previousHeader + APPLET_FLAGS_OFFSET) {
-                partLength = 1;
-                source = 4;
-            } else {
-                if(cursor < g_destination && g_destination < end) {
-                    partLength = g_destination - cursor;
-                }
-                if(g_previousHeader && cursor < g_previousHeader + APPLET_FLAGS_OFFSET &&
-                   g_previousHeader + APPLET_FLAGS_OFFSET < cursor + partLength) {
-                    partLength = g_previousHeader + APPLET_FLAGS_OFFSET - cursor;
-                }
-            }
-            if(!AddPart(&activation, source, cursor - step->target, partLength)) {
-                return APPLET_INSTALL_INVALID;
-            }
-            cursor += partLength;
-        }
-        step->count = activation.image.partCount - step->first;
-    }
-    activation.image.catalogOffset =
-        activation.image.partOffset + activation.image.partCount * sizeof(RecoveryPart);
-    activation.extra.mirrorOffset = activation.image.catalogOffset +
-                                    activation.image.catalogCount * sizeof(RecoveryCatalog) +
-                                    sizeof(RecoveryExtra);
-    if(!CompactionMirrors(&g_installService, activation.extra.metadataEnd, NULL, NULL,
-                          &activation.extra.mirrorCount) ||
-       activation.extra.mirrorCount > 4096) {
-        return COMPACTION_LIMIT;
-    }
-    activation.literalOffset =
-        activation.extra.mirrorOffset + activation.extra.mirrorCount * sizeof(RecoveryMirror);
-    activation.extra.bytes = sizeof activation.extra +
-                             activation.extra.mirrorCount * sizeof(RecoveryMirror) +
-                             sizeof activation.literals;
-    activation.image.bytes = activation.literalOffset + sizeof activation.literals;
-    activation.image.capsuleOffset = activation.image.bytes;
-    activation.literals[0] = NATIVE_APPLET_MAGIC;
-    activation.literals[1] = REMOVED_FLAGS_WORD;
-    for(unsigned i = 0; i < activation.image.partCount; ++i) {
-        if(activation.parts[i].source < 8) {
-            activation.parts[i].source += activation.bank + 0x88 + activation.literalOffset;
-        }
-    }
-    activation.extra.action = RECOVERY_ACTION_INSTALL;
-    activation.extra.owner = g_appletId;
-    activation.extra.file = g_installService.firmware.ramIds;
-    activation.extra.extent = g_expectedBytes;
-    activation.extra.checksum = ~g_inputCrc;
-    uint32_t used, limit, heapSlot;
-    if(!UsbFilesRamTail(&used, &limit, &heapSlot)) {
-        return APPLET_INSTALL_RAM;
-    }
-    uint32_t heap = g_installService.store.layout.ramTop;
-    for(unsigned i = 0; i < activation.image.catalogCount; ++i) {
-        if(activation.catalog[i].ram > heap - g_installService.store.layout.ramBase) {
-            return APPLET_INSTALL_RAM;
-        }
-        heap -= activation.catalog[i].ram;
-    }
-    if(heap < used || heapSlot != g_installService.firmware.ramStartup - 8) {
-        return APPLET_INSTALL_RAM;
-    }
-    activation.extra.semantic = heap;
-    activation.extra.serial = g_destination;
-    activation.image.previousStartup = FILE_MANAGER_APPLET_ID;
-    return ArchiveJournalPublish(&g_installService, &activation.image, EmitInstallPlan, &activation,
-                                 NULL, NULL);
 }
 
 int32_t AppletInstallFinish(void) {
@@ -632,40 +436,14 @@ int32_t AppletInstallFinish(void) {
     if(FileSetCurrentLength(FILE_LENGTH_SNAPSHOT_ALL) < 0 || !HasRoomForAppletRam(newRam, oldRam)) {
         return FailUpload(APPLET_INSTALL_RAM);
     }
-    int32_t status = PublishInstallPlan();
+    int32_t status =
+        DwnInstall(&g_installService, g_destination, g_previousHeader, g_expectedBytes);
     if(status) {
         return FailUpload(status);
     }
     g_receiving = false;
     g_pending = true;
     return 0;
-}
-
-int32_t AppletInstallRecover(void) {
-    ArchiveService service;
-    int32_t status = ArchiveServiceInspect(&service);
-    if(status && status != ARCHIVE_JOURNAL_PENDING) {
-        return 0;
-    }
-    const RecoveryImage* image;
-    status = ArchiveJournalCurrent(&service, &image);
-    if(status || !image) {
-        return status;
-    }
-    const RecoveryExtra* extra = ArchiveJournalExtra(image);
-    if(image->done || image->handoff == 0xffffffffu) {
-        CompactionStart(&service);
-    }
-    if(!extra || extra->action != RECOVERY_ACTION_INSTALL || image->handoff != RECOVERY_ACK) {
-        return 0;
-    }
-    if(Read32(extra->serial) != NATIVE_APPLET_MAGIC || Read32(extra->serial + 4) != extra->extent ||
-       Read16(extra->serial + 20) != extra->owner ||
-       ArchiveMemoryCRC(extra->serial, extra->extent) != extra->checksum) {
-        return FLASH_ENGINE_VERIFY;
-    }
-    status = CompactionFinish(&service, image);
-    return status ? status : 1;
 }
 
 void AppletInstallRestart(void) {

@@ -1,4 +1,6 @@
+#include "Platform.h"
 #include "UsbLayout.h"
+#include "os3k_rom_internal.h"
 #include "UsbFiles.h"
 
 /* Every instruction and operand below is word aligned. */
@@ -15,33 +17,6 @@ static uint32_t Long(uint32_t a) {
 
 static bool Code(uint32_t p, uint32_t begin, uint32_t end, unsigned bytes) {
     return !(p & 1) && p >= begin && p < end && bytes <= end - p;
-}
-
-/* Vector 10 is architectural. Verify both observed dispatcher masks and
- * follow the same table as the live A-line calls. Never execute a candidate. */
-static uint32_t FileFolders(uint32_t begin, uint32_t end, uint32_t directory) {
-    uint32_t h = Long(10 * 4);
-    if(!Code(h, begin, end, 26) || Long(h) != 0x206f0002 || Long(h + 4) != 0x30100280 ||
-       (Long(h + 8) & ~0x400u) != 0x3fc || Word(h + 12) != 0x41f9 ||
-       Long(h + 18) != 0xd1c05c8f || Long(h + 22) != 0x20504ed0)
-        return 0;
-    uint32_t table = Long(h + 14);
-    if(!Code(table, begin, end, 144 * 4)) return 0;
-    uint32_t find = Long(table + 143 * 4); /* AppletFindById */
-    uint32_t tag = Long(table + 126 * 4);  /* FileFindByTag */
-    uint32_t freeSpace = Long(table + 107 * 4); /* FileGetFreeSpace */
-    if(!Code(find, begin, end, 10) || Long(find) != 0x2f077e00 ||
-       Word(find + 4) != 0x227c || Long(find + 6) != directory ||
-       !Code(tag, begin, end, 54) || Long(tag) != 0x48e70310 ||
-       Word(tag + 4) != 0x2039 || Long(tag + 10) != 0xe7880680 ||
-       Long(tag + 18) != 0x20402250 || Word(tag + 22) != 0x2039 ||
-       Long(tag + 24) != Long(tag + 6) || Long(tag + 28) != 0xe7880680 ||
-       Long(tag + 32) != Long(tag + 14) || Long(tag + 40) != 0x1e280004 ||
-       Long(tag + 46) != 0xe788d087 || Long(tag + 50) != 0xe788d089 ||
-       !Code(freeSpace, begin, end, 10) || Long(freeSpace) != 0x48e70f38 ||
-       Word(freeSpace + 4) != 0x247c || Long(freeSpace + 6) != Long(tag + 14) + 0x2508)
-        return 0;
-    return Long(tag + 14);
 }
 
 /* Verify the callback's two native backend calls and derive the board byte. */
@@ -77,8 +52,8 @@ static uint32_t RegisteredSlot(uint32_t p, uint32_t begin, uint32_t end) {
 bool UsbLayoutDiscover(uint32_t hardware, uint32_t directory, UsbLayout* out) {
     if(!out) return false;
     *out = (UsbLayout){0};
-    bool neo = hardware == 2;
-    if((hardware != 1 && !neo) || directory < 0x400 || (directory & 1) ||
+    bool neo = FM_HARDWARE ? FM_HARDWARE == 2 : hardware == 2;
+    if(!FM_SUPPORTS(hardware) || directory < 0x400 || (directory & 1) ||
        directory > (neo ? 0x80000 : 0x40000) - 128)
         return false;
 
@@ -104,9 +79,12 @@ bool UsbLayoutDiscover(uint32_t hardware, uint32_t directory, UsbLayout* out) {
        (layout.begin < end && layout.end > begin) || (!neo && layout.end > limit))
         return false;
 
-    uint32_t folders = FileFolders(begin, end, directory);
-    if(!folders || (folders & 1) || folders < directory + 128 || folders > layout.ramBase)
+    OS3K_RomTable table;
+    OS3K_FileGlobals files;
+    if(!_OS3K_RomDispatch(begin, end, &table) ||
+       !_OS3K_FileGlobals(&table, layout.ramBase, &files) || files.directory != directory)
         return false;
+    uint32_t folders = files.folders;
     uint32_t first = 0, heap = 0, callback = 0, board = 0, slot = 0, registered = 0;
     unsigned wrappers = 0, registrations = 0;
     for(uint32_t a = begin; a + 32 <= end; a += 2) {
@@ -119,7 +97,7 @@ bool UsbLayoutDiscover(uint32_t hardware, uint32_t directory, UsbLayout* out) {
                 uint32_t p = a + 202;
                 if(Word(p) != 0x23cc) p += 2;
                 if(Word(p) != 0x23cc || Long(p + 2) != first + 0x2404 ||
-                   Word(p + 6) != 0x23cc || Long(p + 8) != first + 0x2408 ||
+                   Word(p + 6) != 0x23cc || Long(p + 8) != files.clipboardSlot ||
                    Word(p + 12) != 0x42b9 || Long(p + 14) != first + 0x2400)
                     return false;
             }
@@ -160,6 +138,7 @@ bool UsbLayoutDiscover(uint32_t hardware, uint32_t directory, UsbLayout* out) {
     bool controller = wrappers == 1 && registrations == 1 && registered == slot &&
                       !(slot & 1) && slot >= heap + 4 && slot <= layout.ramBase - 4 &&
                       (!neo || board);
-    *out = (UsbLayout){layout, directory, folders, begin, end, callback, slot, board, controller};
+    *out = (UsbLayout){layout, directory, folders, begin, end, callback, slot, board,
+                       files.clipboardSlot, controller};
     return true;
 }

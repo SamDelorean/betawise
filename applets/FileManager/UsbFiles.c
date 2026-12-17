@@ -14,7 +14,7 @@ static bool HeaderMapped(uint32_t a) {
 }
 #define FIRST_FILE (FOLDERS + 256)
 #define LAST_FILE (FIRST_FILE + 0x2404)
-#define CLIPBOARD (FIRST_FILE + 0x2408)
+#define CLIPBOARD g_layout.clipboardSlot
 #define HEAP_END (FIRST_FILE + 0x250c)
 #define STRIDE 0x48u
 #ifndef ASFS_HOST

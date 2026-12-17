@@ -45,8 +45,7 @@ def Execute(
         reserve=ramEnd - 0x2800,
         ramEnd=ramEnd,
         flashEnd=0x400000 + c["size"],
-        bank0=c["journal"] - (0x10000 if neo else 0x20000),
-        bank1=c["journal"],
+        poolBegin=c["target"],
         scratch=c["scratch"],
         unit=0x10000 if neo else 0x20000,
         cutName=cutName,
@@ -70,7 +69,9 @@ RegistrationReady = function()
     return false
 end
 """
-    lua = archive.fixture.InsertProbe(lua, (HERE / "Probe.lua").read_text(), callbacks)
+    lua = archive.fixture.InsertProbe(
+        lua, (HERE / "Probe.lua").read_text(), callbacks, battery=True
+    )
     (folder / "probe.lua").write_text(
         "".join(
             "local " + k + "=" + ("{}" if v == [] else json.dumps(v)) + "\n"
@@ -115,12 +116,12 @@ def Main():
     ) as temporary:
         root = Path(temporary)
         root.mkdir(parents=True, exist_ok=True)
-        variants = {}
-        for padding in [2, 16384, 32768]:
-            build = root / str(padding)
-            build.mkdir()
-            variants[padding] = archive.Build(build, padding)
         for model in [args.model] if args.model else ["as3000", "neo"]:
+            variants = {}
+            for padding in [2, 16384, 32768]:
+                build = root / (model + "-" + str(padding))
+                build.mkdir()
+                variants[padding] = archive.Build(build, padding, platform=model)
             for case in [args.case] if args.case else ["append", "grow", "shrink", "boundary"]:
                 folder = root / (model + "-" + case)
                 old = variants[16384 if case == "shrink" else 2]
@@ -159,14 +160,6 @@ def Main():
                 shutil.copytree(folder / "nvram", committed)
                 if case == "boundary":
                     assert (0x400000 + cursor) & 0xFFFF == 0xFFFE
-                    assert (
-                        struct.unpack_from(
-                            ">I",
-                            uploaded,
-                            c["journal"] - 0x400000 + 0x88 + 144,
-                        )[0]
-                        == 3
-                    )
                 assert (
                     uploaded[cursor : cursor + 4] == b"\xff" * 4
                     and uploaded[cursor + 4 : cursor + len(incoming)] == incoming[4:]
@@ -177,13 +170,6 @@ def Main():
                 expected[cursor : cursor + len(incoming)] = incoming
                 if case != "append":
                     expected[off + 16] = 254
-                unit = 0x10000 if model != "as3000" else 0x20000
-                bank0 = c["journal"] - (0x10000 if model != "as3000" else 0x20000)
-                for a, b in [
-                    (bank0 + unit - 8192, bank0 + unit - 8192 + 96),
-                    (bank0 + unit, bank0 + 3 * unit),
-                ]:
-                    expected[a - 0x400000 : b - 0x400000] = after[a - 0x400000 : b - 0x400000]
                 assert after == expected, (
                     "non-header collateral NOR changes or incorrect streaming payload"
                 )
@@ -196,36 +182,19 @@ def Main():
                 )
                 if args.all_cuts:
                     for cutName in [
-                        "intent-body",
-                        "intent-magic",
                         "upload-header",
                         "upload-data",
                         "upload-footer",
-                        "plan-body",
-                        "capsule",
+                        "descriptor",
                         "commit",
-                        "scratch-erase",
+                        "activate",
                         "scratch-data",
-                        "prepared",
                         "target-erase",
                         "target-data",
-                        "applied",
-                        "done",
-                        "handoff",
-                        "retire",
                     ]:
                         if args.cut and cutName not in args.cut:
                             continue
-                        pre = cutName in [
-                            "intent-body",
-                            "intent-magic",
-                            "upload-header",
-                            "upload-data",
-                            "upload-footer",
-                            "plan-body",
-                            "capsule",
-                            "commit",
-                        ]
+                        pre = cutName.startswith("upload-") or cutName in ["descriptor", "commit"]
                         shutil.rmtree(folder / "nvram")
                         shutil.copytree(staged if pre else committed, folder / "nvram")
                         Execute(
@@ -240,12 +209,9 @@ def Main():
                         )
                         cutFlash = nor.read_bytes()
                         published = (
-                            struct.unpack_from(
-                                ">I",
-                                cutFlash,
-                                c["journal"] - 0x400000 + 0x88 + 20,
-                            )[0]
-                            == 0x434F4D54
+                            cutFlash[off + 334 : off + 336]
+                            == (b"\x00\x00" if model != "as3000" else b"\x00\xff")
+                            or not pre
                         )
                         Execute(
                             folder,
@@ -254,7 +220,7 @@ def Main():
                             path,
                             len(old),
                             len(incoming),
-                            normalized=cutName in ["plan-body", "capsule", "commit"],
+                            normalized=cutName in ["descriptor", "commit"],
                         )
                         recovered = nor.read_bytes()
                         if published:
@@ -265,7 +231,10 @@ def Main():
                             assert recovered == cutFlash, (
                                 "abandoned upload mutated NOR during ordinary boot"
                             )
-                            assert recovered[off : off + len(old)] == old
+                            assert (
+                                recovered[off : off + 256] == old[:256]
+                                and recovered[off + 336 : off + len(old)] == old[336:]
+                            )
                             assert recovered[cursor : cursor + 4] == b"\xff" * 4
                         print(
                             "PASS",

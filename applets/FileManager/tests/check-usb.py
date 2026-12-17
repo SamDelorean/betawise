@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
             str(APP / "FlashEngine.c"),
             str(APP / "ArchiveUsb.c"),
             str(APP / "ArchiveRecord.c"),
-            str(APP / "ArchiveCodec.c"),
+            str(APP / "ArchiveCodec.c"), str(APP / "ArchiveInflate.c"),
             str(APP / "AppletWalk.c"),
             str(APP / "Mtp.c"),
             str(APP / "UsbFiles.c"),
@@ -401,7 +401,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
             assert struct.unpack("<2I", peer.Op(0x1004)[0][3]) == (1, 0x10001)
             peer.Op(0x1009, [wanted[0]], want=0x2009)
     print(
-        "PASS archive USB: both layouts/codecs, exact envelopes, readonly, private/deleted/damaged records, forged handles, filters and reset"
+        "PASS archive USB: both codecs, exact envelopes, readonly, private/deleted/damaged records, forged handles, filters and reset"
     )
 
     # Cursor-based enumeration is independent of the 256 mutable RAM handles.
@@ -458,8 +458,8 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
                 3,
                 2,
                 0 if writable else 1,
-                0x58000,
-                0x57000 if writable else 0,
+                0x98000,
+                0x97000 if writable else 0,
                 0xFFFFFFFF,
             )
             old = 0x40408000
@@ -477,15 +477,14 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
             storage, parent, h = struct.unpack("<3I", response)
             assert (storage, parent, h) == (0x30001, 0, 0x40409000)
             peer.Op(0x100D, payload=image)
-            assert lib.FixtureInstallIntents() == 1 and lib.AppletInstallPending()
+            assert lib.FixtureInstallPublications() == 1 and lib.AppletInstallPending()
             assert (
                 Flash(0x409000, 4) == b"\xff" * 4 and Flash(0x409004, len(image) - 4) == image[4:]
             )
             assert peer.Op(0x1009, [h])[0][3] == image
             for op, args in [(0x100B, [1]), (0x100C, [0x10001, 0x10001]), (0x100D, [])]:
                 peer.Op(op, args, want=0x2019)
-            # Independent application of the published sector/part plan checks
-            # literal placement, complete-sector CRCs and native catalog order.
+            # Simulate the post-boot catalog at the packet boundary.
             before = Flash(0x400000, 0x100000)
             lib.FixtureApplyInstall()
             after = Flash(0x400000, 0x100000)
@@ -493,7 +492,6 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
             expected[0x9000:0x9004] = image[:4]
             assert after == expected
             lib.MtpForget()
-            assert lib.AppletInstallRecover() == 1
             assert lib.AppletInstallEnable(1) == 0
             assert lib.MtpInit() == 0
             peer = Peer(lib)
@@ -515,7 +513,6 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
     expected[0x8010] = 254
     assert after == expected
     lib.MtpForget()
-    assert lib.AppletInstallRecover() == 1
     print(
         "PASS applet USB append/replacement: opt-in, both personalities/access modes, provisional readback, busy freeze, exact header patches and logical catalog"
     )
@@ -556,11 +553,11 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
         InstallPeer()
         assert lib.AppletInstallEnable(1) == 0
         BeginImage(image)
-        before = Flash(0x408000, 0x58000)
+        before = Flash(0x408000, 0x98000)
         assert lib.AppletInstallWrite(image, 136) < 0, label
-        assert lib.FixtureInstallWrites() == lib.FixtureInstallIntents() == 0, label
+        assert lib.FixtureInstallWrites() == lib.FixtureInstallPublications() == 0, label
         assert lib.AppletInstallWrite(image[136:], len(image) - 136) < 0
-        assert Flash(0x408000, 0x58000) == before and not lib.AppletInstallPending()
+        assert Flash(0x408000, 0x98000) == before and not lib.AppletInstallPending()
     for stage in [0, 1, 135, 136, 257, 4095]:
         InstallPeer()
         assert lib.AppletInstallEnable(1) == 0
@@ -585,14 +582,14 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
     image = Image()
     BeginImage(image)
     assert lib.AppletInstallWrite(image, 136) < 0
-    assert lib.FixtureInstallIntents() == 0
+    assert lib.FixtureInstallPublications() == 0
     InstallPeer()
     lib.FixtureInstallSlots(31)
     assert lib.AppletInstallEnable(1) == 0
     image = Image()
     BeginImage(image)
     assert lib.AppletInstallWrite(image, 136) < 0
-    assert lib.FixtureInstallIntents() == 0
+    assert lib.FixtureInstallPublications() == 0
     # An upgrade at the slot limit is still admissible.
     image = Image(0xA1F1, 4096, 256, True)
     BeginImage(image)
@@ -600,7 +597,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
     InstallPeer()
     assert lib.AppletInstallEnable(1) == 0
     handle = ctypes.c_uint32()
-    for size in [0, 153, 155, 0x58000]:
+    for size in [0, 153, 155, 0x98000]:
         assert lib.AppletInstallBegin(size, ctypes.byref(handle)) < 0
     assert lib.AppletInstallNeedsCompact() and lib.FixtureInstallWrites() == 0
     # Large direct streams exceed free RAM while using only bounded chunks.
@@ -616,7 +613,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
         "PASS applet admission: malformed headers/footer, incompatible self upgrade, partial uploads, poisoned writers, RAM/slot/full limits and oversized streaming"
     )
 
-    for size, steps in [(0x17FFE, 2), (0x37FFE, 3)]:
+    for size in [0x17FFE, 0x37FFE]:
         InstallPeer()
         lib.FixtureInstallBytes(0x408004, struct.pack(">I", size), 4)
         lib.FixtureInstallBytes(0x408000 + size - 4, bytes.fromhex("cafefeed"), 4)
@@ -625,7 +622,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
         h = BeginImage(image)
         for i in range(0, len(image), 127):
             assert lib.AppletInstallWrite(image[i : i + 127], min(127, len(image) - i)) == 0
-        assert lib.AppletInstallFinish() == 0 and lib.FixturePlanWord(36) == steps
+        assert lib.AppletInstallFinish() == 0
         before = Flash(0x400000, 0x100000)
         lib.FixtureApplyInstall()
         after = Flash(0x400000, 0x100000)

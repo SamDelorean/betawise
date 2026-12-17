@@ -1,5 +1,5 @@
+#include "Platform.h"
 #include "ArchiveService.h"
-#include "ArchiveJournal.h"
 #include "UsbFiles.h"
 #include "os3k.h"
 #include "os3k_applet_internal.h"
@@ -12,60 +12,22 @@ static uint32_t Read32(uint32_t address) {
     return value;
 }
 
-static bool HasValidWorkspace(const ArchiveService* service) {
-    const BootstrapWorkspace* workspace = &service->workspace;
-    const FlashDevice* device = &service->identity.device;
-    if(workspace->bank0 < service->firmware.applets.begin ||
-       workspace->bank1 != workspace->bank0 + workspace->unit ||
-       workspace->scratch != workspace->bank1 + workspace->unit ||
-       workspace->scratch > workspace->end ||
-       workspace->unit > workspace->end - workspace->scratch ||
-       workspace->end != service->firmware.applets.end) {
-        return false;
-    }
-    uint32_t largest = 0;
-    for(unsigned i = 0; i < device->regionCount; ++i) {
-        if(device->regions[i].size > largest) {
-            largest = device->regions[i].size;
-        }
-    }
-    if(workspace->unit != largest) {
-        return false;
-    }
-    for(unsigned i = 0; i < 3; ++i) {
-        FlashSector sector;
-        uint32_t address = workspace->bank0 + i * workspace->unit;
-        if(FlashEngineSector(device, address, &sector) || sector.begin != address ||
-           sector.end - address != workspace->unit) {
-            return false;
-        }
-    }
-    /* Leave the journal prefixes unpublished forever. Even a full archive
-     * chain must stop before scratch, which can contain copied live headers. */
-    for(unsigned i = 0; i < 0x88; ++i) {
-        if(UsbFilesMemoryByte(workspace->bank0 + i) != 255 ||
-           UsbFilesMemoryByte(workspace->bank1 + i) != 255) {
-            return false;
-        }
-    }
-    return true;
-}
-
 int32_t ArchiveServiceInspect(ArchiveService* service) {
     if(!service) {
         return ARCHIVE_SETUP_INVALID;
     }
     *service = (ArchiveService){0};
     uint32_t hardware = 0;
-    if(!CallSysInt(0, SYS_INT_GET_HW_LEVEL, &hardware) || (hardware != 1 && hardware != 2)) {
+    if(!CallSysInt(0, SYS_INT_GET_HW_LEVEL, &hardware) || !FM_SUPPORTS(hardware)) {
         return ARCHIVE_SETUP_INVALID;
     }
     const UsbLayout* native = UsbFilesLayout();
     uint32_t directory = (uintptr_t)_OS3K_AppletDirectory();
     if(!directory || native->directory != directory) {
         UsbLayout layout;
-        if(!UsbLayoutDiscover(hardware, directory, &layout))
+        if(!UsbLayoutDiscover(hardware, directory, &layout)) {
             return ARCHIVE_SETUP_INVALID;
+        }
         UsbFilesBind(&layout);
     }
     int32_t status = FlashCatalogProbe(hardware, &service->identity);
@@ -78,7 +40,7 @@ int32_t ArchiveServiceInspect(ArchiveService* service) {
         return ARCHIVE_SETUP_INVALID;
     }
     BootstrapTrailer trailer;
-    RecoveryBootstrapConfig config;
+    DwnConfig config;
     if(!BootstrapInstalled(service->firmware.smallEnd,
                            service->identity.device.base + service->identity.device.capacity,
                            service->identity.device.ramEnd, &trailer, &config)) {
@@ -88,12 +50,25 @@ int32_t ArchiveServiceInspect(ArchiveService* service) {
                                    &service->workspace)) {
             return ARCHIVE_SETUP_SPACE;
         }
-        return ARCHIVE_SETUP_NEEDED;
+        FlashDevice pool = service->identity.device;
+        pool.ownedBegin = service->firmware.applets.begin;
+        pool.ownedEnd = service->workspace.scratch;
+        status =
+            ArchiveStoreOpen(&service->store, &pool, &service->firmware.applets, pool.ownedEnd);
+        return status ? status : ARCHIVE_SETUP_NEEDED;
     }
-    service->workspace =
-        (BootstrapWorkspace){config.bank0, config.bank1, config.bank1 + config.bankSize,
-                             service->firmware.applets.end, config.bankSize};
-    if(!HasValidWorkspace(service)) {
+    FirmwareLayout* f = &service->firmware;
+    FlashDevice* d = &service->identity.device;
+    uint32_t append;
+    if(!AppletWalkTail(&f->applets, &append) || !append ||
+       !BootstrapWorkspaceFind(d, f, append, &service->workspace) ||
+       config.begin != f->applets.begin || config.end != service->workspace.end ||
+       config.unit != service->workspace.unit || config.first != service->workspace.first ||
+       config.directory != f->directory || config.ids != f->ramIds || config.init != f->ramInit ||
+       config.startup != f->ramStartup || config.progress != f->ramProgress ||
+       config.ramBase != f->applets.ramBase || config.family != d->family ||
+       config.width != d->width || config.mask != d->commandMask || config.unlock1 != d->unlock1 ||
+       config.unlock2 != d->unlock2) {
         return ARCHIVE_SETUP_OVERLAP;
     }
     if(Read32(service->firmware.hookOperand) != service->firmware.trampoline) {
@@ -101,23 +76,17 @@ int32_t ArchiveServiceInspect(ArchiveService* service) {
     }
     FlashDevice device = service->identity.device;
     device.ownedBegin = service->firmware.applets.begin;
-    device.ownedEnd = service->workspace.bank0;
+    device.ownedEnd = service->workspace.scratch;
     status = ArchiveStoreOpen(&service->store, &device, &service->firmware.applets,
-                              service->workspace.bank0);
+                              service->workspace.scratch);
     if(status) {
         return status;
     }
-    const RecoveryImage* current;
-    status = ArchiveJournalCurrent(service, &current);
-    if(status) {
-        return status;
+    uint32_t release = BootstrapRelease(&trailer);
+    if(!release || release > BOOTSTRAP_RELEASE) {
+        return BOOTSTRAP_INCOMPATIBLE;
     }
-    if(current && current->done) {
-        return ARCHIVE_JOURNAL_PENDING;
-    }
-    service->store.intent = ArchiveJournalIntent;
-    service->store.intentContext = service;
-    return 0;
+    return release < BOOTSTRAP_RELEASE ? ARCHIVE_SETUP_UPGRADE : 0;
 }
 
 int32_t ArchiveServiceInstall(ArchiveService* service) {
@@ -127,8 +96,13 @@ int32_t ArchiveServiceInstall(ArchiveService* service) {
     if(service->store.readOnly) {
         return ARCHIVE_STORE_READ_ONLY;
     }
-    int32_t status =
-        BootstrapInstall(&service->identity.device, &service->firmware, &service->workspace);
+    /* Recheck geometry and installation state after a potentially long confirmation. */
+    int32_t status = ArchiveServiceInspect(service);
+    if(status != ARCHIVE_SETUP_NEEDED && status != ARCHIVE_SETUP_PENDING &&
+       status != ARCHIVE_SETUP_UPGRADE) {
+        return status;
+    }
+    status = BootstrapInstall(&service->identity.device, &service->firmware, &service->workspace);
     if(status) {
         return status;
     }
@@ -137,12 +111,12 @@ int32_t ArchiveServiceInstall(ArchiveService* service) {
 
 int32_t ArchiveServiceRead(ArchiveService* service) {
     int32_t status = ArchiveServiceInspect(service);
-    if(!status) {
+    if(!status || status == ARCHIVE_SETUP_NEEDED || status == ARCHIVE_SETUP_UPGRADE ||
+       status == BOOTSTRAP_INCOMPATIBLE) {
         service->store.readOnly = true;
         return 0;
     }
-    if((status != ARCHIVE_SETUP_NEEDED && status != ARCHIVE_SETUP_SPACE) ||
-       !service->firmware.applets.begin ||
+    if(status != ARCHIVE_SETUP_SPACE || !service->firmware.applets.begin ||
        service->firmware.applets.begin >= service->firmware.applets.end) {
         return status;
     }

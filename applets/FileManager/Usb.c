@@ -1,3 +1,4 @@
+#include "Platform.h"
 #include "os3k.h"
 #include "Usb.h"
 #include "UsbNeo.h"
@@ -27,7 +28,8 @@ static struct {
 } g_stats;
 #define T g_stats
 static u8 g_active, g_ptp, g_writable;
-static bool g_raw, g_neo;
+static bool g_raw;
+#define g_neo (FM_HARDWARE == 2)
 static u32 g_startError;
 static u8 g_savedDir, g_savedData, g_savedSel;
 static u32 g_savedImr;
@@ -468,7 +470,6 @@ static bool SupportedRom(void) {
         return false;
     UsbFilesBind(&layout);
     g_storageModel = hardware;
-    g_neo = hardware == 2;
     g_startError = 2;
     if(!layout.controller) {
         return false;

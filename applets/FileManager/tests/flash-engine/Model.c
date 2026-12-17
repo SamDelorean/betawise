@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "FlashEngine.h"
+#include "Platform.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -167,6 +168,11 @@ int main(int argc, char** argv) {
             mode = stage = busy = reads = pulses = error = 0;
             FlashTestSR = 0x2300;
             WORD(0xfffff110) = 0x8007;
+            if(FM_BUS_WIDTH && request.width != FM_BUS_WIDTH) {
+                assert(FlashWorker(&request) == FLASH_ENGINE_DEVICE);
+                assert(!reads && !pulses && FlashTestSR == 0x2300 && WORD(0xfffff110) == 0x8007);
+                continue;
+            }
             request.operation = 0;
             assert(!FlashWorker(&request) && request.manufacturer == (family == 1 ? 0x89 : 0x20));
             request.family = family ^ 3;

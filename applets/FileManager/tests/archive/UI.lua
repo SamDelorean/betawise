@@ -12,16 +12,22 @@ local function Pixels()
     end
     return table.concat(bits)
 end
+local powerWarning = "Battery 99% left. Keep power on"
 local recipes = {
-    cancel = { { "Archive setup (prototype)", "Escape" } },
-    backup = {
-        { "Archive setup (prototype)", "Enter" },
+    cancel = { { "Install recovery?", "Escape", powerWarning } },
+    compact = {
+        { "Install recovery?", "Enter", powerWarning },
         { "recovery workspace", "Enter" },
+        { "Compact applets and archive?", "Escape", powerWarning },
+    },
+    backup = {
         { "Back up selected file?", "Enter" },
     },
     browse = {
         { "Version 1", "Enter" },
         { "Replace RAM file?", "Escape" },
+        { "Version 1", "Enter" },
+        { "Replace RAM file?", "Enter" },
         { "Version 1", "D" },
         { "Delete archive copy?", "Escape" },
         { "Version 1", "D" },
@@ -131,6 +137,9 @@ emu.register_frame_done(function()
                 cpu.state.SP.value = stack
                 cpu.state.PC.value = code
             else
+                if step[3] then
+                    assert(screen:find(step[3], 1, true), "missing flash power warning")
+                end
                 uiHeld = step[2]
                 UIKey(uiHeld, true)
                 uiUntil = frame + 3

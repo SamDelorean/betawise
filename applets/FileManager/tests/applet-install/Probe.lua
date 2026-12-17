@@ -82,16 +82,8 @@ local tap = mem:install_write_tap(0x400000, flashEnd - 1, "install-cuts", functi
     if cutName == "" then
         return
     end
-    local image = bank1 + 0x88
+    local image = poolBegin + 256
     local address, value = nil, nil
-    if cutName == "intent-body" then
-        address = bank0 + unit - 8192 + 64 + 4
-        value = 0
-    end
-    if cutName == "intent-magic" then
-        address = bank0 + unit - 8192 + 64
-        value = neo and 0x52 or 0x46
-    end
     if cutName == "upload-header" then
         address = destination + 12
         value = 0
@@ -104,59 +96,27 @@ local tap = mem:install_write_tap(0x400000, flashEnd - 1, "install-cuts", functi
         address = destination + newSize - 4
         value = neo and 0xfe or 0xca
     end
-    if cutName == "plan-body" then
+    if cutName == "descriptor" then
         address = image + 32
-        value = neo and 0x40 or 0
-    end
-    if cutName == "capsule" then
-        address = image + mem:read_u32(image + 160)
-        value = nil
     end
     if cutName == "commit" then
-        address = image + 20
-        value = neo and 0x4f or 0x43
+        address = image + 78
+        value = neo and 0 or nil
     end
-    if cutName == "scratch-erase" then
-        address = scratch
-        value = neo and 0x30 or 0xd0
+    if cutName == "activate" then
+        address = destination
     end
     if cutName == "scratch-data" then
-        address = scratch + 136
-        value = nil
-    end
-    if cutName == "prepared" then
-        address = image + 216 + 20
-        value = 0
+        address = scratch + 252
     end
     if cutName == "target-erase" then
-        address = mem:read_u32(image + 216)
+        address = poolBegin
         value = neo and 0x30 or 0xd0
     end
     if cutName == "target-data" then
-        address = mem:read_u32(image + 216) + 136
-        value = nil
+        address = poolBegin + 252
     end
-    if cutName == "applied" then
-        address = image + 216 + 24
-        value = 0
-    end
-    if cutName == "done" then
-        address = image + 24
-        value = 0
-    end
-    if cutName == "handoff" then
-        address = image + 28
-        value = neo and 0xff or 0x7f
-    end
-    if cutName == "retire" then
-        address = image + 28
-        value = neo and 0xff or 0x3f
-    end
-    if
-        a == address
-        and (value == nil or data & 255 == value)
-        and (cutName ~= "retire" or not neo or data == 0x3fff)
-    then
+    if a == address and (value == nil or data & 255 == value) then
         Save("cut", cutName)
         mem:write_u16(helper, 0x60fe)
         cpu.state.PC.value = helper
@@ -189,8 +149,8 @@ emu.register_frame_done(function()
                     phase,
                     cpu.state.PC.value,
                     mem:read_u16(initMarker),
-                    mem:read_u32(bank1 + 0x88 + 24),
-                    mem:read_u32(bank1 + 0x88 + 28)
+                    mem:read_u32(poolBegin + 256 + 24),
+                    mem:read_u32(poolBegin + 256 + 28)
                 )
             )
         end
@@ -202,6 +162,7 @@ emu.register_frame_done(function()
             and cpu.state.PC.value == idle
             and cpu.state.SR.value & 0x700 == 0
         then
+            SupplyBattery()
             started = true
             if phaseName == "setup" then
                 Request(0xfa, 0)
@@ -213,13 +174,8 @@ emu.register_frame_done(function()
                 Request(0xf8, normalized and 1 or 0)
                 phase = "abandoned"
             else
-                local handoff = mem:read_u32(bank1 + 0x88 + 28)
-                assert(
-                    mem:read_u32(bank1 + 0x88 + 24) == 0
-                        and (handoff == 0x7fffffff or handoff == 0x3fffffff),
-                    "bootstrap did not complete activation"
-                )
-                Request(0xfe, handoff == 0x3fffffff and 1 or 0)
+                assert(mem:read_u32(poolBegin + 256) == 0xffffffff, "descriptor not retired")
+                Request(0xfe, 0)
                 phase = "verify"
             end
         elseif phase == "setup" and Returned() then
@@ -245,16 +201,14 @@ emu.register_frame_done(function()
             phase = "chunk"
         elseif phase == "finish" and Returned() then
             assert(
-                mem:read_u32(bank1 + 0x88 + 20) == 0x434f4d54
-                    and mem:read_u32(bank1 + 0x88 + 24) == 0xffffffff,
+                mem:read_u32(poolBegin + 256) == 0x44776e34
+                    and mem:read_u16(poolBegin + 334) == (neo and 0 or 255),
                 "activation was not published"
             )
             Pass()
         elseif phase == "restart" then
-            local image = bank1 + 0x88
             if
-                mem:read_u32(image + 24) == 0
-                and mem:read_u32(image + 28) == 0x7fffffff
+                mem:read_u32(poolBegin + 256) == 0xffffffff
                 and mem:read_u16(initMarker) == 0x2675
                 and cpu.state.PC.value == idle
                 and cpu.state.SR.value & 0x700 == 0

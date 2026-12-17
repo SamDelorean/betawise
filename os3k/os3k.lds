@@ -20,6 +20,8 @@ SECTIONS
         KEEP(*(os3k_header))
     } > rom
 
+    .dwnprefix : { KEEP(*(.dwnprefix)) } > rom
+
     .data.reloc : {
         KEEP(*(.os3k.fixups))
         __os3k_fixups_end = ABSOLUTE(.);

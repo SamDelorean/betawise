@@ -5,7 +5,7 @@
 typedef struct {
     AppletLayout applets;
     uint32_t directory, folders, codeBegin, codeEnd;
-    uint32_t stockCallback, callbackSlot, boardSelector;
+    uint32_t stockCallback, callbackSlot, boardSelector, clipboardSlot;
     bool controller;
 } UsbLayout;
 

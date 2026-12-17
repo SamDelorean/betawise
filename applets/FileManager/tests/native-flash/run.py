@@ -142,6 +142,7 @@ def Build(out):
                 [
                     prefix + "gcc",
                     "-Os",
+                    "-DFM_HARDWARE=" + ("1" if model == "as3000" else "2"),
                     "-ffunction-sections",
                     "-fdata-sections",
                     "-I" + str(ROOT / "os3k"),
@@ -164,13 +165,14 @@ def Build(out):
                 "--no-print-directory",
                 "-C",
                 str(applet),
+                "PLATFORM=" + model,
                 "--eval=print-native-objects: ; @echo $(OBJ)",
                 "print-native-objects",
             ],
             text=True,
         ).split()
-        assert names.count("build/FileManager.o") == 1
-        objects.extend(applet / name for name in names if name != "build/FileManager.o")
+        assert names.count(f"build/{model}/FileManager.o") == 1
+        objects.extend(applet / name for name in names if name != f"build/{model}/FileManager.o")
         libgcc = subprocess.check_output(
             [prefix + "gcc", "-print-libgcc-file-name"], text=True
         ).strip()

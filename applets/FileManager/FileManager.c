@@ -1,8 +1,12 @@
+#include "Platform.h"
 #include "os3k.h"
 #include "Usb.h"
 #include "Space.h"
 #include "ArchiveUI.h"
 #include "AppletInstall.h"
+#if FM_HARDWARE != 1 && FM_HARDWARE != 2
+#error File Manager requires an AS3000 or Neo target
+#endif
 static SpaceInfo g_space;
 
 APPLET_HEADER_BEGIN
@@ -10,7 +14,11 @@ APPLET_HEADER_BEGIN
     APPLET_NAME("File Manager")
     APPLET_INFO("Browse and manage applet files")
     /* Allow selecting an empty folder, including USB uploads into our own. */
+#if FM_HARDWARE == 2
+    APPLET_FLAGS(0x40 | APPLET_FLAG_NEO_REQUIRED)
+#else
     APPLET_FLAGS(0x40)
+#endif
     APPLET_VERSION(0, 1, "a")
     APPLET_LANGUAGE_EN_US
 APPLET_HEADER_END
@@ -597,6 +605,16 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
     }
     if(message == MSG_SETFOCUS) {
         ArchiveUIReset();
+        /* The AS3000 header cannot exclude Neo. Refuse a mismatched image
+         * before touching USB, starting timers or accepting file actions. */
+        uint32_t hardware = 0;
+        if(!CallSysInt(0, SYS_INT_GET_HW_LEVEL, &hardware) || !FM_SUPPORTS(hardware)) {
+            g_state.active = false;
+            ClearScreen();
+            SetCursor(1, 1, CURSOR_MODE_HIDE);
+            PutString("File Manager hardware mismatch");
+            return;
+        }
         bool recovered = UsbRecover();
         g_modal = false;
         g_state.smallList = SmallListAvailable();
@@ -609,20 +627,6 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* status) {
         }
         SmallListBeginIndexed(&g_state.appletList, 0, g_state.appletCount, SMALL_LIST_ROWS);
         RedrawScreen();
-        uint32_t focusEpoch = ArchiveUIEpoch();
-        int32_t installed = AppletInstallRecover();
-        if(installed > 0) {
-            AppletInstallEnable(true);
-        } else if(installed < 0) {
-            DisplayMessage("Applet recovery verification failed");
-        }
-        if(!g_state.active || focusEpoch != ArchiveUIEpoch()) {
-            return;
-        }
-        ArchiveUIResume(&g_state.active);
-        if(!g_state.active || focusEpoch != ArchiveUIEpoch()) {
-            return;
-        }
         if(recovered && g_state.active) {
             RunUsb(true);
         }

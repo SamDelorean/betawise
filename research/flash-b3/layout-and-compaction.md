@@ -119,3 +119,40 @@ boot/wake coverage and end-to-end vendor repair remain unresolved. See
 Validation: checked the capacity arithmetic against the recorded ROM ranges and
 device maps; reviewed the document diff. No runtime behavior changed or device
 test was performed for these decisions.
+
+## First placement and conditional workspace follow-up (2026-12-14)
+
+First placement has a recovery benefit separate from alignment savings: a
+SmallROM bootstrap plus an independently findable, verified scratch copy can
+restore FileManager while its own sector/header is unavailable. First placement
+also avoids earlier third-party applets at the leading boundary, provided the
+actual sector geometry excludes system firmware. The trailing boundary still
+needs ownership or preservation of any neighbors. Initial self-relocation is
+not implemented or required by this observation.
+
+A declared applet length that is a multiple of the sector size does not align
+its end if its start is misaligned. AS3000 applets begin at 408000, offset 32 KiB;
+Neo 3.15 normally begins at 470000, aligned for 64-KiB sectors but not 128-KiB
+sectors. Compute absolute sector boundaries from the identified chip geometry.
+Capacity variants can instead advertise usable archive capacity, with code,
+alignment allowance and any reserved workspace reflected in the image size.
+An extra alignment allowance is not automatically an extra empty scratch sector.
+
+A conditional-workspace variant could borrow a complete free applet-tail sector
+only when collection begins, instead of keeping a permanent dedicated scratch
+sector. This makes more flash available to installed applets between operations,
+but collection must refuse when no suitable durable workspace exists. During a
+transaction the borrowed sector is exclusively owned until completion. It must
+be in the applet allocation, not the physical chip tail occupied by System on
+AS3000. Sum-of-holes or erased-looking bytes alone does not prove availability.
+
+Applet compaction can consolidate deleted extents into a sufficiently large
+free tail, but that compaction itself needs durable replacement workspace.
+Do not promise to bootstrap it from a completely full fragmented allocation
+using RAM alone. A complete sector containing only discarded data may supply
+workspace; otherwise another existing erased archive sector, reserved workspace,
+or a host backup/erase/reinstall operation is needed. Permanent reservation
+provides a progress guarantee; conditional borrowing provides a capacity benefit
+with a possible user-visible refusal. This is an alternative under discussion,
+not a replacement of the earlier guaranteed-workspace policy or implemented
+compaction behavior.

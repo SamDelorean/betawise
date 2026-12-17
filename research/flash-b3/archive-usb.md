@@ -31,13 +31,12 @@ Read-only discovery does not require an installed bootstrap or spare scratch
 sectors. Existing envelopes can be exported after the recovery hook disappears,
 provided the native chain and firmware layout are valid. That fallback grants
 no provisioning/writing authority: its store is explicitly read-only, and the
-append/delete, journal and compaction entry points reject it. USB connection
-never offers or installs recovery automatically. Writable archive operations
-continue to require the explicit on-device setup and ownership checks.
+append, delete and compaction entry points reject it. USB connection
+never offers or installs recovery automatically. Local backups use the on-device flash ownership checks.
 
 [unpack-archive.py](../../applets/FileManager/tools/unpack-archive.py) uses only Python's standard library
 to verify a downloaded envelope and produce native `.raw` bytes plus a JSON
-metadata sidecar. It handles both payload layouts and raw/canonical Huffman,
+metadata sidecar. It handles raw and DEFLATE payloads in the contiguous layout,
 including checksums, dictionary/padding bounds and native metadata. It never
 overwrites existing outputs. These native bytes include saved editor/gap data;
 they are not an AlphaWord/BetaWriter text conversion. Password metadata is not
@@ -53,7 +52,7 @@ state reset. `tests/archive/check.py` includes independent unpack goldens,
 malformed inputs and read-only store write refusal.
 
 Both native USB suites install independent archive wire fixtures in disposable
-NOR without a bootstrap. They exercise both layouts/codecs over real emulated
+NOR without a bootstrap. They exercise both codecs over real emulated
 controllers, retain native file-transfer/callback/IRQ tests, account separately
 for disabled archive records and removed applets, and compare the entire NOR
 image after exit. Native archives require no extra applet slots. The tests pin

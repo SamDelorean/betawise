@@ -8,7 +8,10 @@ import json
 import os
 import subprocess
 import tempfile
-from boot import fixture, BuildBoot
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "flash-engine"))
+import NativeFixture as fixture
 from Vendor import Run as VendorRun
 
 HERE = Path(__file__).resolve().parent
@@ -17,18 +20,7 @@ ROOT = HERE.parents[3]
 
 def Prepare(run, model, hookValue=None, broken=False, usb=False):
     c, nor, before = fixture.Prepare(run, model, "removed")
-    out = run / "build"
-    out.mkdir()
-    stub, hook, blob = BuildBoot(out, model)
-    for address, data in [(stub, blob), (hook, bytes.fromhex("4ef9") + stub.to_bytes(4, "big"))]:
-        o = address - 0x400000
-        assert before[o : o + len(data)] == b"\xff" * len(data)
-        before[o : o + len(data)] = data
-    o = c["patch"] - 0x400000
-    before[o : o + 4] = (hook if hookValue is None else hookValue).to_bytes(4, "big")
-    if broken:
-        before[hook - 0x400000 : hook - 0x400000 + 6] = b"\xff" * 6
-    nor.write_bytes(before)
+    stub, hook = c["stub"], c["hook"]
     values = dict(
         out=str(run),
         neo=model == "neo",
@@ -109,4 +101,6 @@ def Main():
 
 
 if __name__ == "__main__":
-    Main()
+    import runpy
+
+    runpy.run_path(str(HERE.parent / "installer/vendor.py"), run_name="__main__")

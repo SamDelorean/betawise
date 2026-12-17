@@ -2,7 +2,7 @@
 
 import struct
 
-CONTRACT = bytes.fromhex("464d49315ec371a927d4620b8fb53a90")
+CONTRACT = bytes.fromhex("464d49345ec371a927d4620b8fb53a90")
 
 
 def Image(ident=0xB123, size=4096, ram=1024, compatible=False):

@@ -34,8 +34,5 @@ int32_t AppletInstallBegin(uint32_t size, uint32_t* handle);
 int32_t AppletInstallWrite(const uint8_t* bytes, uint32_t count);
 int32_t AppletInstallFinish(void);
 void AppletInstallAbort(void);
-/* Call before ordinary UI/USB on focus; validates/finalizes a completed
- * install, or enters the bootstrap for a committed unacknowledged plan. */
-int32_t AppletInstallRecover(void);
 void AppletInstallRestart(void) __attribute__((noreturn));
 #endif

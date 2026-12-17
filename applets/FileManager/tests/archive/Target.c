@@ -14,12 +14,12 @@ static volatile uint8_t InstallPadding[INSTALL_PADDING];
 static volatile uint32_t InitCookie;
 #define TEST_ID 0xa1f1
 APPLET_HEADER_BEGIN
-    APPLET_ID(TEST_ID)
-    APPLET_NAME("Archive acceptance")
-    APPLET_INFO("Disposable MAME archive qualification")
-    APPLET_FLAGS(0x40)
-    APPLET_VERSION(0, 1, "a")
-    APPLET_LANGUAGE_EN_US
+APPLET_ID(TEST_ID)
+APPLET_NAME("Archive acceptance")
+APPLET_INFO("Disposable MAME archive qualification")
+APPLET_FLAGS(0x40)
+APPLET_VERSION(0, 1, "a")
+APPLET_LANGUAGE_EN_US
 APPLET_HEADER_END
 
 static ArchiveService Service;
@@ -49,7 +49,13 @@ static uint8_t Pattern(uint32_t offset) {
         }
         return 'Z';
     }
-    return offset * 13 + (offset >> 8) * 7;
+    /* Deterministic incompressible stream, generated in ascending order. */
+    static uint32_t state;
+    if(!offset) state = 0x5132ab97;
+    state ^= state << 13;
+    state ^= state >> 17;
+    state ^= state << 5;
+    return state;
 }
 
 static FileInfo_t SourceInfo;
@@ -172,7 +178,9 @@ static int32_t Run(void) {
     BackupAddress = Service.store.append;
     Phase = 1;
     Mail()[2] = 1;
+    Mail()[12] = 1;
     status = ArchiveStoreBackup(&Service.store, TEST_ID, SourceEntry, Progress, NULL, &Published);
+    Mail()[12] = 2;
     if(status) {
         return status;
     }
@@ -188,25 +196,11 @@ static int32_t Run(void) {
     if(!ArchiveStoreFind(&Service.store, 0, &record)) {
         return -122;
     }
-    Mail()[8] = 0x56465931;
     bool verified = ArchiveRecordVerify(&record);
-    Mail()[8] = 0x56465932;
-    ArchiveDecoder decoder;
-    uint8_t decoded[256];
-    Mail()[8] = 0x44434431;
-    if(!ArchiveDecodeBegin(&decoder, &record)) {
-        return -122;
-    }
-    for(uint32_t i = 0; i < record.extent; i += sizeof decoded) {
-        if(!ArchiveDecodeRead(&decoder, decoded, sizeof decoded)) {
-            return -122;
-        }
-    }
-    Mail()[8] = 0x44434432;
     Mail()[9] = record.codec;
     Mail()[10] = record.stored;
     if(record.address != Published || !verified ||
-       record.codec != (Compressible ? ARCHIVE_HUFFMAN : ARCHIVE_RAW) ||
+       record.codec != (Compressible ? ARCHIVE_DEFLATE : ARCHIVE_RAW) ||
        record.native.saved != 131072 || record.native.length != 65539 ||
        record.native.position != 17 || record.native.tag != 0x2d || record.native.opaque != 0x5a ||
        strcmp(record.native.password, "secret")) {
@@ -218,7 +212,9 @@ static int32_t Run(void) {
     void* pointer = BoundData;
     uint32_t length = BoundLength, capacity = BoundCapacity, position = BoundPosition;
     uint16_t restored = 0;
+    Mail()[12] = 3;
     status = ArchiveFileRestore(&Service.store, Published, 0, false, Progress, NULL, &restored);
+    Mail()[12] = 4;
     if(status) {
         return status;
     }
@@ -244,8 +240,10 @@ static int32_t Run(void) {
     if(FileAccessTag(restored, 0x81, NULL) || FileUpdateFlags(restored, 6, 1) < 0) {
         return -127;
     }
+    Mail()[12] = 5;
     status =
         ArchiveFileRestore(&Service.store, Published, restored, true, Progress, NULL, &restored);
+    Mail()[12] = 6;
     if(status) {
         return status;
     }
@@ -298,15 +296,14 @@ static int32_t VerifyInterrupted(uint32_t restored) {
             return -143;
         }
         /* A cut before the first header data byte leaves the entire tail
-         * blank. An absent/torn/committed receipt alone is not dirty data. */
+         * blank. The native signature is always programmed last. */
         if(!Service.store.dirty) {
             if(Service.store.append != BackupAddress) {
                 return -143;
             }
-            uint32_t bytes = ArchiveRecordSize(Compressible == 1   ? 16417
-                                               : Compressible == 2 ? 16551
-                                                                   : 131072,
-                                               1);
+            uint32_t bytes = ArchiveRecordSize(Compressible == 1   ? 349
+                                               : Compressible == 2 ? 389
+                                                                   : 131072);
             for(uint32_t i = 0; i < bytes; ++i) {
                 if(UsbFilesMemoryByte(BackupAddress + i) != 255) {
                     return -143;
@@ -347,7 +344,7 @@ static __attribute__((noinline)) int32_t StageCompaction(void) {
     return ArchiveStoreDelete(&Service.store, first);
 }
 
-static __attribute__((noinline)) int32_t StartCompaction(uint32_t action) {
+static __attribute__((noinline)) int32_t StartCompaction(void) {
     int32_t status = ArchiveServiceInspect(&Service);
     if(status) {
         return status;
@@ -355,14 +352,9 @@ static __attribute__((noinline)) int32_t StartCompaction(uint32_t action) {
     Compaction plan;
     FileSetFolder(AppletFindById(TEST_ID), NULL);
     SourceId = FileFindByTag(0x2d);
-    status = CompactionPrepare(&plan, &Service, action, TEST_ID, SourceId);
-    Mail()[14] = plan.catalogMapped;
-    Mail()[15] = plan.image.catalogCount;
-    Mail()[21] = (uintptr_t)FileAccessName(FILE_ID_CLIPBOARD, NULL, 0);
-    Mail()[22] = plan.extra.metadataEnd;
-    Mail()[11] = plan.image.stepCount;
+    status = CompactionPrepare(&plan, &Service);
+    Mail()[11] = plan.record.n;
     Mail()[12] = plan.changed;
-    Mail()[13] = plan.image.partCount;
     if(status) {
         return status;
     }
@@ -378,28 +370,8 @@ static __attribute__((noinline)) int32_t VerifyCompaction(void) {
     if(status) {
         return status;
     }
-    const RecoveryExtra* extra;
-    const RecoveryImage* pending = CompactionPending(&Service, &extra);
-    uint32_t action = pending ? extra->action : 0;
-    if(action) {
-        status = CompactionResume(&Service, NULL, NULL);
-        if(status) {
-            return status;
-        }
-        status = ArchiveServiceInspect(&Service);
-        if(status) {
-            return status;
-        }
-    }
-    if(Service.store.records != (action ? 2u : 1u) || Service.store.deleted) {
+    if(Service.store.records != 1 || Service.store.deleted) {
         return -160;
-    }
-    if(action) {
-        ArchiveRecord latest;
-        if(!ArchiveStoreFind(&Service.store, 1, &latest) || latest.serial != 3 ||
-           latest.extent != 65539 || !ArchiveRecordVerify(&latest)) {
-            return -166;
-        }
     }
     ArchiveRecord r;
     if(!ArchiveStoreFind(&Service.store, 0, &r) || r.serial != 2 || !ArchiveRecordVerify(&r)) {
@@ -409,11 +381,7 @@ static __attribute__((noinline)) int32_t VerifyCompaction(void) {
     FileSetFolder(app, NULL);
     int32_t id = FileFindByTag(0x2d);
     uint32_t entry;
-    if(action == RECOVERY_ACTION_ARCHIVE) {
-        if(id > 0) {
-            return -167;
-        }
-    } else {
+    {
         if(id <= 0 || ArchiveFileEntry(app, id, &entry)) {
             return -162;
         }
@@ -455,48 +423,19 @@ static __attribute__((noinline)) int32_t VerifyCompaction(void) {
                : -165;
 }
 
-static __attribute__((noinline)) int32_t JournalRollover(void) {
-    int32_t status = ArchiveServiceInspect(&Service);
-    if(status == ARCHIVE_SETUP_NEEDED) {
-        status = ArchiveServiceInstall(&Service);
-    }
-    if(status) {
-        return status;
-    }
-    for(unsigned i = 0; i < 257; ++i) {
-        status = ArchiveJournalIntent(&Service, Service.store.append, 140, 0x12340000 + i, i,
-                                      TEST_ID, NULL, NULL);
-        if(status) {
-            return status;
-        }
-    }
-    const RecoveryImage* image;
-    status = ArchiveJournalCurrent(&Service, &image);
-    if(status || !image || image->generation != 1 || image->done ||
-       image->handoff != RECOVERY_ACK) {
-        return -170;
-    }
-    uint32_t end;
-    status = ArchiveJournalExtent(&Service, Service.store.append, &end);
-    return status ? status : end == Service.store.append + 140 ? 0 : -171;
-}
-
 static __attribute__((noinline)) int32_t LimitCompaction(void) {
     int32_t status = ArchiveServiceInspect(&Service);
     Compaction plan;
     if(!status) {
-        status = CompactionPrepare(&plan, &Service, 0, 0, 0);
+        status = CompactionPrepare(&plan, &Service);
     }
     return status == COMPACTION_LIMIT ? 0 : -172;
 }
 
 static __attribute__((noinline)) int32_t VerifyInstallation(bool retired) {
+    (void)retired;
     if(InstallPadding[INSTALL_PADDING - 1]) {
         return -180;
-    }
-    int32_t status = AppletInstallRecover();
-    if(status < 0 || (!retired && status != 1)) {
-        return status ? status : -181;
     }
     if(ArchiveServiceInspect(&Service)) {
         return -182;
@@ -587,7 +526,9 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
         uint32_t hw = 0;
         CallSysInt(0, SYS_INT_GET_HW_LEVEL, &hw);
         UsbLayout layout;
-        if(!UsbLayoutDiscover(hw, (uintptr_t)_OS3K_AppletDirectory(), &layout)) return;
+        if(!UsbLayoutDiscover(hw, (uintptr_t)_OS3K_AppletDirectory(), &layout)) {
+            return;
+        }
         UsbFilesBind(&layout);
         uint32_t used, heap, slot;
         bool valid = UsbFilesRamTail(&used, &heap, &slot);
@@ -632,7 +573,7 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
         return;
     }
     if(request == 0xf8) {
-        int32_t status = AppletInstallRecover();
+        int32_t status = 0;
         uint32_t entry;
         if(!status) {
             status = ArchiveServiceInspect(&Service);
@@ -665,14 +606,9 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
         Mail()[0] = 0x41524348;
         return;
     }
-    if(request == 0xf7) {
-        Mail()[1] = JournalRollover();
-        Mail()[0] = 0x41524348;
-        return;
-    }
     if(request == 0xf4 || request == 0xf5) {
         int32_t status = request == 0xf5 ? VerifyCompaction()
-                         : param         ? StartCompaction(param - 1)
+                         : param         ? StartCompaction()
                                          : StageCompaction();
         Mail()[1] = status;
         Mail()[0] = 0x41524348;
@@ -700,16 +636,25 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
         static bool active = true;
         int32_t status = 0;
         if(!Phase) {
+            Compressible = 1;
             status = Create();
             if(!status) {
                 Phase = 3;
             }
         }
         if(!status) {
-            if(!param) {
+            if(param == 2) {
+                /* The native menu can leave another folder selected after a warm boot. */
+                FileSetFolder(AppletFindById(TEST_ID), NULL);
+                ArchiveUICompact(&active);
+            } else if(!param) {
+                Mail()[12] = 7;
                 ArchiveUIBackup(AppletFindById(TEST_ID), SourceId, false, &active);
+                Mail()[12] = 8;
             } else {
+                Mail()[12] = 9;
                 ArchiveUIBrowse(&active);
+                Mail()[12] = 10;
             }
             status = Witness();
         }

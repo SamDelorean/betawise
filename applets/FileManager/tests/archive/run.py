@@ -24,9 +24,11 @@ CODEC_ENTRY = 0
 PREFIX = str(ROOT / "toolchain/build/install/bin/m68k-elf-")
 
 
-def Build(out, padding=2):
+def Build(out, padding=2, *, platform):
+    if platform == "neo1":
+        platform = "neo"
     subprocess.run(["make", "-s", "-C", str(ROOT / "os3k")], check=True)
-    subprocess.run(["make", "-s", "-C", str(APP)], check=True)
+    subprocess.run(["make", "-s", "-C", str(APP), platform], check=True)
     subprocess.run(
         [
             PREFIX + "gcc",
@@ -37,6 +39,7 @@ def Build(out, padding=2):
             "-Wextra",
             "-Werror",
             "-Wno-override-init",
+            "-DFM_HARDWARE=" + ("1" if platform == "as3000" else "2"),
             "-DINSTALL_PADDING=" + str(padding),
             "-I" + str(ROOT / "os3k"),
             "-I" + str(ROOT / "os3k/build"),
@@ -51,10 +54,9 @@ def Build(out, padding=2):
     names = [
         "AppletInstall",
         "Compaction",
-        "ArchiveJournal",
-        "ArchiveReceipt",
-        "Recovery",
+        "DwnPrefix",
         "ArchiveCodec",
+        "ArchiveInflate",
         "ArchiveRecord",
         "ArchiveStore",
         "ArchiveFiles",
@@ -68,10 +70,13 @@ def Build(out, padding=2):
         "UsbFiles",
         "UsbLayout",
     ]
-    objects = [str(out / "Target.o")] + [str(APP / "build" / (name + ".o")) for name in names]
+    build = APP / "build" / platform
+    objects = [str(out / "Target.o")] + [str(build / (name + ".o")) for name in names]
     elf = out / "Target.elf"
     image = out / "Target.OS3KApp"
-    libgcc = subprocess.check_output([PREFIX + "gcc", "-print-libgcc-file-name"], text=True).strip()
+    libgcc = subprocess.check_output(
+        [PREFIX + "gcc", "-print-libgcc-file-name"], text=True
+    ).strip()
     subprocess.run(
         [
             PREFIX + "ld",
@@ -91,7 +96,9 @@ def Build(out, padding=2):
         ],
         check=True,
     )
-    subprocess.run([PREFIX + "objcopy", "-O", "binary", str(elf), str(image)], check=True)
+    subprocess.run(
+        [PREFIX + "objcopy", "-O", "binary", str(elf), str(image)], check=True
+    )
     global CODEC_ENTRY
     symbols = subprocess.check_output([PREFIX + "nm", str(elf)], text=True)
     CODEC_ENTRY = next(
@@ -125,50 +132,45 @@ def Prepare(run, model, image):
     return c, nor, before
 
 
-def StoredSize(compressed):
-    if compressed != 2:
-        return 16417 if compressed else 131072
-    import heapq
+def RawByte(i):
+    x = 0x5132AB97
+    for _ in range(i + 1):
+        x ^= (x << 13) & 0xFFFFFFFF
+        x ^= x >> 17
+        x ^= (x << 5) & 0xFFFFFFFF
+    return x & 255
 
-    weights = {i: n for i, n in enumerate([1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144])}
-    weights[ord("Z")] = 131072 - sum(weights.values())
-    queue = [(n, i) for i, n in weights.items()]
-    heapq.heapify(queue)
-    parent = {}
-    node = 256
-    while len(queue) > 1:
-        a, x = heapq.heappop(queue)
-        b, y = heapq.heappop(queue)
-        parent[x] = parent[y] = node
-        heapq.heappush(queue, (a + b, node))
-        node += 1
-    bits = 0
-    for i, n in weights.items():
-        width = 0
-        while i in parent:
-            i = parent[i]
-            width += 1
-        bits += width * n
-    return 32 + len(weights) + (bits + 7) // 8
+
+def StoredSize(compressed):
+    # Pinned stream sizes for the raw, repeated-byte and skewed fixtures.
+    return [131072, 349, 389][compressed]
 
 
 def RecordSize(compressed):
-    return (136 + StoredSize(compressed) - 20 + 5) & ~1
+    return (136 + StoredSize(compressed) + 5) & ~1
 
 
 def Execute(
-    run, c, image, request=0xF0, cut=None, verifyOnly=False, ui=None, param=0, compressed=False
+    run,
+    c,
+    image,
+    request=0xF0,
+    cut=None,
+    verifyOnly=False,
+    ui=None,
+    param=0,
+    compressed=False,
 ):
     neo = c["driver"] == "asneo"
     ramEnd = 0x80000 if neo else 0x40000
     reserve = ramEnd - 0x2800
     recordStart = c["target"] + len(image)
     recordEnd = recordStart + RecordSize(compressed)
-    receiptBegin = 0x7DE000 if neo else 0x47E000
     cuts = {
-        "intent-body": (receiptBegin + 4, 0),
-        "intent-magic": (receiptBegin, 0x52 if neo else 0x46),
-        "data": (recordStart + 136 + 4097 - 20, 0 if compressed else 0x7D),
+        "data": (
+            recordStart + 136 + 111,
+            0 if compressed else RawByte(111 if neo else 110),
+        ),
         "header": (recordStart + 12, 0),
         "footer": (recordEnd - 4, 0xFE if neo else 0xCA),
         "signature-first": (recordStart, 0xFF if neo else 0xC0),
@@ -180,12 +182,11 @@ def Execute(
         reserve=reserve,
         ramEnd=ramEnd,
         flashEnd=0x400000 + c["size"],
-        bootstrap=0x405A96 if neo else 0x403A96,
+        bootstrap=0x40581A if neo else 0x403A96,
         smallEnd=0x406000 if neo else 0x404000,
         hookOperand=c["patch"],
         recordStart=recordStart,
         recordEnd=recordEnd,
-        receiptBegin=(0x7D0000 + 0x10000 - 8192) if neo else 0x460000 + 0x20000 - 8192,
         requestMessage=request,
         requestParam=1
         if request == 0xF1 and (run / "cut-mode").read_text() == "delete"
@@ -223,9 +224,10 @@ RegistrationReady = function()
     return fixtureFinished
 end
 """
-    lua = fixture.InsertProbe(lua, probe, callbacks)
+    lua = fixture.InsertProbe(lua, probe, callbacks, battery=True)
     (run / "probe.lua").write_text(
-        "".join("local " + k + "=" + json.dumps(v) + "\n" for k, v in constants.items()) + lua
+        "".join("local " + k + "=" + json.dumps(v) + "\n" for k, v in constants.items())
+        + lua
     )
     for name in ["passed", "failure", "cut"]:
         path = run / name
@@ -240,12 +242,26 @@ end
             stderr=subprocess.STDOUT,
             timeout=150,
         )
+    measured = set()
+    for line in (run / "mame.log").read_text(errors="replace").splitlines():
+        if "ARCHIVE-STACK " in line:
+            measured.add(line.split("ARCHIVE-STACK ")[1].split()[0])
+            print(c["driver"], line, flush=True)
     wanted = "cut" if cut else "passed"
-    assert not result.returncode and (run / wanted).exists() and not (run / "failure").exists(), (
+    assert (
+        not result.returncode
+        and (run / wanted).exists()
+        and not (run / "failure").exists()
+    ), (
         (run / "failure").read_text(errors="replace")[:1000]
         if (run / "failure").exists()
         else (run / "mame.log").read_text(errors="replace")[-3000:]
     )
+
+    if request == 0xF0 and not cut and not verifyOnly:
+        assert measured == {"backup", "restore", "replace"}, measured
+    if ui in ("backup", "browse"):
+        assert measured == {"ui-" + ui}, measured
 
 
 def CheckNOR(c, nor, before, image, complete, compressed=False):
@@ -260,22 +276,19 @@ def CheckNOR(c, nor, before, image, complete, compressed=False):
             after[record : record + 4] == bytes.fromhex("c0ffeead")
             and after[record + 16] == 0xFE
             and after[record + 31] == 0x7F
+            and struct.unpack_from(">I", after, record + 40)[0]
+            == StoredSize(compressed)
         )
     expected = bytearray(before)
     for a, b in [
         (entry, smallEnd),
         (c["patch"] - 0x400000, c["patch"] - 0x400000 + 4),
         (record, record + size),
-        (
-            (0x7D0000 + 0x10000 - 8192 if c["driver"] == "asneo" else 0x460000 + 0x20000 - 8192)
-            - 0x400000,
-            (0x7D0000 + 0x10000 - 8192 if c["driver"] == "asneo" else 0x460000 + 0x20000 - 8192)
-            - 0x400000
-            + 32,
-        ),
     ]:
         expected[a:b] = after[a:b]
-    assert after == expected, "collateral NOR changes (including disconnected legacy bytes)"
+    assert after == expected, (
+        "collateral NOR changes (including disconnected legacy bytes)"
+    )
     return after
 
 
@@ -289,8 +302,6 @@ def Main():
         "--case",
         choices=[
             "complete",
-            "intent-body",
-            "intent-magic",
             "data",
             "header",
             "footer",
@@ -310,15 +321,13 @@ def Main():
     ) as temporary:
         root = Path(temporary)
         root.mkdir(parents=True, exist_ok=True)
-        image = Build(root)
         for model in [args.model] if args.model else ["as3000", "neo"]:
+            image = Build(root, platform=model)
             for case in (
                 [args.case]
                 if args.case
                 else [
                     "complete",
-                    "intent-body",
-                    "intent-magic",
                     "data",
                     "header",
                     "footer",
@@ -338,7 +347,12 @@ def Main():
                     compressed=args.compressed,
                 )
                 after = CheckNOR(
-                    c, nor, before, image, case == "complete", compressed=args.compressed
+                    c,
+                    nor,
+                    before,
+                    image,
+                    case == "complete",
+                    compressed=args.compressed,
                 )
                 if case != "complete":
                     Execute(run, c, image, request=0xF1, compressed=args.compressed)
@@ -346,10 +360,22 @@ def Main():
                 if case == "complete":
                     for param in [0, 1, 2]:
                         Execute(
-                            run, c, image, request=0xF3, param=param, compressed=args.compressed
+                            run,
+                            c,
+                            image,
+                            request=0xF3,
+                            param=param,
+                            compressed=args.compressed,
                         )
-                        assert nor.read_bytes() == after, "low-stack preflight changed NOR"
-                    print("PASS", model, "low-stack preflight and retained file CRCs", flush=True)
+                        assert nor.read_bytes() == after, (
+                            "low-stack preflight changed NOR"
+                        )
+                    print(
+                        "PASS",
+                        model,
+                        "low-stack preflight and retained file CRCs",
+                        flush=True,
+                    )
                 # A true lost-RAM restart must still enumerate exactly the one
                 # real applet and stop/skip the incomplete/disabled envelope.
                 for ram in nor.parent.iterdir():

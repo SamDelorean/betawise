@@ -73,7 +73,15 @@ local function SpaceState(name)
         tail = tail + size
     end
     assert(removed == 1 and archives == 5, "removed image and archive envelopes remain in chain")
-    local flashFree = tail < finish - 0x88 and finish - tail or 0
+    -- Both test chips end the applet pool with a blank 64 KiB main
+    -- sector. The archive service reserves it for Dwn4 scratch.
+    assert(begin == 0x470000 and finish == (early and 0x5f0000 or 0x800000))
+    finish = finish - 0x10000
+    -- On the 4 MiB board the third System segment interrupts erased
+    -- space. Keep four bytes erased before it for the next header.
+    local appendEnd = early and finish or 0x5ffc00 - 4
+    assert(memory:read_u32(0x5ffc00) == 0 and tail < appendEnd)
+    local flashFree = appendEnd - tail
     local ramTotal = 0x7d800 - 0x1509c
     local a = Address("g_space")
     assert(memory:read_u8(a + 16) == 1 and memory:read_u8(a + 17) == 1, "both metrics qualified")
