@@ -6,7 +6,8 @@ enum {
     ARCHIVE_FILE_SPACE = -50,
     ARCHIVE_FILE_TAG = -51,
     ARCHIVE_FILE_OWNER = -52,
-    ARCHIVE_FILE_TARGET = -53
+    ARCHIVE_FILE_TARGET = -53,
+    ARCHIVE_FILE_TEXT = -54
 };
 
 /* The caller authorizes protected access and replacement. The archive remains

@@ -11,8 +11,11 @@ The device exposes objects over USB without mounting a block device.
 
 The [Archive volume](../../research/flash-b3/archive-usb.md) exports complete
 public backups as read-only `.fma` objects. Protected and deleted entries
-are hidden. The host sees the total size of the exported objects and zero
-writable space. This volume does not require recovery setup.
+are hidden. Read/write sessions also support direct `.gz` uploads and
+deletions when flash ownership checks pass and Applets mode is off.
+Recovery setup is unnecessary for ordinary appends. Free space accounts
+for the next envelope and reserved scratch sector. A partial upload can
+require compaction before another append.
 
 Press **A** on the USB screen to enable or disable **Applets**. Review
 the warning and reconnect. In write mode an upload streams to flash.
@@ -101,7 +104,9 @@ internal gaps and opaque history records are omitted. Hidden regions are
 excluded; visible protected regions remain visible, matching native Send.
 Export does not initialize an editable editor or rewrite source bytes.
 
-Host text is UTF-8 with LF newlines. The writer's Windows-1252 characters,
+The [BetaWise encoding helpers](../../os3k/os3k_encoding.h) handle UTF-8
+and Windows-1252. File Manager handles BOM removal, newlines and editor
+control bytes. Host text is UTF-8 with LF newlines. The writer's Windows-1252 characters,
 including accents and smart punctuation, are mapped explicitly. CR, LF and CRLF
 source endings normalize to LF. Undefined native character slots, malformed
 record framing, native forms and files that cannot be opened by the native

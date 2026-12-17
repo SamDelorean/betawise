@@ -43,13 +43,13 @@ taps[#taps + 1] = mem:install_read_tap(
 )
 -- Count from physical RAM top, including caller, firmware and interrupt
 -- frames. Leave the mailbox/helper and the active frame untouched.
-local labels = {"backup", "restore", "replace", "ui-backup", "ui-browse"}
+local labels = {"backup", "restore", "replace", "ui-backup", "ui-browse","gzip"}
 local canary = 0xa55ac33c
 local bottom = reserve + 512
 local limit
 taps[#taps+1] = mem:install_write_tap(reserve+48, reserve+51, "archive-stack", function(a, data)
     if not fixtureStarted or fixtureFinished or a ~= reserve+50 then return end
-    if data < 1 or data > 10 then return end
+    if data < 1 or data > 12 then return end
     if data % 2 == 1 then
         limit = (cpu.state.SP.value-16) & ~3
         for addr = bottom, limit-4, 4 do mem:write_u32(addr, canary) end

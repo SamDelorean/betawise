@@ -56,45 +56,51 @@ static bool ShowNotice(const char* title, const char* first, const char* second,
 static void ShowArchiveError(int32_t status) {
     const char* text = "Archive operation failed";
     switch(status) {
-        case BOOTSTRAP_POWER_UNKNOWN:
-            text = "Cannot verify battery voltage";
-            break;
-        case BOOTSTRAP_POWER_LOW:
-            text = "Low power. Use charged batteries";
-            break;
-        case BOOTSTRAP_INCOMPATIBLE:
-            text = "Incompatible recovery bootstrap";
-            break;
-        case BOOTSTRAP_EXHAUSTED:
-            text = "No free recovery upgrade slots";
-            break;
-        case ARCHIVE_STORE_FULL:
-            text = "Not enough flash; compact first";
-            break;
-        case ARCHIVE_STORE_DIRTY:
-            text = "Flash tail needs compaction";
-            break;
-        case ARCHIVE_SETUP_SPACE:
-            text = "Not enough free recovery workspace";
-            break;
-        case ARCHIVE_SETUP_OVERLAP:
-            text = "Reserved recovery space was changed";
-            break;
-        case ARCHIVE_FILE_SPACE:
-            text = "Not enough file RAM to restore";
-            break;
-        case ARCHIVE_FILE_TAG:
-            text = "Owner tag is already in use";
-            break;
-        case ARCHIVE_FILE_OWNER:
-            text = "Install the owning applet first";
-            break;
-        case ARCHIVE_RECORD_INVALID:
-            text = "Archive checksum or metadata error";
-            break;
-        case ARCHIVE_STORE_CORRUPT:
-            text = "Applet chain needs recovery";
-            break;
+    case BOOTSTRAP_POWER_UNKNOWN:
+        text = "Cannot verify battery voltage";
+        break;
+    case BOOTSTRAP_POWER_LOW:
+        text = "Low power. Use charged batteries";
+        break;
+    case BOOTSTRAP_INCOMPATIBLE:
+        text = "Incompatible recovery bootstrap";
+        break;
+    case BOOTSTRAP_EXHAUSTED:
+        text = "No free recovery upgrade slots";
+        break;
+    case ARCHIVE_STORE_FULL:
+        text = "Not enough flash; compact first";
+        break;
+    case ARCHIVE_STORE_DIRTY:
+        text = "Flash tail needs compaction";
+        break;
+    case ARCHIVE_SETUP_SPACE:
+        text = "Not enough free recovery workspace";
+        break;
+    case ARCHIVE_SETUP_OVERLAP:
+        text = "Reserved recovery space was changed";
+        break;
+    case ARCHIVE_FILE_SPACE:
+        text = "Not enough file RAM to restore";
+        break;
+    case ARCHIVE_FILE_TARGET:
+        text = "RAM file unavailable or name taken";
+        break;
+    case ARCHIVE_FILE_TEXT:
+        text = "Cannot convert gzip text";
+        break;
+    case ARCHIVE_FILE_TAG:
+        text = "Owner tag is already in use";
+        break;
+    case ARCHIVE_FILE_OWNER:
+        text = "Install the owning applet first";
+        break;
+    case ARCHIVE_RECORD_INVALID:
+        text = "Archive checksum or metadata error";
+        break;
+    case ARCHIVE_STORE_CORRUPT:
+        text = "Applet chain needs recovery";
+        break;
     }
     if(HasFocus()) {
         ShowNotice(text, "Existing archive copies are retained", "", false);
@@ -282,6 +288,10 @@ static void BackupFile(uint16_t applet, uint16_t id, bool move, const bool* acti
 static uint32_t g_archivePage;
 
 static void GetOwnerName(uint16_t owner, char* name) {
+    if(!owner) {
+        strcpy(name, "gzip");
+        return;
+    }
     uint32_t app;
     if(_OS3K_AppletLookupById(owner, NULL, &app) && AppletGetName(app, name)) {
         name[36] = 0;
@@ -418,7 +428,7 @@ static void RestoreRecord(uint32_t ordinal, bool move) {
     if(!ArchiveStoreFind(&g_archiveService.store, ordinal, &record) || !AuthorizeRecord(&record)) {
         return;
     }
-    uint16_t replace = FindReplacement(&record);
+    uint16_t replace = record.codec == ARCHIVE_GZIP ? 0 : FindReplacement(&record);
     if(replace) {
         uint32_t app;
         _OS3K_AppletLookupById(record.owner, NULL, &app);

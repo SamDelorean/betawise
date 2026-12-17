@@ -181,7 +181,7 @@ end
 
             await Connect()
             await Op(0x1002, [1])
-            assert struct.unpack("<2I", (await Op(0x1004))[0][0]) == (1, 0x10001)
+            assert struct.unpack("<3I", (await Op(0x1004))[0][0]) == (2, 0x10001, 0x20001)
             (folder / "cancel").touch()
             await neo_usb.WaitFile(folder / "cancelled", proc)
             assert (folder / "cancelled-flash.bin").read_bytes() == before, (

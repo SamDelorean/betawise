@@ -94,6 +94,26 @@ int main(void) {
     AppletLayout l = Layout();
     ArchiveStore s;
     ArchiveRecord r;
+    /* USB first writes an unframed payload, then commits its envelope. */
+    uint8_t gzip[129] = {31, 139, 8};
+    for(unsigned cut = 0; cut <= sizeof gzip + 140; cut++) {
+        Source(0);
+        limit = cut;
+        assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd));
+        int result = ArchiveStoreWrite(&s, 0, gzip, 128);
+        if(!result) result = ArchiveStoreWrite(&s, 128, gzip + 128, 1);
+        if(!result)
+            result =
+                ArchiveStorePublishGzip(&s, "Book.gz", sizeof gzip, ArchiveCRC(gzip, sizeof gzip));
+        assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd));
+        if(cut < sizeof gzip + 140) {
+            assert(result && !s.records && s.dirty == (cut != 0));
+        } else {
+            assert(!result && s.records == 1 && ArchiveStoreFind(&s, 0, &r));
+            assert(r.codec == ARCHIVE_GZIP && ArchiveRecordVerify(&r));
+        }
+    }
+    puts("PASS USB payload and publication byte cuts");
     unsigned n = 1001, total = n + 132 + 4 + 4;
     /* Interrupt after every programmed byte across data, metadata, footer and
      * both signature words. Reopening may expose the complete record only. */

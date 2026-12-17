@@ -76,6 +76,47 @@ class Peer:
         return result
 
 
+def CheckEncoding(lib):
+    class Decoder(ctypes.Structure):
+        _fields_ = [("code", ctypes.c_uint32), ("minimum", ctypes.c_uint32),
+                    ("remaining", ctypes.c_uint8)]
+
+    decode = lib.Utf8DecodeByte
+    decode.argtypes = [ctypes.POINTER(Decoder), ctypes.c_uint8]
+    decode.restype = ctypes.c_int32
+    native = lib.Windows1252FromUnicode
+    native.argtypes = [ctypes.c_uint32]
+    native.restype = ctypes.c_int16
+    encode = lib.Windows1252ToUtf8
+    encode.argtypes = [ctypes.c_uint8, ctypes.c_void_p]
+    encode.restype = ctypes.c_uint8
+    for byte in range(256):
+        buf = ctypes.create_string_buffer(b"....", 4)
+        count = encode(byte, buf)
+        try:
+            char = bytes([byte]).decode("cp1252")
+        except UnicodeDecodeError:
+            assert count == 0 and buf.raw == b"...."
+            continue
+        wire = char.encode()
+        assert count == len(wire) and buf.raw == wire.ljust(4, b".")
+        decoder = Decoder()
+        for c in wire[:-1]:
+            assert decode(decoder, c) == -1 and decoder.remaining
+        assert decode(decoder, wire[-1]) == ord(char) and not decoder.remaining
+        assert native(ord(char)) == byte
+    for code in (0x80, 0x9F, 0x100, 0x800, 0xFEFF, 0x10000, 0x10FFFF):
+        decoder = Decoder()
+        wire = chr(code).encode()
+        assert [decode(decoder, c) for c in wire] == [-1] * (len(wire) - 1) + [code]
+        assert native(code) == -1
+    for malformed in ("80", "c0", "c1", "c220", "e08080", "eda080", "f0808080", "f4908080", "f5"):
+        decoder = Decoder()
+        assert [decode(decoder, c) for c in bytes.fromhex(malformed)][-1] == -2
+        assert not decoder.remaining and decode(decoder, 65) == 65
+    print("PASS SDK Windows-1252 repertoire, UTF-8 boundaries and malformed sequences")
+
+
 with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
     library = Path(tmp) / 'usb.so'
     subprocess.run(
@@ -93,6 +134,8 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
             "-DARCHIVE_STORE_HOST",
             "-DFLASH_ENGINE_HOST",
             "-I" + str(HERE / "stubs"),
+            "-I" + str(APP.parents[1] / "os3k"),
+            str(APP.parents[1] / "os3k/os3k_encoding.c"),
             str(APP / "AppletInstall.c"),
             str(APP / "ArchiveStore.c"),
             str(APP / "FlashEngine.c"),
@@ -111,6 +154,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
         check=True,
     )
     lib = ctypes.CDLL(str(library))
+    CheckEncoding(lib)
     packetSize = int(os.environ.get('FILE_MANAGER_PACKET_SIZE', '8'))
     assert packetSize in (8, 64)
     lib.FixturePacketSize(packetSize)
@@ -441,6 +485,49 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
         peer.Op(0x1002, [11])
         return peer
 
+    import gzip
+
+    def GzipInfo(name, size):
+        return struct.pack("<I", 0x20001) + ObjectInfo(name, size)[4:]
+
+    for ptp in [0, 1]:
+        peer = InstallPeer(ptp)
+        data = gzip.compress(b"chapter " * 150000, mtime=0)
+        args = [0x20001, 0]
+        meta = GzipInfo("Book.txt.gz", len(data))
+        free = lambda: struct.unpack_from("<Q", peer.Op(0x1005, [0x20001])[0][3], 14)[0]
+        before = free()
+        peer.Op(0x100C, args, GzipInfo("a.gz", before + 1), want=0x200c)
+        peer.Op(0x100C, args, GzipInfo("../a.gz", len(data)), want=0xa806)
+        peer.Op(0x100C, args, meta)
+        peer.Op(0x100D, payload=data[:-1], want=0x2007)
+        peer.Op(0x100C, args, meta)
+        peer.Op(0x100D, payload=bytes(len(data)), want=0xa806)
+        assert free() == before
+        result = peer.Op(0x100C, args, meta)[-1][3]
+        storage, parent, handle = struct.unpack("<3I", result)
+        assert (storage, parent, handle) == (0x20001, 0, 0x80409000)
+        peer.Op(0x100D, payload=data)
+        assert before - free() == 140 + len(data) + len(data) % 2
+        assert struct.unpack_from("<IHHI", peer.Op(0x1008, [handle])[0][3]) == (storage, 0x3000, 0, len(data))
+        assert peer.Op(0x1009, [handle])[0][3] == data
+        peer.Op(0x100C, args, GzipInfo("BOOK.txt.GZ", len(data)), want=0xa806)
+        peer.Op(0x100B, [handle])
+        peer.Op(0x1009, [handle], want=0x2009)
+        peer.Op(0x100C, args, meta)
+        lib.FixtureInstallFault()
+        peer.Op(0x100D, payload=data, want=0x2002)
+        assert free() == 0
+        peer = InstallPeer(ptp)
+        peer.Op(0x100C, args, meta)
+        peer.tid += 1
+        peer.Send(Container(1, 0x100d, peer.tid))
+        peer.Send(Container(2, 0x100d, peer.tid, data)[:268])
+        lib.MtpReset()
+        assert Flash(0x409000, 4) == b"\xff"*4 and Flash(0x409088, 128) == data[:128]
+        assert not lib.ArchiveUsbCount()
+    print("PASS gzip Archive MTP/PTP: oversized expansion, readback, delete, bounds, reset and flash failure")
+
     def InstallInfo(name, size):
         data = bytearray(ObjectInfo(name, size))
         struct.pack_into("<I", data, 0, 0x30001)
@@ -449,7 +536,7 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
     for ptp in [0, 1]:
         for writable in [0, 1]:
             peer = InstallPeer(ptp, writable)
-            assert struct.unpack("<2I", peer.Op(0x1004)[0][3]) == (1, 0x10001)
+            assert peer.Op(0x1004)[0][3] == (struct.pack("<3I",2,0x10001,0x20001) if writable else struct.pack("<2I",1,0x10001))
             peer.Op(0x1005, [0x30001], want=0x2008)
             assert lib.AppletInstallEnable(1) == 0
             assert struct.unpack("<3I", peer.Op(0x1004)[0][3]) == (2, 0x10001, 0x30001)

@@ -188,8 +188,8 @@ static bool FlushPayload(Writer* writer) {
     if(!writer->used) {
         return true;
     }
-    uint32_t address = writer->record->address + ARCHIVE_HEADER_BYTES + writer->offset -
-                       writer->used;
+    uint32_t address =
+        writer->record->address + ARCHIVE_HEADER_BYTES + writer->offset - writer->used;
     writer->status =
         ProgramArchiveBytes(&writer->store->device, address, writer->buffer, writer->used);
     if(writer->status) {
@@ -211,6 +211,68 @@ static bool EmitPayloadByte(void* context, uint8_t byte) {
     writer->buffer[writer->used++] = byte;
     ++writer->offset;
     return writer->used < sizeof writer->buffer || FlushPayload(writer);
+}
+
+static int32_t Publish(ArchiveStore* store, const ArchiveRecord* record, const uint8_t* header) {
+    int32_t status;
+    const uint8_t footer[4] __attribute__((aligned(2))) = {0xca, 0xfe, 0xfe, 0xed};
+    status = ProgramArchiveBytes(&store->device, record->address + record->size - 4, footer,
+                                 sizeof footer);
+    if(status) {
+        return status;
+    }
+    if(record->codec != ARCHIVE_GZIP && !ArchiveRecordVerify(record)) {
+        return FLASH_ENGINE_VERIFY;
+    }
+    /* Native magic commits the complete envelope last. A torn magic stops the
+     * scanner at the old tail; no later images have been installed behind it. */
+    status = ProgramArchiveBytes(&store->device, record->address, header, 4);
+    if(status) {
+        return status;
+    }
+    ArchiveRecord check;
+    if(ArchiveRecordRead(record->address, store->limit, &check) ||
+       check.storedChecksum != record->storedChecksum || check.serial != record->serial ||
+       (record->codec != ARCHIVE_GZIP && !ArchiveRecordVerify(&check))) {
+        return FLASH_ENGINE_VERIFY;
+    }
+    store->append += record->size;
+    store->records++;
+    store->nextSerial = record->serial + 1;
+    store->dirty = store->cleanEnd < store->limit && ArchiveStoreAvailable(store) < 140;
+    return 0;
+}
+
+int32_t ArchiveStoreWrite(ArchiveStore* store, uint32_t offset, const uint8_t* data,
+                          uint32_t bytes) {
+    uint32_t free = ArchiveStoreAvailable(store);
+    if(store->readOnly || free < 140 || offset > free - 140 || bytes > free - 140 - offset)
+        return FLASH_ENGINE_RANGE;
+    /* Block all later appends until publication or a fresh tail inspection. */
+    store->dirty = true;
+    return ProgramArchiveBytes(&store->device, store->append + ARCHIVE_HEADER_BYTES + offset, data,
+                               bytes);
+}
+
+int32_t ArchiveStorePublishGzip(ArchiveStore* store, const char* name, uint32_t bytes,
+                                uint32_t crc) {
+    ArchiveRecord r = {.address = store->append,
+                       .serial = store->nextSerial,
+                       .state = ARCHIVE_LIVE,
+                       .codec = ARCHIVE_GZIP,
+                       .stored = bytes,
+                       .extent = bytes,
+                       .size = ArchiveRecordSize(bytes),
+                       .checksum = crc,
+                       .storedChecksum = crc};
+    uint8_t header[ARCHIVE_HEADER_BYTES] __attribute__((aligned(2)));
+    if(store->readOnly || !store->dirty || r.size > ArchiveStoreAvailable(store) ||
+       !ArchiveGzipHeader(header, &r, name))
+        return ARCHIVE_RECORD_INVALID;
+    int32_t status =
+        ProgramArchiveBytes(&store->device, r.address + 4, header + 4, sizeof header - 4);
+    if(status) return status;
+    return Publish(store, &r, header);
 }
 
 int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeEntry,
@@ -286,29 +348,8 @@ int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeE
     if(writer.offset != record.stored || ~writer.crc != record.storedChecksum) {
         return FLASH_ENGINE_VERIFY;
     }
-    const uint8_t footer[4] __attribute__((aligned(2))) = {0xca, 0xfe, 0xfe, 0xed};
-    status = ProgramArchiveBytes(&store->device, record.address + record.size - 4, footer,
-                                 sizeof footer);
-    if(status) {
-        return status;
-    }
-    if(!ArchiveRecordVerify(&record)) {
-        return FLASH_ENGINE_VERIFY;
-    }
-    /* Native magic commits the complete envelope last. A torn magic stops the
-     * scanner at the old tail; no later images have been installed behind it. */
-    status = ProgramArchiveBytes(&store->device, record.address, header, 4);
-    if(status) {
-        return status;
-    }
-    ArchiveRecord check;
-    if(ArchiveRecordRead(record.address, store->limit, &check) || !ArchiveRecordVerify(&check)) {
-        return FLASH_ENGINE_VERIFY;
-    }
-    store->append += record.size;
-    store->records++;
-    store->nextSerial = record.serial + 1;
-    store->dirty = store->cleanEnd < store->limit && ArchiveStoreAvailable(store) < 140;
+    status = Publish(store, &record, header);
+    if(status) return status;
     if(published) {
         *published = record.address;
     }

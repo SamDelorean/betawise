@@ -1,11 +1,38 @@
-# Read-only archive USB volume
+# Archive USB volume
 
-The ordinary RAM volume retains its existing native text conversions and optional
-advanced raw aliases. When public live archive records exist, FileManager also
-reports storage 00020001, `Archive (read only)`, under either MTP or PTP. Each
-object is a complete `.fma` native envelope: metadata, compressed/raw payload and
-footer. Its serial, owner ID and original name form a unique export name. Native
-file bytes are not presented as converted editor text in this initial volume.
+MTP and PTP expose storage 00020001 alongside the ordinary RAM volume.
+Public native backups are read-only `.fma` envelopes named by serial,
+owner and filename. In read/write mode, Archive accepts `.gz` objects
+even when the archive starts empty. Enable Applets mode separately.
+Only one of these volumes can write shared flash in a given session.
+
+## Gzip files
+
+SendObjectInfo supplies a known length and a unique printable ASCII name
+of 4 to 39 characters including `.gz`. Matching ignores ASCII case. Leading
+dots or spaces, path separators, brackets and reserved filename punctuation
+are rejected. The parent must be the storage root. Capacity reflects the
+shared pool excluding scratch. Free space is the largest appendable payload
+after envelope overhead, alignment and any interrupted tail.
+
+SendObject checks the declared length and initial gzip signature, method
+and reserved flags. It writes chunks directly to blank NOR, compares their
+contents and accumulates a CRC32. The header and footer follow the payload.
+The native signature commits the record last. An interrupted transfer may
+consume space until compaction. Duplicate uploads cannot replace a file.
+GetObject checks the stored CRC and returns the original gzip bytes.
+DeleteObject marks only gzip objects deleted. Reclaim space locally with C.
+
+This storage path supports objects larger than file RAM. Successful upload
+does not certify a valid DEFLATE stream or readable text. On local restore
+a bounded counting pass checks member boundaries, lengths and distances.
+The second pass inflates into a new editor file with a separate 32 KiB
+history range per member, using the output itself for back references.
+It verifies each member CRC before in-place UTF-8 conversion. Invalid
+data or unsupported text discards the new file. Existing files are never
+replaced by this path. The archive remains available on failure.
+
+## Native backups
 
 Export does not stage/decompress the file into RAM. Header and chain membership
 are checked for every requested handle; stored/decoded checksums are verified
@@ -21,11 +48,8 @@ RAM handle limit does not limit archives; a 1000-record fixture checks repeated
 full enumeration. Transfers use the normal 8-byte AS3000 or 64-byte Neo endpoints.
 The storage is flat; RAM folders cannot be parents of archive objects.
 
-This is a virtual snapshot volume: its capacity is the sum of exposed envelope
-sizes, its free writable space is zero, and objects/storage report read-only
-access. It is omitted when no public live records exist. The on-device I:space
-screen remains the place for physical shared-flash availability. Upload and
-delete requests never mutate this volume, even while the RAM volume is writable.
+Read-only sessions show the volume when public objects exist. The reported
+capacity is the sum of their envelope sizes and free space is zero.
 
 Read-only discovery does not require an installed bootstrap or spare scratch
 sectors. Existing envelopes can be exported after the recovery hook disappears,
@@ -40,15 +64,16 @@ metadata sidecar. It handles raw and DEFLATE payloads in the contiguous layout,
 including checksums, dictionary/padding bounds and native metadata. It never
 overwrites existing outputs. These native bytes include saved editor/gap data;
 they are not an AlphaWord/BetaWriter text conversion. Password metadata is not
-encryption. Initial archive USB access is export-only; importing `.fma` records
-and bulk restore remain later features.
+encryption. USB import of native envelopes is unsupported.
 
 ## Qualification
 
 `tests/check-usb.py` tests both packet sizes, personalities and access modes,
 exact exports, filters, protected/deleted/damaged records, forged handles,
 1000-handle cursor traversal, cross-storage parents, checksum errors and stale
-state reset. `tests/archive/check.py` includes independent unpack goldens,
+state reset. Gzip cases cover size limits, faults, collisions and deletion.
+`tests/archive/check-gzip.py` checks editor restore and failure cleanup on
+both emulated devices. `tests/archive/check.py` includes independent unpack goldens,
 malformed inputs and read-only store write refusal.
 
 Both native USB suites install independent archive wire fixtures in disposable

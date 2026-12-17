@@ -174,7 +174,7 @@ emu.register_frame_done(function()
                 "storage metrics qualified"
             )
             assert(memory:read_u32(a) == 0x3d800 - 0x4558, "managed RAM denominator")
-            assert(memory:read_u32(a + 8) == 0x4c0000 - 0x408000, "applet ROM denominator")
+            assert(memory:read_u32(a + 8) == 0x4a0000 - 0x408000, "applet ROM denominator")
             local last, clip = memory:read_u32(0x3446), memory:read_u32(0x344a)
             local free = memory:read_u32(0x354e)
                 - memory:read_u32(last)
@@ -193,12 +193,12 @@ emu.register_frame_done(function()
             assert(memory:read_u32(a + 4) == free, "independent AS3000 RAM accounting")
             local tail, removed, archives = 0x408000, 0, 0
             for i = 1, 128 do
-                if tail >= 0x4bff78 or memory:read_u32(tail) ~= 0xc0ffeead then
+                if tail >= 0x49ff78 or memory:read_u32(tail) ~= 0xc0ffeead then
                     break
                 end
                 local size = memory:read_u32(tail + 4)
                 assert(
-                    size >= 0x8c and size % 2 == 0 and size <= 0x4c0000 - tail,
+                    size >= 0x8c and size % 2 == 0 and size <= 0x4a0000 - tail,
                     "fixture applet chain"
                 )
                 if memory:read_u16(tail + 20) == 0xf100 then
@@ -218,17 +218,17 @@ emu.register_frame_done(function()
                 tail = tail + size
             end
             assert(
-                removed == 1 and archives == 5,
+                removed == 1 and archives == (access == "w" and 6 or 5),
                 "removed image and archive envelopes remain in chain"
             )
-            local flashFree = tail < 0x4bff78 and 0x4c0000 - tail or 0
+            local flashFree = tail < 0x49ff78 and 0x4a0000 - tail or 0
             assert(memory:read_u32(a + 12) == flashFree, "independent AS3000 ROM tail")
             assert(
                 screen:find("File RAM free: ", 1, true)
                     and screen:find("Applet flash free: ", 1, true),
                 "exact-byte labels"
             )
-            assert(screen:find("Archive: not configured", 1, true), "archive unavailable")
+            assert(screen:find("Archive: 3 files; shared flash", 1, true), "archive live count")
             machine.natkeyboard:post("\r")
             Next("space-info-back")
         elseif phase == 'space-info-back' and stable >= 3 and screen:find('File Manager: applets',1,true) then

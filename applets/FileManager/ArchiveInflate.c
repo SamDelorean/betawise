@@ -15,7 +15,7 @@ typedef struct {
     uint32_t p, end;
     uint32_t bits;
     unsigned left;
-    bool failed;
+    bool failed, external, overflow;
     ArchiveProgress progress;
     void* context;
     uint32_t* crc; /* Non-null only for native verification without a file. */
@@ -197,6 +197,12 @@ static inline __attribute__((always_inline)) void emitByte(Input* in, uint8_t* d
     }
 }
 
+static bool Fits(Input* in, uint32_t available, uint32_t length) {
+    if(length <= available) return true;
+    in->overflow = true;
+    return false;
+}
+
 static bool inflateMember(Input* in, uint8_t* dst, uint32_t capacity, uint32_t* size) {
     uint16_t symbols[320];
     Scratch tmp;
@@ -212,9 +218,14 @@ static bool inflateMember(Input* in, uint8_t* dst, uint32_t capacity, uint32_t* 
         if(!kind) {
             alignInput(in);
             unsigned n = take(in, 16);
-            if(take(in, 16) != (n ^ 65535u) || in->failed || n > capacity - used ||
+            if(take(in, 16) != (n ^ 65535u) || in->failed || !Fits(in, capacity - used, n) ||
                n > (uint32_t)(in->end - in->p))
                 return false;
+            if(!dst) {
+                used += n;
+                in->p += n;
+                continue;
+            }
             while(n--)
                 emitByte(in, dst, used++, byteAt(in->p++));
             continue;
@@ -232,8 +243,9 @@ static bool inflateMember(Input* in, uint8_t* dst, uint32_t capacity, uint32_t* 
             if(in->failed || s > 285) return false;
             if(s == 256) break;
             if(s < 256) {
-                if(used == capacity) return false;
-                emitByte(in, dst, used++, s);
+                if(!Fits(in, capacity - used, 1)) return false;
+                if(dst) emitByte(in, dst, used, s);
+                used++;
                 continue;
             }
             unsigned length = s - 254;
@@ -250,8 +262,12 @@ static bool inflateMember(Input* in, uint8_t* dst, uint32_t capacity, uint32_t* 
                 unsigned y = d / 2 - 1;
                 back = 1 + ((2 + (d & 1)) << y) + take(in, y);
             }
-            if(in->failed || back > used || length > capacity - used) return false;
-            if(back > ARCHIVE_HISTORY) return false;
+            if(in->failed || back > used || !Fits(in, capacity - used, length)) return false;
+            if(!in->external && back > ARCHIVE_HISTORY) return false;
+            if(!dst) {
+                used += length;
+                continue;
+            }
             /* Forward byte copies deliberately allow overlapping matches. */
             while(length--) {
                 uint32_t pos = used - back;
@@ -292,5 +308,69 @@ bool ArchiveDecode(const ArchiveRecord* r, uint8_t* dst, ArchiveProgress progres
     } else if(r->codec != ARCHIVE_DEFLATE || !DecodeNative(r, dst, 0, progress, context))
         return false;
     if(progress) progress(r->extent, r->extent, context);
+    return true;
+}
+
+/* The 68000 faults on odd word loads. Keep wire fields bytewise. */
+static uint8_t wireByte(uint32_t p) {
+#ifdef __m68k__
+    return *(const volatile uint8_t*)(uintptr_t)p;
+#else
+    return byteAt(p);
+#endif
+}
+static unsigned le16(uint32_t p) {
+    return wireByte(p + 0) + 256u * wireByte(p + 1);
+}
+static uint32_t le32(uint32_t p) {
+    return wireByte(p + 0) | ((uint32_t)wireByte(p + 1) << 8) | ((uint32_t)wireByte(p + 2) << 16) |
+           ((uint32_t)wireByte(p + 3) << 24);
+}
+
+bool ArchiveGzipDecode(uint32_t src, uint32_t bytes, uint8_t* dst, uint32_t capacity,
+                       uint32_t* written) {
+    uint32_t end = src + bytes;
+    uint32_t total = 0;
+    *written = 0;
+    do {
+        uint32_t header = src;
+        if(end - src < 18 || wireByte(src + 0) != 31 || wireByte(src + 1) != 139 ||
+           wireByte(src + 2) != 8 || (wireByte(src + 3) & 224))
+            return false;
+        unsigned flags = wireByte(src + 3);
+        src += 10;
+        if(flags & 4) {
+            if(end - src < 2) return false;
+            unsigned n = le16(src);
+            src += 2;
+            if(n > (uint32_t)(end - src)) return false;
+            src += n;
+        }
+        for(unsigned mask = 8; mask <= 16; mask *= 2) {
+            if(flags & mask) {
+                while(src < end && byteAt(src))
+                    src++;
+                if(src == end) return false;
+                src++;
+            }
+        }
+        if(flags & 2) {
+            if(end - src < 2 || (ArchiveMemoryCRC(header, src - header) & 65535u) != le16(src))
+                return false;
+            src += 2;
+        }
+        Input in = {.p = src, .end = end, .external = true};
+        uint32_t n;
+        if(!inflateMember(&in, dst ? dst + total : 0, capacity - total, &n)) {
+            if(in.overflow) *written = UINT32_MAX;
+            return false;
+        }
+        src = in.p;
+        if(end - src < 8 || le32(src + 4) != n || (dst && le32(src) != ArchiveCRC(dst + total, n)))
+            return false;
+        src += 8;
+        total += n;
+    } while(src < end);
+    *written = total;
     return true;
 }

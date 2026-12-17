@@ -48,7 +48,7 @@ static u32 handle_count;
 static struct {
     u32 size, handle, rawHandle;
     u16 app, id, index;
-    u8 valid, created, converted, applet;
+    u8 valid, created, converted, applet, archive;
     char name[16];
 } upload;
 static u8 write_buffer[128];
@@ -76,8 +76,7 @@ static void Put32(volatile u8* p, u32 v) {
     Put16(p + 2, v >> 16);
 }
 static void B8(u8 v) {
-    if(built < sizeof dataset)
-        dataset[built++] = v;
+    if(built < sizeof dataset) dataset[built++] = v;
 }
 static void B16(u16 v) {
     B8(v);
@@ -107,21 +106,18 @@ static void Name(const struct UsbFilesName* n) {
     B16(0);
 }
 static int FolderHandle(u32 h, u16* a) {
-    if(h < 0x10000 || h >= 0x10020)
-        return -1;
+    if(h < 0x10000 || h >= 0x10020) return -1;
     *a = h - 0x10000;
     struct UsbFilesFolder f;
     return UsbFilesFolder(*a, &f) || !f.present ? -1 : 0;
 }
 static int FileHandle(u32 h, u16* a, u16* i, struct UsbFilesFile* f) {
 #if WRITABLE
-    if(!h || h > handle_count || handles[h - 1].app == 0xffff)
-        return -1;
+    if(!h || h > handle_count || handles[h - 1].app == 0xffff) return -1;
     *a = handles[h - 1].app;
     *i = handles[h - 1].index;
 #else
-    if(!h || h >= 0x10000)
-        return -1;
+    if(!h || h >= 0x10000) return -1;
     h--;
     *a = h >> 8;
     *i = h & 255;
@@ -133,19 +129,15 @@ static u8 Lower(u8 c) {
 }
 static bool EndsWith(const char* name, const char* suffix) {
     u16 n = strlen(name), m = strlen(suffix);
-    if(n < m)
-        return false;
+    if(n < m) return false;
     for(u16 i = 0; i < m; ++i)
-        if(Lower(name[n - m + i]) != suffix[i])
-            return false;
+        if(Lower(name[n - m + i]) != suffix[i]) return false;
     return true;
 }
 static u16 StemLength(const char* name) {
     u16 n = strlen(name);
-    if(EndsWith(name, ".txt") || EndsWith(name, ".raw"))
-        return n - 4;
-    if(EndsWith(name, ".md"))
-        return n - 3;
+    if(EndsWith(name, ".txt") || EndsWith(name, ".raw")) return n - 4;
+    if(EndsWith(name, ".md")) return n - 3;
     return n;
 }
 static void ExportName(const struct UsbFilesFile* file, u8 kind, bool markdown, char* name) {
@@ -166,8 +158,7 @@ static void ExportName(const struct UsbFilesFile* file, u8 kind, bool markdown, 
             name[5 + i] = hex[(file->id >> (12 - 4 * i)) & 15];
         name[n] = 0;
     }
-    if(kind == NATIVE_VIEW)
-        return;
+    if(kind == NATIVE_VIEW) return;
     n = StemLength(name);
     const char* suffix = kind == RAW_VIEW ? ".raw" : markdown ? ".md" : ".txt";
     while(*suffix)
@@ -175,10 +166,8 @@ static void ExportName(const struct UsbFilesFile* file, u8 kind, bool markdown, 
     name[n] = 0;
 }
 static u16 Format(u32 h, const struct UsbFilesFile* file) {
-    if(handles[h - 1].kind == TEXT_VIEW)
-        return 0x3004;
-    if(handles[h - 1].kind == RAW_VIEW)
-        return 0x3000;
+    if(handles[h - 1].kind == TEXT_VIEW) return 0x3004;
+    if(handles[h - 1].kind == RAW_VIEW) return 0x3000;
     char name[24] __attribute__((aligned(2)));
     ExportName(file, NATIVE_VIEW, false, name);
     return EndsWith(name, ".txt") || EndsWith(name, ".md") ? 0x3004 : 0x3000;
@@ -192,23 +181,17 @@ static u32 MutationMask(u32 handle) {
 static u32 RamHandle(u32 ordinal) {
     for(u16 a = 0; a < 32; ++a) {
         struct UsbFilesFolder folder;
-        if(UsbFilesFolder(a, &folder) || !folder.present)
-            continue;
+        if(UsbFilesFolder(a, &folder) || !folder.present) continue;
         if((!filter_format || filter_format == 0x3001) &&
            (filter_parent == 0 || filter_parent == 0xffffffffu) && ordinal-- == 0)
             return FOLDER(a);
-        if(filter_parent != 0 && filter_parent != FOLDER(a))
-            continue;
+        if(filter_parent != 0 && filter_parent != FOLDER(a)) continue;
         for(u16 h = 0; h < handle_count; ++h) {
-            if(handles[h].app != a)
-                continue;
+            if(handles[h].app != a) continue;
             struct UsbFilesFile file;
-            if(UsbFilesFile(a, handles[h].index, &file))
-                continue;
-            if(filter_format && filter_format != Format(h + 1, &file))
-                continue;
-            if(ordinal-- == 0)
-                return h + 1;
+            if(UsbFilesFile(a, handles[h].index, &file)) continue;
+            if(filter_format && filter_format != Format(h + 1, &file)) continue;
+            if(ordinal-- == 0) return h + 1;
         }
     }
     return 0;
@@ -276,8 +259,7 @@ static void DataStart(u8 src, u32 n) {
 }
 #if WRITABLE
 static void QueueEvent(u16 code, u32 h) {
-    if(event_left || event_zlp)
-        return;
+    if(event_left || event_zlp) return;
     Put32(event_bytes, 16);
     Put16(event_bytes + 4, 4);
     Put16(event_bytes + 6, code);
@@ -300,15 +282,15 @@ static void DiscardUpload(void) {
     if(upload.applet) {
         AppletInstallAbort();
     }
-    upload.applet = 0;
+    if(upload.archive) ArchiveUsbAbort();
+    upload.archive = upload.applet = 0;
     UsbUploadReset();
     UsbTextReset();
     upload.valid = upload.created = 0;
     write_used = 0;
 }
 static int AddHandle(u16 app, u16 index, u8 kind, u32 length, bool markdown) {
-    if(handle_count == MAX_HANDLES)
-        return -1;
+    if(handle_count == MAX_HANDLES) return -1;
     handles[handle_count].app = app;
     handles[handle_count].index = index;
     handles[handle_count].kind = kind;
@@ -320,21 +302,18 @@ static int Rebuild(void) {
     handle_count = 0;
     for(u16 a = 0; a < 32; ++a) {
         struct UsbFilesFolder folder;
-        if(UsbFilesFolder(a, &folder))
-            return -1;
+        if(UsbFilesFolder(a, &folder)) return -1;
         bool converted = UsbTextOwner(a);
         for(u16 i = 0; i < folder.count; ++i) {
             struct UsbFilesFile file;
-            if(UsbFilesFile(a, i, &file))
-                return -1;
+            if(UsbFilesFile(a, i, &file)) return -1;
             if(converted) {
                 u32 length;
                 bool markdown;
                 if(!UsbTextMeasure(a, &file, &length, &markdown) &&
                    AddHandle(a, i, TEXT_VIEW, length, markdown))
                     return -1;
-                if(UsbRawEnabled() && AddHandle(a, i, RAW_VIEW, file.length, false))
-                    return -1;
+                if(UsbRawEnabled() && AddHandle(a, i, RAW_VIEW, file.length, false)) return -1;
             } else if(AddHandle(a, i, NATIVE_VIEW, file.length, false))
                 return -1;
         }
@@ -342,8 +321,12 @@ static int Rebuild(void) {
     return 0;
 }
 static int FlushWrite(void) {
-    if(!write_used)
-        return 0;
+    if(!write_used) return 0;
+    if(upload.archive) {
+        int32_t status = ArchiveUsbWrite(write_buffer, write_used);
+        write_used = 0;
+        return status;
+    }
     if(!upload.applet && SelectFolder(upload.app)) {
         return -1;
     }
@@ -354,8 +337,7 @@ static int FlushWrite(void) {
         }
     } else if(upload.converted) {
         int error = UsbTextWrite(write_buffer, write_used);
-        if(error)
-            return error;
+        if(error) return error;
     } else if(UsbUploadWrite(write_buffer, write_used)) {
         return -1;
     }
@@ -363,7 +345,7 @@ static int FlushWrite(void) {
     return 0;
 }
 
-static u16 AppletError(int32_t status) {
+static u16 FlashError(int32_t status) {
     if(!status) {
         return OK;
     }
@@ -374,96 +356,70 @@ static u16 AppletError(int32_t status) {
        status == APPLET_INSTALL_SLOTS || status == APPLET_INSTALL_RAM) {
         return 0x200c;
     }
-    return status == APPLET_INSTALL_INVALID ? 0xa806 : 0x2002;
+    return status == APPLET_INSTALL_INVALID || status == ARCHIVE_RECORD_INVALID ? 0xa806 : 0x2002;
 }
 
-static u16 AppletUploadInfo(void) {
-    if(!AppletInstallEnabled()) {
+static u16 FlashUploadInfo(bool archive) {
+    if(archive) {
+        if(!ArchiveUsbWritable()) return ArchiveUsbReady() ? 0x200f : 0x2008;
+    } else if(!AppletInstallEnabled())
         return 0x2008;
-    }
-    if(params[1] && params[1] != 0xffffffffu) {
-        return 0x201a;
-    }
-    if(used < 53 || Get16(dataset + 4) != 0x3000) {
-        return 0xa806;
-    }
-    u8 chars = dataset[52];
+    if(params[1] && params[1] != 0xffffffffu) return 0x201a;
+    if(used < 53 || Get16(dataset + 4) != 0x3000) return 0xa806;
     char name[64];
-    if(chars < 10 || chars > 64 || used < 53u + 2u * chars) {
+    u8 chars = dataset[52];
+    if(chars < (archive ? 5 : 10) || chars > (archive ? ARCHIVE_NAME_BYTES : sizeof name) ||
+       used < 53u + 2u * chars)
         return 0xa806;
-    }
-    for(unsigned i = 0; i < chars; ++i) {
-        u16 c = Get16(dataset + 53 + i * 2);
-        if(i + 1u == (unsigned)chars ? c != 0 : c < 32 || c > 126 || c == '/' || c == '\\') {
-            return 0xa806;
-        }
+    for(unsigned i = 0; i < chars; i++) {
+        u16 c = Get16(dataset + 53 + 2 * i);
+        if(i + 1u == chars ? c != 0 : c < 32 || c > 126 || c == '/' || c == '\\') return 0xa806;
         name[i] = c;
     }
-    if(!EndsWith(name, ".os3kapp")) {
-        return 0x200b;
-    }
-    u32 size = Get32(dataset + 8), handle;
-    int32_t status = AppletInstallBegin(size, &handle);
-    if(status) {
-        return AppletError(status);
-    }
-    upload.applet = 1;
-    upload.converted = 0;
-    upload.app = 0;
-    upload.size = size;
-    upload.handle = handle;
-    upload.rawHandle = 0;
+    if(!EndsWith(name, archive ? ".gz" : ".os3kapp")) return 0x200b;
+    upload.size = Get32(dataset + 8);
+    int32_t status = archive ? ArchiveUsbStart(name, upload.size, &upload.handle)
+                             : AppletInstallBegin(upload.size, &upload.handle);
+    if(status) return FlashError(status);
+    upload.archive = archive;
+    upload.applet = !archive;
     upload.valid = 1;
-    upload.created = 0;
-    write_used = 0;
+    upload.created = upload.converted = 0;
     return OK;
 }
+
 static u16 UploadInfo(void) {
-    if(params[0] == APPLET_USB_STORAGE) {
-        return AppletUploadInfo();
-    }
-    upload.applet = 0;
-    if(params[0] == ARCHIVE_USB_STORAGE) {
-        return ArchiveUsbReady() ? 0x200f : 0x2008;
-    }
-    if(used < 53)
-        return 0xa806;
+    if(params[0] == APPLET_USB_STORAGE || params[0] == ARCHIVE_USB_STORAGE)
+        return FlashUploadInfo(params[0] == ARCHIVE_USB_STORAGE);
+    if(used < 53) return 0xa806;
     u32 size = Get32(dataset + 8);
     u16 app, format = Get16(dataset + 4);
-    if(format != 0x3000 && format != 0x3004)
-        return 0x200b;
-    if(FolderHandle(params[1], &app) || !app)
-        return 0x201a;
-    if(params[0] != STORAGE)
-        return 0x2008;
+    if(format != 0x3000 && format != 0x3004) return 0x200b;
+    if(FolderHandle(params[1], &app) || !app) return 0x201a;
+    if(params[0] != STORAGE) return 0x2008;
     u8 chars = dataset[52];
-    if(chars < 2 || chars > 20 || used < 53u + 2u * chars)
-        return 0xa806;
+    if(chars < 2 || chars > 20 || used < 53u + 2u * chars) return 0xa806;
     char incoming[20] __attribute__((aligned(2)));
     for(u16 i = 0; i < chars; ++i) {
         u16 c = Get16(dataset + 53 + 2 * i);
         if(i == chars - 1) {
-            if(c)
-                return 0xa806;
+            if(c) return 0xa806;
         } else if(c < 32 || c > 126 || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' ||
                   c == '"' || c == '<' || c == '>' || c == '|' || c == '[' || c == ']')
             return 0xa806;
         incoming[i] = c;
     }
-    if(EndsWith(incoming, ".raw"))
-        return 0x200f;
+    if(EndsWith(incoming, ".raw")) return 0x200f;
     bool converted = UsbTextOwner(app);
-    if(converted && !EndsWith(incoming, ".txt") && !EndsWith(incoming, ".md"))
-        return 0x200b;
+    if(converted && !EndsWith(incoming, ".txt") && !EndsWith(incoming, ".md")) return 0x200b;
     u16 length = converted ? StemLength(incoming) : chars - 1;
-    if(!length || length > 15)
-        return 0xa806;
+    if(!length || length > 15) return 0xa806;
     for(u16 i = 0; i < length; ++i)
         upload.name[i] = incoming[i];
     upload.name[length] = 0;
     /* Native rename/create rejects leading dot/space and trims trailing
      * spaces. Reject these before accepting a destination name. */
-    if(upload.name[0] == '.' || upload.name[0] == ' ' || upload.name[length-1] == ' ')
+    if(upload.name[0] == '.' || upload.name[0] == ' ' || upload.name[length - 1] == ' ')
         return 0xa806;
     u32 reclaim = 0;
     struct UsbFilesFolder folder;
@@ -473,8 +429,7 @@ static u16 UploadInfo(void) {
     for(u16 i = 0; i < folder.count; ++i) {
         struct UsbFilesFile file;
         char existing[24] __attribute__((aligned(2)));
-        if(UsbFilesFile(app, i, &file))
-            return 0x2002;
+        if(UsbFilesFile(app, i, &file)) return 0x2002;
         ExportName(&file, NATIVE_VIEW, false, existing);
         if(converted) existing[StemLength(existing)] = 0;
         u16 j = 0;
@@ -485,10 +440,8 @@ static u16 UploadInfo(void) {
             reclaim = file.capacity;
         }
     }
-    if(SelectFolder(app))
-        return 0x201a;
-    if(size > 0x28000 || size > FileGetFreeSpace() + reclaim)
-        return 0x200c;
+    if(SelectFolder(app)) return 0x201a;
+    if(size > 0x28000 || size > FileGetFreeSpace() + reclaim) return 0x200c;
     upload.app = app;
     upload.size = size;
     upload.converted = converted;
@@ -504,7 +457,7 @@ static u16 UploadInfo(void) {
     return OK;
 }
 static u16 CreateUpload(void) {
-    if(upload.applet) {
+    if(upload.applet || upload.archive) {
         return OK;
     }
     if(SelectFolder(upload.app)) return 0x201a;
@@ -521,7 +474,8 @@ static u16 CreateUpload(void) {
         name[j] = 0;
         if(upload.converted) name[StemLength(name)] = 0;
         j = 0;
-        while(name[j] && upload.name[j] && Lower(name[j]) == Lower(upload.name[j])) ++j;
+        while(name[j] && upload.name[j] && Lower(name[j]) == Lower(upload.name[j]))
+            ++j;
         if(!name[j] && !upload.name[j]) {
             if(password[0] || (file.flags & ~6u)) return 0x200f;
             struct UsbFilesFolder folder;
@@ -545,8 +499,7 @@ static u16 CreateUpload(void) {
     if(id < 0) return 0x200c;
     upload.created = 1;
     upload.id = id;
-    if(FileUpdateFlags(id, 4, 0) < 0 ||
-       FileAccessTag(id, tag, NULL) < 0) return 0x2002;
+    if(FileUpdateFlags(id, 4, 0) < 0 || FileAccessTag(id, tag, NULL) < 0) return 0x2002;
     if(upload.converted ? UsbTextBeginWrite(id) : UsbUploadBegin(id)) return 0x2002;
     struct UsbFilesFolder folder;
     if(UsbFilesFolder(upload.app, &folder)) return 0x2002;
@@ -557,13 +510,13 @@ static u16 CreateUpload(void) {
         upload.index = i;
         for(unsigned h = 0; h < handle_count; ++h)
             if(handles[h].app == upload.app && handles[h].index >= i) ++handles[h].index;
-        handles[upload.handle-1].app = upload.app;
-        handles[upload.handle-1].index = i;
-        handles[upload.handle-1].kind = upload.converted ? TEXT_VIEW : NATIVE_VIEW;
-        handles[upload.handle-1].length = handles[upload.handle-1].markdown = 0;
+        handles[upload.handle - 1].app = upload.app;
+        handles[upload.handle - 1].index = i;
+        handles[upload.handle - 1].kind = upload.converted ? TEXT_VIEW : NATIVE_VIEW;
+        handles[upload.handle - 1].length = handles[upload.handle - 1].markdown = 0;
         if(upload.rawHandle) {
-            handles[upload.rawHandle-1] = handles[upload.handle-1];
-            handles[upload.rawHandle-1].kind = RAW_VIEW;
+            handles[upload.rawHandle - 1] = handles[upload.handle - 1];
+            handles[upload.rawHandle - 1].kind = RAW_VIEW;
         }
         return OK;
     }
@@ -572,9 +525,11 @@ static u16 CreateUpload(void) {
 static u16 CommitUpload(void) {
     int error = FlushWrite();
     if(error)
-        return upload.applet ? AppletError(error) : error == -2 ? 0xa806 : 0x200c;
-    if(upload.applet) {
-        u16 status = AppletError(AppletInstallFinish());
+        return (upload.applet || upload.archive) ? FlashError(error)
+               : error == -2                     ? 0xa806
+                                                 : 0x200c;
+    if(upload.applet || upload.archive) {
+        u16 status = FlashError(upload.archive ? ArchiveUsbFinish() : AppletInstallFinish());
         if(status == OK) {
             QueueEvent(0x4002, upload.handle);
             upload.valid = upload.created = 0;
@@ -652,7 +607,8 @@ void MtpReset(void) {
 }
 int MtpInit(void) {
     MtpReset();
-    ArchiveUsbBegin();
+    ArchiveUsbBegin(WRITABLE && UsbWritable() && !AppletInstallEnabled() &&
+                    !AppletInstallPending());
 #if WRITABLE
     return Rebuild();
 #else
@@ -669,8 +625,8 @@ static void ArchiveInfo(u32 h) {
     built = 0;
     B32(ARCHIVE_USB_STORAGE);
     B16(0x3000);
-    B16(1);
-    B32(r.size);
+    B16(r.codec == ARCHIVE_GZIP && ArchiveUsbWritable() ? 0 : 1);
+    B32(r.codec == ARCHIVE_GZIP ? r.stored : r.size);
     B16(0);
     for(unsigned i = 0; i < 7; ++i) {
         B32(0);
@@ -724,8 +680,7 @@ static void ObjectInfo(u32 h) {
         Reply(0x2009);
         return;
     }
-    if(isfolder)
-        UsbFilesFolder(a, &folder);
+    if(isfolder) UsbFilesFolder(a, &folder);
     built = 0;
     B32(STORAGE);
     B16(isfolder ? 0x3001 : Format(h, &f));
@@ -771,26 +726,15 @@ static void Command(void) {
         return;
     }
 #if WRITABLE
-    if(upload.valid && opcode != 0x100d)
-        DiscardUpload();
+    if(upload.valid && opcode != 0x100d) DiscardUpload();
 #endif
     built = 0;
     switch(opcode) {
     case 0x1001: {
         const u16 ops[] = {
-            0x1001,
-            0x1002,
-            0x1003,
-            0x1004,
-            0x1005,
-            0x1006,
-            0x1007,
-            0x1008,
-            0x1009,
+            0x1001, 0x1002, 0x1003, 0x1004, 0x1005, 0x1006, 0x1007, 0x1008, 0x1009,
 #if WRITABLE
-            0x100b,
-            0x100c,
-            0x100d,
+            0x100b, 0x100c, 0x100d,
 #endif
         };
         B16(100);
@@ -868,13 +812,13 @@ static void Command(void) {
             break;
         }
         if(params[0] == ARCHIVE_USB_STORAGE && ArchiveUsbReady()) {
-            B16(1);
+            B16(ArchiveUsbWritable() ? 3 : 1);
             B16(2);
-            B16(1);
+            B16(ArchiveUsbWritable() ? 0 : 1);
             B64(ArchiveUsbCapacity());
-            B64(0);
-            B32(0);
-            Str("Archive (read only)");
+            B64(ArchiveUsbFree());
+            B32(ArchiveUsbFree() ? 0xffffffffu : 0);
+            Str(ArchiveUsbWritable() ? "Archive" : "Archive (read only)");
             Str("ASARCHIVE");
             DataStart(BUFFER, built);
             break;
@@ -959,8 +903,8 @@ static void Command(void) {
                 Reply(0x2002);
                 break;
             }
-            file_address = r.address;
-            DataStart(FILE_BYTES, r.size);
+            file_address = r.address + (r.codec == ARCHIVE_GZIP ? ARCHIVE_HEADER_BYTES : 0);
+            DataStart(FILE_BYTES, r.codec == ARCHIVE_GZIP ? r.stored : r.size);
             break;
         }
         u16 a, i;
@@ -990,7 +934,16 @@ static void Command(void) {
         }
         if(params[0] & ARCHIVE_USB_HANDLE) {
             ArchiveRecord r;
-            Reply(ArchiveUsbRecord(params[0], &r) ? 0x200f : 0x2009);
+            if(!ArchiveUsbRecord(params[0], &r))
+                Reply(0x2009);
+            else if(r.codec != ARCHIVE_GZIP || !ArchiveUsbWritable())
+                Reply(0x200f);
+            else if(ArchiveUsbDelete(&r))
+                Reply(0x2002);
+            else {
+                QueueEvent(0x4003, params[0]);
+                Reply(OK);
+            }
             break;
         }
         u16 a, i;
@@ -1071,16 +1024,14 @@ void MtpReceive(const u8* p, u8 n) {
                     return;
                 }
                 Command();
-                if(phase == OUTPUT)
-                    used = 0;
+                if(phase == OUTPUT) used = 0;
             } else if(used > len || n < UsbPacketSize())
                 MtpReset();
         }
         return;
     }
 #if WRITABLE
-    if(phase != INPUT)
-        return;
+    if(phase != INPUT) return;
     for(u8 i = 0; i < n; i++) {
         if(rxkind <= 2) {
             header[used++] = p[i];
@@ -1097,8 +1048,7 @@ void MtpReceive(const u8* p, u8 n) {
                 if(rxkind == 1) {
                     used = 0;
                     rxkind = 3;
-                    if(remaining > sizeof dataset)
-                        result = 0xa806;
+                    if(remaining > sizeof dataset) result = 0xa806;
                 } else {
                     rxkind = 4;
                     if(remaining != upload.size)
@@ -1106,39 +1056,39 @@ void MtpReceive(const u8* p, u8 n) {
                     else
                         result = upload.valid == 2 ? OK : CreateUpload();
                 }
-                if(!remaining)
-                    goto finish;
+                if(!remaining) goto finish;
             }
             continue;
         }
         /* INPUT body states use header completion sentinel, not a packet boundary. */
         if(rxkind == 3) {
-            if(used < sizeof dataset)
-                dataset[used++] = p[i];
+            if(used < sizeof dataset) dataset[used++] = p[i];
         } else if(result == OK) {
             write_buffer[write_used++] = p[i];
             if(write_used == sizeof write_buffer) {
                 int error = FlushWrite();
                 if(error)
-                    result = upload.applet ? AppletError(error) : error == -2 ? 0xa806 : 0x200c;
+                    result = (upload.applet || upload.archive) ? FlashError(error)
+                             : error == -2                     ? 0xa806
+                                                               : 0x200c;
             }
         }
-        if(remaining)
-            remaining--;
+        if(remaining) remaining--;
         if(!remaining) {
         finish:
             if(rxkind == 3) {
-                if(result == OK)
-                    result = UploadInfo();
+                if(result == OK) result = UploadInfo();
                 if(result == OK) {
-                    u32 q[] = {upload.applet ? APPLET_USB_STORAGE : STORAGE,
-                               upload.applet ? 0 : FOLDER(upload.app), upload.handle};
+                    u32 q[] = {upload.archive  ? ARCHIVE_USB_STORAGE
+                               : upload.applet ? APPLET_USB_STORAGE
+                                               : STORAGE,
+                               upload.applet || upload.archive ? 0 : FOLDER(upload.app),
+                               upload.handle};
                     Reply(OK);
                     MakeResponse(OK, q, 3);
                     if(upload.size == 0) {
                         u16 r = CreateUpload();
-                        if(r == OK)
-                            r = CommitUpload();
+                        if(r == OK) r = CommitUpload();
                         if(r != OK) {
                             DiscardUpload();
                             Reply(r);
@@ -1154,15 +1104,13 @@ void MtpReceive(const u8* p, u8 n) {
                     else
                         result = CommitUpload();
                 }
-                if(result != OK)
-                    DiscardUpload();
+                if(result != OK) DiscardUpload();
                 Reply(result);
             }
             return;
         }
     }
-    if(rxkind >= 3)
-        used = rxkind == 3 ? used : 12;
+    if(rxkind >= 3) used = rxkind == 3 ? used : 12;
 #else
     (void)p;
     (void)n;
@@ -1171,8 +1119,7 @@ void MtpReceive(const u8* p, u8 n) {
 /* Return one USB packet, -1 when idle. The data and response phases are separate
  * USB transfers; a multiple-of-eight data transfer ends with an explicit ZLP. */
 int MtpTransmit(u8* p) {
-    if(phase != OUTPUT)
-        return -1;
+    if(phase != OUTPUT) return -1;
     if(txoff < txsize) {
         u8 n = txsize - txoff > UsbPacketSize() ? UsbPacketSize() : txsize - txoff;
         for(u8 j = 0; j < n; j++) {
@@ -1212,8 +1159,7 @@ int MtpTransmit(u8* p) {
     }
     if(response_off < response_len) {
         u8 n = response_len - response_off;
-        if(n > UsbPacketSize())
-            n = UsbPacketSize();
+        if(n > UsbPacketSize()) n = UsbPacketSize();
         for(u8 j = 0; j < n; j++)
             p[j] = response[response_off++];
         if(response_off == response_len && !response_zlp) {

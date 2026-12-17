@@ -207,7 +207,12 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
             info = (await Op(0x1001))[0][0]
             assert struct.unpack_from('<I', info, 2)[0] == (0 if personality == 'p' else 6)
             await Op(0x1002, [1])
-            await CheckArchive(Op, archiveRecords, archiveAddresses, nestedArchive, access == "w")
+            async def archive_event(code, handle):
+                packet = await host.Packet(5, host.event_in)
+                assert struct.unpack("<IHHII", packet) == (16, 4, code, tid, handle)
+
+            added = await CheckArchive(Op, archiveRecords, archiveAddresses, nestedArchive, access == "w", archive_event)
+            flash[offset:offset+len(added)] = added
             await Op(0x1005, [0x10001])
             if access == 'w':
                 for length in (52, 64, 513):
@@ -338,7 +343,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
             (run/'stop').touch()
             await WaitFile(run/'passed', proc, 60)
             await asyncio.to_thread(proc.wait, timeout=10)
-            assert nor.read_bytes() == flash, "USB export changed NOR"
+            assert nor.read_bytes() == flash, "unexpected NOR mutation"
             rom = (roms/'os3kneorom.os3kos').read_bytes()
             usb_title = ('PTP' if personality == 'p' else 'MTP')+' file transfer '+('(read/write)' if access == 'w' else '(read only)')
             usb_footer = (

@@ -72,7 +72,7 @@ local function SpaceState(name)
         end
         tail = tail + size
     end
-    assert(removed == 1 and archives == 5, "removed image and archive envelopes remain in chain")
+    assert(removed == 1 and archives == (access == "w" and 6 or 5), "removed image and archive envelopes remain in chain")
     -- Both test chips end the applet pool with a blank 64 KiB main
     -- sector. The archive service reserves it for Dwn4 scratch.
     assert(begin == 0x470000 and finish == (early and 0x5f0000 or 0x800000))

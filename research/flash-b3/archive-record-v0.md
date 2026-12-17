@@ -14,7 +14,7 @@ Layout 4 is mandatory. Padding is FF. The callback offset at
 | --- | --- | --- |
 | 00 | 24 | Native magic, size, zero RAM/settings, FE removed flags, F100 ID, zero language |
 | 18 | 4 | FMA0 format magic |
-| 1C | 4 | Version 0, codec 0 raw or 1 DEFLATE, layout 4 contiguous, live FF/deleted 7F |
+| 1C | 4 | Version 0, codec 0 raw, 1 DEFLATE or 2 gzip, layout 4 contiguous, live FF/deleted 7F |
 | 20 | 4 | Owner ID, original native group, required flags (zero) |
 | 24 | 12 | Decoded extent, stored extent, decoded CRC32 |
 | 30 | 4 | Header CRC32 |
@@ -39,6 +39,14 @@ copies and verifies the payload before publishing semantic lengths. AlphaWord
 and BetaWriter new copies use an unbound tag; replacements retain the destination
 slot tag and current-file flag. Historical capacity is not an allocation demand.
 Missing owners and disabled user groups are rejected before replacement deletion.
+
+### Desktop gzip objects
+
+Codec 2 stores the original gzip file byte for byte. The owner and group
+are zero. Both lengths and both checksums refer to the stored gzip bytes.
+Offsets 3C through 5B are zero. Offsets 5C through 83 store a NUL-terminated
+ASCII filename padded with zeros. This variant has no native descriptor.
+The [USB transfer contract](archive-usb.md) covers import and restoration.
 
 ## Publication and interruption
 
@@ -114,11 +122,12 @@ current length and a retained witness file, in bytes from RAM top.
 
 | Operation | AS3000 | Neo |
 | --- | ---: | ---: |
-| Backup through the native test entry | 5,604 | 5,612 |
-| Restore or replace through that entry | 3,028 | 3,028 |
-| Backup through the production modal | 5,708 | 5,724 |
+| Backup through the native test entry | 5,512 | 5,520 |
+| Restore or replace through that entry | 3,044 | 3,044 |
+| Gzip text restore via `tests/archive/check-gzip.py` | 2,156 | 2,156 |
+| Backup through the production modal | 5,616 | 5,632 |
 | Browse, replace and delete through the production modal | 3,400 | 4,692 |
 
-The smallest observed margin was 4,516 bytes out of 10,240. UI tests enter
+The smallest observed margin was 4,608 bytes out of 10,240. UI tests enter
 the production dialogs from the acceptance applet. The values include
 its calling frame, firmware calls and the emulator's active interrupts.

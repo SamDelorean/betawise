@@ -43,8 +43,12 @@ The **AlphaSmart Files** volume converts AlphaWord and BetaWriter documents to a
 UTF-8 text or Markdown. **Replacing a RAM file deletes the old copy when
 reception starts.** An interrupted upload can leave an empty file.
 
-The [read-only Archive volume](../../research/flash-b3/archive-usb.md) appears
-when public backups exist. It excludes protected and deleted records. Each
+The [Archive volume](../../research/flash-b3/archive-usb.md) accepts desktop
+`.gz` files directly in read/write mode when shared flash is available and
+Applets mode is off. Give each upload a unique printable ASCII name up to
+39 characters. Downloading returns the original gzip bytes. Deleting a gzip
+file marks its space for compaction. Native backups stay read-only over USB.
+The volume excludes protected and deleted records. Each
 `.fma` contains a complete backup with its native metadata. To extract the
 native bytes and a JSON sidecar from the repository root, run
 
@@ -104,8 +108,16 @@ the data. See the [archive format](../../research/flash-b3/archive-record-v0.md)
 Each record stores a contiguous payload after the 136-byte header.
 File Manager uses DEFLATE with a 1 KiB LZ77 window when it reduces
 the complete record size. It measures the encoded data from the RAM file
-before writing flash. The USB Archive volume only exports records. To archive
-an upload, transfer it to Files first, then back it up on the device.
+before writing flash.
+
+To import text, gzip a UTF-8 file on the computer and copy it to Archive.
+Select the gzip entry and press Enter to create an unbound AlphaWord file
+(BetaWriter if AlphaWord is absent). Restore strips `.gz` and any preceding
+`.txt` or `.md`, then uses up to 15 characters. An existing RAM name blocks
+restore. The expanded text must fit in file RAM and use characters the
+editor can represent. Larger books and binary files can still be stored and
+downloaded. Upload checks the gzip signature and stored bytes. Restore
+checks each compressed member and converts the text.
 
 When a backup runs out of space, File Manager offers [compaction](../../research/flash-b3/compaction-publication.md).
 Confirming restarts applets and preserves current files and live backups.
@@ -129,6 +141,7 @@ native tests need the private firmware fixtures and workspace MAME.
 python3 applets/FileManager/tests/archive/check.py
 python3 applets/FileManager/tests/archive/run.py
 python3 applets/FileManager/tests/archive/check-ui.py
+python3 applets/FileManager/tests/archive/check-gzip.py
 python3 applets/FileManager/tests/archive/run.py --compressed
 python3 applets/FileManager/tests/compaction/run.py --all-cuts
 python3 applets/FileManager/tests/installer/check-slots.py

@@ -63,7 +63,7 @@ $(OUT)/FirmwareDiscovery.o: FirmwareDiscovery.h BootstrapInstall.h AppletWalk.h
 
 $(OUT)/ArchiveRecord.o: ArchiveRecord.h UsbFiles.h
 $(OUT)/ArchiveStore.o: ArchiveStore.h ArchiveRecord.h AppletWalk.h FlashEngine.h UsbFiles.h
-$(OUT)/ArchiveFiles.o: ArchiveFiles.h ArchiveStore.h UsbFiles.h
+$(OUT)/ArchiveFiles.o: ArchiveFiles.h ArchiveStore.h UsbFiles.h UsbText.h
 $(OUT)/ArchiveService.o: UsbLayout.h ArchiveService.h BootstrapInstall.h FlashCatalog.h UsbFiles.h
 
 $(OUT)/ArchiveUI.o: ArchiveUI.h ArchiveService.h ArchiveFiles.h
@@ -74,7 +74,7 @@ $(OUT)/ArchiveRecord.o $(OUT)/ArchiveStore.o $(OUT)/ArchiveFiles.o: ArchiveCodec
 
 $(OUT)/Compaction.o: Compaction.h Dwn4.h ArchiveFiles.h ArchiveCodec.h
 
-$(OUT)/ArchiveUsb.o: ArchiveUsb.h ArchiveService.h ArchiveRecord.h AppletWalk.h
+$(OUT)/ArchiveUsb.o: AppletInstall.h ArchiveUsb.h ArchiveService.h ArchiveRecord.h AppletWalk.h
 $(OUT)/Mtp.o: ArchiveUsb.h
 
 $(OUT)/AppletInstall.o: AppletInstall.h Compaction.h Dwn4.h UsbFiles.h

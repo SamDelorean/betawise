@@ -488,6 +488,34 @@ static __attribute__((noinline)) int32_t VerifyInstallation(bool retired) {
     return 0;
 }
 
+static __attribute__((noinline)) int32_t RestoreText(void) {
+    if(ArchiveServiceRead(&Service)) return -200;
+    ArchiveRecord r;
+    uint16_t id;
+    uint32_t entry;
+    for(unsigned i = 0; i < 3; i++) {
+        if(!ArchiveStoreFind(&Service.store, i, &r)) return -201;
+        Mail()[12] = 11;
+        int status = ArchiveFileRestore(&Service.store, r.address, 0, false, NULL, NULL, &id);
+        Mail()[12] = 12;
+        if(i < 2) {
+            if(status != (i ? ARCHIVE_FILE_TEXT : ARCHIVE_RECORD_INVALID) || id) return -202;
+        } else if(status)
+            return status;
+    }
+    if(ArchiveFileEntry(AppletFindById(0xff60), id, &entry)) return -203;
+    const FileInfo_t* file = (const FileInfo_t*)(uintptr_t)entry;
+    const char expected[] = "Caf\xe9\rEnd";
+    if(file->length != sizeof expected - 1 || file->saved_length != file->length ||
+       strcmp(file->name, "Book") || file->tag != 255 ||
+       memcmp((const void*)(uintptr_t)file->data_address, expected, sizeof expected - 1))
+        return -204;
+    return ArchiveFileRestore(&Service.store, r.address, 0, false, NULL, NULL, NULL) ==
+                   ARCHIVE_FILE_TARGET
+               ? 0
+               : -205;
+}
+
 void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
     *result = 0;
     if(message == MSG_INIT) {
@@ -495,6 +523,11 @@ void ProcessMessage(Message_e message, uint32_t param, uint32_t* result) {
         return;
     }
     uint32_t request = (uint32_t)message & 0x00ffffff;
+    if(request == 0xef) {
+        Mail()[1] = RestoreText();
+        Mail()[0] = 0x41524348;
+        return;
+    }
     if(request >= 0xfa && request <= 0xfe) {
         int32_t status = 0;
         if(request == 0xfa) {

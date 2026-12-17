@@ -60,6 +60,7 @@ def Build(out, padding=2, *, platform):
         "ArchiveRecord",
         "ArchiveStore",
         "ArchiveFiles",
+        "UsbText",
         "ArchiveService",
         "ArchiveUI",
         "FlashEngine",
@@ -258,6 +259,8 @@ end
         else (run / "mame.log").read_text(errors="replace")[-3000:]
     )
 
+    if request == 0xEF:
+        assert measured == {"gzip"}, measured
     if request == 0xF0 and not cut and not verifyOnly:
         assert measured == {"backup", "restore", "replace"}, measured
     if ui in ("backup", "browse"):

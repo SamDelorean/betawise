@@ -88,6 +88,40 @@ int Decode(uint32_t a,uint32_t end,uint8_t* out,uint32_t length){
     lib = C.CDLL(str(so))
     memory = (C.c_uint8 * 0x800000).in_dll(lib, "Memory")
     source, address = 0x8000, 0x480000
+    import gzip
+
+    decode = lib.ArchiveGzipDecode
+    decode.restype = C.c_bool
+
+    def check_gzip(data, plain):
+        memory[address : address + len(data)] = data
+        size = C.c_uint32()
+        out = C.create_string_buffer(len(plain) + 1)
+        for dst in (None, out):
+            assert decode(address, len(data), dst, len(plain), C.byref(size))
+            assert size.value == len(plain)
+        assert out.raw == plain + b"\0"
+        if plain:
+            assert not decode(address, len(data), out, len(plain) - 1, C.byref(size))
+        assert not decode(address, len(data) - 1, out, len(plain), C.byref(size))
+        for off in (4, 8):
+            memory[address + len(data) - off] ^= 1
+            assert not decode(address, len(data), out, len(plain), C.byref(size))
+            memory[address + len(data) - off] ^= 1
+
+    plain = random.Random(2).randbytes(18000) * 2
+    for level in [0, 1, 9]:
+        check_gzip(
+            gzip.compress(plain, level) + gzip.compress(b"tail"), plain + b"tail"
+        )
+    head = b"\x1f\x8b\x08\x1e" + bytes(6) + b"\x03\0abcname\0comment\0"
+    check_gzip(
+        head + zlib.crc32(head).to_bytes(4, "little")[:2] + gzip.compress(b"x")[10:],
+        b"x",
+    )
+    print(
+        "PASS gzip members, optional headers, long distances, truncation, bounds and CRC"
+    )
     lib.ArchiveCodecPrepare.argtypes = [C.c_uint32, C.c_uint32, C.POINTER(Encoding)]
     lib.ArchiveCodecPrepare.restype = C.c_bool
     Sink = C.CFUNCTYPE(C.c_bool, C.c_void_p, C.c_uint8)

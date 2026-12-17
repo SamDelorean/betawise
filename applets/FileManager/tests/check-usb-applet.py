@@ -145,7 +145,8 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
             assert struct.unpack_from('<I', info, 2)[0] == (0 if personality == 'p' else 6)
             await Op(0x1002, [1])
             await Op(0x1005, [0x10001])
-            await CheckArchive(Op, archiveRecords, archiveAddresses, nestedArchive, access == "w")
+            added = await CheckArchive(Op, archiveRecords, archiveAddresses, nestedArchive, access == "w")
+            flash[offset:offset+len(added)] = added
             if access == 'w':
                 payload = bytes((i*73+19)&255 for i in range(513))
                 dataset = bytearray(52)
@@ -261,7 +262,7 @@ async def Run(mame, roms, symbols, personality, access, owner_id, run, imageData
             (run/'stop').touch()
             await WaitFile(run/'passed', proc, 20)
             await asyncio.to_thread(proc.wait, timeout=10)
-            assert (nvram / "flash_micron").read_bytes() == flash, "USB export changed NOR"
+            assert (nvram / "flash_micron").read_bytes() == flash, "unexpected NOR mutation"
             print(f'PASS AS3000 {personality.upper()} access={access} owner={owner_id:04X}: '
                   'plain uploads, native codecs, raw isolation, packets, interrupted-upload recovery, Esc and IRQ restoration')
         finally:

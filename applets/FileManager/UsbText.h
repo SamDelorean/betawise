@@ -10,6 +10,7 @@ int UsbTextRead(uint8_t* bytes, uint16_t count);
 int UsbTextBeginWrite(uint16_t file);
 /* Write/finish: -2 is invalid/unrepresentable UTF-8, -1 is a native-file error. */
 int UsbTextWrite(const uint8_t* bytes, uint16_t count);
+bool UsbTextConvertInPlace(uint8_t* data, uint32_t* size);
 int UsbTextFinishWrite(void);
 void UsbTextReset(void);
 

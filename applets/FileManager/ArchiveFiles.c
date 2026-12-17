@@ -1,4 +1,6 @@
 #include "ArchiveFiles.h"
+#include "UsbText.h"
+#include <string.h>
 #include "ArchiveCodec.h"
 #include "UsbFiles.h"
 #include "os3k.h"
@@ -63,6 +65,14 @@ int32_t ArchiveFileRestore(ArchiveStore* store, uint32_t address, uint16_t repla
         return ARCHIVE_RECORD_INVALID;
     }
     uint32_t app;
+    bool gzip = record.codec == ARCHIVE_GZIP;
+    if(gzip) {
+        if(replace) return ARCHIVE_FILE_TARGET;
+        record.owner = _OS3K_AppletLookupById(0xa000, NULL, &app) ? 0xa000 : 0xff60;
+        if(!ArchiveGzipDecode(address + ARCHIVE_HEADER_BYTES, record.stored, NULL, 0x80000,
+                              &record.extent))
+            return record.extent == UINT32_MAX ? ARCHIVE_FILE_SPACE : ARCHIVE_RECORD_INVALID;
+    }
     if(!_OS3K_AppletLookupById(record.owner, NULL, &app) || !app) {
         return ARCHIVE_FILE_OWNER;
     }
@@ -71,6 +81,17 @@ int32_t ArchiveFileRestore(ArchiveStore* store, uint32_t address, uint16_t repla
      * An ordinary negative lookup must not be confused with that sentinel. */
     if(previous < 0 && FileSetFolder(app, NULL) != (int32_t)app) {
         return ARCHIVE_FILE_OWNER;
+    }
+    int32_t created = 0;
+    if(gzip) {
+        /* A USB object cannot authorize replacement of any editor file. */
+        for(unsigned i = 1; i < 252; i++) {
+            char name[16] __attribute__((aligned(2)));
+            if(FileAccessName(i, name, 0) && !strcmp(name, record.native.name)) {
+                status = ARCHIVE_FILE_TARGET;
+                goto Finish;
+            }
+        }
     }
     uint16_t tag = record.native.tag;
     uint32_t flags = record.native.flags & ~2u, oldEntry = 0, reclaimed = 0;
@@ -129,6 +150,7 @@ int32_t ArchiveFileRestore(ArchiveStore* store, uint32_t address, uint16_t repla
         status = id < 0 ? id : ARCHIVE_FILE_TARGET;
         goto Finish;
     }
+    if(gzip) created = id;
     uint32_t entry;
     if(ArchiveFileEntry(app, id, &entry)) {
         status = ARCHIVE_FILE_TARGET;
@@ -148,11 +170,26 @@ int32_t ArchiveFileRestore(ArchiveStore* store, uint32_t address, uint16_t repla
     }
     target->data_address_mirror = target->length_mirror = 0;
     target->capacity_mirror = target->position_mirror = 0;
-    if(!ArchiveDecode(&record, (uint8_t*)(uintptr_t)target->data_address, progress, context)) {
+    if(gzip) {
+        uint8_t* data = (uint8_t*)(uintptr_t)target->data_address;
+        uint32_t length;
+        if(!ArchiveGzipDecode(address + ARCHIVE_HEADER_BYTES, record.stored, data, record.extent,
+                              &length)) {
+            status = ARCHIVE_RECORD_INVALID;
+            goto Finish;
+        }
+        if(!UsbTextConvertInPlace(data, &length)) {
+            status = ARCHIVE_FILE_TEXT;
+            goto Finish;
+        }
+        record.native.length = record.native.saved = length;
+        created = 0;
+    } else if(!ArchiveDecode(&record, (uint8_t*)(uintptr_t)target->data_address, progress,
+                             context)) {
         status = ARCHIVE_RECORD_INVALID;
         goto Finish;
     }
-    if(ArchiveMemoryCRC(target->data_address, record.extent) != record.checksum) {
+    if(!gzip && ArchiveMemoryCRC(target->data_address, record.extent) != record.checksum) {
         status = FLASH_ENGINE_VERIFY;
         goto Finish;
     }
@@ -162,6 +199,7 @@ int32_t ArchiveFileRestore(ArchiveStore* store, uint32_t address, uint16_t repla
     }
     status = removeArchive ? ArchiveStoreDelete(store, address) : 0;
 Finish:
+    if(created && FileDelete(created) < 0) status = ARCHIVE_FILE_TARGET;
     if(previous >= 0) {
         FileSetFolder(previous, NULL);
     }

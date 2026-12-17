@@ -16,4 +16,9 @@ bool ArchiveCodecEmit(uint32_t, uint32_t, const ArchiveEncoding*, ArchiveSink, v
 bool ArchiveVerifyDeflate(const ArchiveRecord* record);
 bool ArchiveDecode(const ArchiveRecord* record, uint8_t* output, ArchiveProgress progress,
                    void* context);
+/* NULL output counts all members without trusting ISIZE. Only the
+ * materializing pass can verify each expanded member's CRC. Capacity failure sets written to
+ * UINT32_MAX. */
+bool ArchiveGzipDecode(uint32_t src, uint32_t bytes, uint8_t* dst, uint32_t capacity,
+                       uint32_t* written);
 #endif

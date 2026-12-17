@@ -1,5 +1,6 @@
 """Independent native archive envelopes for USB/recovery acceptance."""
 
+import gzip
 import struct
 import zlib
 
@@ -64,18 +65,19 @@ def Records(base):
     return records, addresses, base + 136 + 32
 
 
-async def Check(Op, records, addresses, nested, writable):
+async def Check(Op, records, addresses, nested, writable, event=None):
     ids = (await Op(0x1004))[0][0]
     assert struct.unpack("<3I", ids) == (2, 0x10001, 0x20001)
     info = (await Op(0x1005, [0x20001]))[0][0]
-    assert struct.unpack_from("<HHHQQI", info) == (
-        1,
-        2,
-        1,
-        len(records[0]) + len(records[1]),
-        0,
-        0,
-    )
+    fields = struct.unpack_from("<HHHQQI", info)
+    if writable:
+        assert (
+            fields[:3] == (3, 2, 0)
+            and fields[3] > fields[4] > 0
+            and fields[5] == 0xFFFFFFFF
+        ), fields
+    else:
+        assert fields == (1, 2, 1, len(records[0]) + len(records[1]), 0, 0), fields
     wanted = [a | 0x80000000 for a in addresses[:2]]
     for parent in [0, 0xFFFFFFFF]:
         data = (await Op(0x1007, [0x20001, 0, parent]))[0][0]
@@ -98,3 +100,36 @@ async def Check(Op, records, addresses, nested, writable):
         "PASS native archive USB: both codecs, exact envelopes, readonly and hidden/forged handles",
         flush=True,
     )
+
+    if not writable:
+        return b""
+    data = gzip.compress(b"chapters\n" * 90000, mtime=0)
+    name = "Book.txt.gz"
+    metadata = bytearray(52)
+    struct.pack_into("<IHHI", metadata, 0, 0x20001, 0x3000, 0, len(data))
+    metadata += bytes([len(name) + 1]) + name.encode("utf-16le") + bytes(5)
+    response = (await Op(0x100C, [0x20001, 0], metadata))[1]
+    handle = struct.unpack("<3I", response)[2]
+    assert handle == (addresses[-1] + len(records[-1])) | 0x80000000
+    await Op(0x100D, payload=data)
+    if event:
+        await event(0x4002, handle)
+    assert (await Op(0x1009, [handle]))[0][0] == data
+    await Op(0x100B, [handle])
+    if event:
+        await event(0x4003, handle)
+    await Op(0x1009, [handle], want=0x2009)
+    # Independently construct the expected tombstoned NOR image.
+    print("PASS gzip USB append, exact readback and tombstone", flush=True)
+    return GzipRecord(5, name, data, deleted=True)
+
+
+def GzipRecord(serial, name, data, deleted=False):
+    image = bytearray(Record(serial, name, data, codec=2, deleted=deleted))
+    image[32:34] = bytes(2)
+    image[60:132] = bytes(72)
+    image[92 : 92 + len(name)] = name.encode()
+    struct.pack_into(
+        ">I", image, 48, zlib.crc32(image[:31] + image[32:48] + image[52:136])
+    )
+    return image

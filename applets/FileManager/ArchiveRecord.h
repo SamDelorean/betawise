@@ -9,7 +9,7 @@
 #define ARCHIVE_LIVE 0xffu
 #define ARCHIVE_DELETED 0x7fu
 
-enum { ARCHIVE_RAW = 0, ARCHIVE_DEFLATE = 1 };
+enum { ARCHIVE_RAW = 0, ARCHIVE_DEFLATE = 1, ARCHIVE_GZIP = 2 };
 
 enum {
     ARCHIVE_RECORD_OK = 0,
@@ -46,6 +46,12 @@ uint32_t ArchiveMemoryCRC(uint32_t address, uint32_t bytes);
 /* Build the eventual committed header. The writer publishes its first four
  * signature bytes only after body, footer and both checksums are verified. */
 uint32_t ArchiveRecordSize(uint32_t stored);
+/* External gzip objects preserve their USB filename in bytes 92..131.
+ * The in-memory descriptor holds only the shortened editor name. */
+#define ARCHIVE_GZIP_NAME 92u
+#define ARCHIVE_NAME_BYTES 40u
+bool ArchiveGzipNameValid(const char* name);
+bool ArchiveGzipHeader(uint8_t* header, const ArchiveRecord* record, const char* name);
 bool ArchiveRecordBuild(uint8_t header[ARCHIVE_HEADER_BYTES], const ArchiveRecord* record);
 int32_t ArchiveRecordRead(uint32_t address, uint32_t end, ArchiveRecord* record);
 /* Unpublished, CRC-protected intent; never a visible/archive-live record.

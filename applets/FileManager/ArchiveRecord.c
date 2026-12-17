@@ -3,7 +3,7 @@
 #include "UsbFiles.h"
 
 /* Header offsets shared by encoding, validation and CRC coverage.
- * Keep the native callback word out of the inline payload. */
+ * Layout 4 reserves everything before the callback for metadata. */
 enum {
     FORMAT_MAGIC_OFFSET = 0x18,
     VERSION_OFFSET = 0x1c,
@@ -89,7 +89,7 @@ static uint32_t HeaderCRC(const uint8_t* header) {
 }
 
 uint32_t ArchiveRecordSize(uint32_t stored) {
-    if(stored > 0x80000) {
+    if(stored > 0x400000 - 140) {
         return 0;
     }
     return (ARCHIVE_HEADER_BYTES + stored + 5) & ~1u;
@@ -119,6 +119,14 @@ static bool HasValidNativeMetadata(const ArchiveRecord* record) {
 }
 
 static bool IsValidRecord(const ArchiveRecord* record) {
+    if(record && record->codec == ARCHIVE_GZIP) {
+        return record->serial && !record->owner && !record->group && record->address >= 0x400000 &&
+               !(record->address & 1) && record->address < 0x800000 &&
+               record->size <= 0x800000 - record->address && record->stored >= 20 && record->size &&
+               record->size == ArchiveRecordSize(record->stored) &&
+               record->extent == record->stored && record->checksum == record->storedChecksum &&
+               (record->state == ARCHIVE_LIVE || record->state == ARCHIVE_DELETED);
+    }
     return record && record->serial && record->address >= 0x400000 && !(record->address & 1) &&
            record->address <= 0x800000 && record->size <= 0x800000 - record->address &&
            record->codec <= ARCHIVE_DEFLATE &&
@@ -126,11 +134,9 @@ static bool IsValidRecord(const ArchiveRecord* record) {
             (record->stored == record->extent && record->checksum == record->storedChecksum)) &&
            (record->codec != ARCHIVE_DEFLATE ||
             (record->extent && record->stored >= 2 &&
-             ArchiveRecordSize(record->stored) <
-                 ArchiveRecordSize(record->extent))) &&
+             ArchiveRecordSize(record->stored) < ArchiveRecordSize(record->extent))) &&
            (record->state == ARCHIVE_LIVE || record->state == ARCHIVE_DELETED) &&
-           record->stored <= 0x80000 &&
-           record->size == ArchiveRecordSize(record->stored) &&
+           record->stored <= 0x80000 && record->size == ArchiveRecordSize(record->stored) &&
            HasValidNativeMetadata(record);
 }
 
@@ -182,6 +188,29 @@ bool ArchiveRecordBuild(uint8_t header[ARCHIVE_HEADER_BYTES], const ArchiveRecor
     return true;
 }
 
+bool ArchiveGzipNameValid(const char* name) {
+    if(!name || *name == '.' || *name == ' ') return false;
+    unsigned n = 0;
+    for(; n < ARCHIVE_NAME_BYTES && name[n]; n++) {
+        unsigned c = (uint8_t)name[n];
+        if(c < 32 || c > 126 || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' ||
+           c == '"' || c == '<' || c == '>' || c == '|' || c == '[' || c == ']')
+            return false;
+    }
+    return n >= 4 && n < ARCHIVE_NAME_BYTES && name[n - 3] == '.' && (name[n - 2] | 32) == 'g' &&
+           (name[n - 1] | 32) == 'z';
+}
+
+bool ArchiveGzipHeader(uint8_t* header, const ArchiveRecord* record, const char* name) {
+    if(!ArchiveGzipNameValid(name) || !ArchiveRecordBuild(header, record)) return false;
+    for(unsigned i = LENGTH_OFFSET; i < CALLBACK_OFFSET; i++)
+        header[i] = 0;
+    for(unsigned i = 0; name[i]; i++)
+        header[ARCHIVE_GZIP_NAME + i] = name[i];
+    Put32(header + HEADER_CRC_OFFSET, HeaderCRC(header));
+    return true;
+}
+
 static int32_t ReadRecord(uint32_t address, uint32_t end, ArchiveRecord* record, bool pending) {
     if(!record || (address & 1) || address < 0x400000 || end > 0x800000 || address > end ||
        end - address < 140) {
@@ -202,7 +231,7 @@ static int32_t ReadRecord(uint32_t address, uint32_t end, ArchiveRecord* record,
        Read32(header + FORMAT_MAGIC_OFFSET) != ARCHIVE_RECORD_MAGIC) {
         return ARCHIVE_RECORD_OTHER;
     }
-    if(header[VERSION_OFFSET] || header[CODEC_OFFSET] > ARCHIVE_DEFLATE ||
+    if(header[VERSION_OFFSET] || header[CODEC_OFFSET] > ARCHIVE_GZIP ||
        header[LAYOUT_OFFSET] != ARCHIVE_LAYOUT || header[FLAGS_OFFSET]) {
         return ARCHIVE_RECORD_UNSUPPORTED;
     }
@@ -223,21 +252,43 @@ static int32_t ReadRecord(uint32_t address, uint32_t end, ArchiveRecord* record,
     record->serial = Read32(header + SERIAL_OFFSET);
     record->storedChecksum = Read32(header + STORED_CRC_OFFSET);
     ArchiveNative* native = &record->native;
-    native->length = Read32(header + LENGTH_OFFSET);
-    native->saved = Read32(header + SAVED_OFFSET);
-    native->capacity = Read32(header + CAPACITY_OFFSET);
-    native->reserved = Read32(header + RESERVED_OFFSET);
-    native->position = Read32(header + POSITION_OFFSET);
-    for(unsigned i = 0; i < 7; ++i) {
-        native->password[i] = header[PASSWORD_OFFSET + i];
+    if(record->codec == ARCHIVE_GZIP) {
+        const char* name = (const char*)header + ARCHIVE_GZIP_NAME;
+        if(!ArchiveGzipNameValid(name)) return ARCHIVE_RECORD_INVALID;
+        *native = (ArchiveNative){.length = record->stored, .tag = 255};
+        unsigned n = 0;
+        while(name[n])
+            n++;
+        n -= 3;
+        if(n > 4 && name[n - 4] == '.' && (name[n - 3] | 32) == 't' && (name[n - 2] | 32) == 'x' &&
+           (name[n - 1] | 32) == 't')
+            n -= 4;
+        else if(n > 3 && name[n - 3] == '.' && (name[n - 2] | 32) == 'm' &&
+                (name[n - 1] | 32) == 'd')
+            n -= 3;
+        if(n > 15) n = 15;
+        while(n && (name[n - 1] == ' ' || name[n - 1] == '.'))
+            n--;
+        if(!n) return ARCHIVE_RECORD_INVALID;
+        for(unsigned i = 0; i < n; i++)
+            native->name[i] = name[i];
+    } else {
+        native->length = Read32(header + LENGTH_OFFSET);
+        native->saved = Read32(header + SAVED_OFFSET);
+        native->capacity = Read32(header + CAPACITY_OFFSET);
+        native->reserved = Read32(header + RESERVED_OFFSET);
+        native->position = Read32(header + POSITION_OFFSET);
+        for(unsigned i = 0; i < 7; ++i) {
+            native->password[i] = header[PASSWORD_OFFSET + i];
+        }
+        native->opaque = header[OPAQUE_OFFSET];
+        native->flags = Read32(header + NATIVE_FLAGS_OFFSET);
+        for(unsigned i = 0; i < 16; ++i) {
+            native->name[i] = header[NAME_OFFSET + i];
+        }
+        native->id = Read16(header + FILE_ID_OFFSET);
+        native->tag = Read16(header + TAG_OFFSET);
     }
-    native->opaque = header[OPAQUE_OFFSET];
-    native->flags = Read32(header + NATIVE_FLAGS_OFFSET);
-    for(unsigned i = 0; i < 16; ++i) {
-        native->name[i] = header[NAME_OFFSET + i];
-    }
-    native->id = Read16(header + FILE_ID_OFFSET);
-    native->tag = Read16(header + TAG_OFFSET);
     if(!IsValidRecord(record) || record->size > end - address) {
         return ARCHIVE_RECORD_INVALID;
     }
@@ -260,16 +311,19 @@ int32_t ArchiveRecordPending(uint32_t address, uint32_t end, ArchiveRecord* reco
     return ReadRecord(address, end, record, true);
 }
 
-bool ArchiveRecordBytes(const ArchiveRecord* record, uint32_t offset, void* output, uint32_t count) {
-    if(!record || !output || offset>record->stored || count>record->stored-offset) return false;
-    uint8_t* p=output;
-    for(uint32_t i=0;i<count;i++) p[i]=UsbFilesMemoryByte(record->address+ARCHIVE_HEADER_BYTES+offset+i);
+bool ArchiveRecordBytes(const ArchiveRecord* record, uint32_t offset, void* output,
+                        uint32_t count) {
+    if(!record || !output || offset > record->stored || count > record->stored - offset)
+        return false;
+    uint8_t* p = output;
+    for(uint32_t i = 0; i < count; i++)
+        p[i] = UsbFilesMemoryByte(record->address + ARCHIVE_HEADER_BYTES + offset + i);
     return true;
 }
 
 bool ArchiveRecordVerify(const ArchiveRecord* record) {
-    if(!IsValidRecord(record) ||
-       ArchiveMemoryCRC(record->address+ARCHIVE_HEADER_BYTES,record->stored)!=record->storedChecksum)
+    if(!IsValidRecord(record) || ArchiveMemoryCRC(record->address + ARCHIVE_HEADER_BYTES,
+                                                  record->stored) != record->storedChecksum)
         return false;
-    return record->codec==ARCHIVE_RAW || ArchiveVerifyDeflate(record);
+    return record->codec != ARCHIVE_DEFLATE || ArchiveVerifyDeflate(record);
 }
