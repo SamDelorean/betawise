@@ -12,7 +12,11 @@ applets: private export BETAWISE_FONTS_READY := 1
 clean-research:
 	+$(MAKE) -C tests clean-research
 
-.PHONY: toolchain check
+.PHONY: submodules toolchain check
+# OS3K uses only direct dependencies; upstream port SDKs are unnecessary.
+submodules:
+	git -c submodule.recurse=false submodule update --init
+
 toolchain:
 	./toolchain/build.sh all
 

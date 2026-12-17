@@ -144,11 +144,18 @@ On Debian/Ubuntu, install the host dependencies listed in the
 [CI workflow](.github/workflows/ci.yml). From a Git checkout with tags:
 
 ```sh
-git submodule update --init
+make submodules
 make toolchain
 make -j4
 make check
 ```
+
+The `submodules` target initializes only this repository's direct dependencies
+with `git -c submodule.recurse=false submodule update --init`. Do not use
+recursive checkout (or `git clone --recurse-submodules`): MicroPython's nested
+dependencies are unnecessary for OS3K. A failed recursive checkout can
+be resumed with `make submodules`; already downloaded nested dependencies
+can remain in place.
 
 The build selects `toolchain/build/install/bin/m68k-elf-` automatically.
 Applet images appear under `applets/<name>/build/`; fonts appear under

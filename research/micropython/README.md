@@ -8,10 +8,25 @@ profile selection, and REPL controls.
 From the BetaWise repository root:
 
 ```sh
-git submodule update --init applets/MicroPython/upstream
+git -c submodule.recurse=false submodule update --init applets/MicroPython/upstream
 make -C os3k
 cd applets/MicroPython
 ```
+
+Only the pinned MicroPython checkout is required; none of its nested
+submodules are needed by any of the four OS3K profiles. Do not add
+`--recursive` or run another port's dependency setup. The build uses `py/`,
+selected `extmod/` and `shared/` sources, and the directly tracked libraries
+`lib/libm`, `lib/uzlib`, `lib/re1.5`, and `lib/crypto-algorithms`. Networking,
+TLS, Bluetooth, FFI, database backends, and other boards' SDKs are unused.
+There is no frozen manifest, so `lib/micropython-lib` and `mpy-cross` are also
+unnecessary. If recursive checkout failed, rerun the command above to finish
+the required checkout; no nested checkout needs to succeed.
+
+Verified on 2026-12-17 with pinned MicroPython commit
+`0fd6c573ea815774668bbb16b8e197c8822368b2`: all four applet images built
+with all 34 nested submodules uninitialized. Compiler dependency files
+referenced none of those submodule paths.
 
 Build with the pinned `upstream` submodule initialized. From this directory:
 

@@ -29,7 +29,7 @@ unzip MinGW-m68k-elf-13.1.0.zip
 # toolchain/bin/m68k-elf-gcc.exe must exist before continuing.
 git clone --no-hardlinks ../../betawise source
 git -C source checkout f23b40d2bf6be3bc6eabbfea9edbc714a8b2624a
-git -C source submodule update --init --recursive
+git -C source -c submodule.recurse=false submodule update --init
 mkdir -p wrappers logs tmp
 cp ../../betawise/research/toolchains/windows-wine/wrappers/* wrappers/
 # Wrappers locate the sibling toolchain directory without a fixed home path.
