@@ -34,8 +34,15 @@ int UsbFilesRawFile(uint16_t app, uint16_t index, struct UsbFilesFile* out, char
 uint8_t UsbFilesNameByte(const struct UsbFilesName* name, uint16_t index);
 int UsbFilesBytes(uint32_t address, uint8_t* destination, uint16_t count);
 uint32_t UsbFilesMetadataHash(void);
-/* The memory reader has a separate host-fixture implementation. */
+/* Keep each target read byte-wide even on odd addresses. Sharing the
+ * definition lets GCC fold address offsets and avoid calls per byte. */
+#if defined(__m68k__) && !defined(ASFS_HOST)
+static inline uint8_t UsbFilesMemoryByte(uint32_t address) {
+    return *(const volatile uint8_t*)(uintptr_t)address;
+}
+#else
 uint8_t UsbFilesMemoryByte(uint32_t address);
+#endif
 uint32_t UsbFilesTotalSpace(void);
 uint32_t UsbFilesFreeSlots(void);
 #endif

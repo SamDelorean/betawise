@@ -312,19 +312,13 @@ bool ArchiveDecode(const ArchiveRecord* r, uint8_t* dst, ArchiveProgress progres
 }
 
 /* The 68000 faults on odd word loads. Keep wire fields bytewise. */
-static uint8_t wireByte(uint32_t p) {
-#ifdef __m68k__
-    return *(const volatile uint8_t*)(uintptr_t)p;
-#else
-    return byteAt(p);
-#endif
-}
 static unsigned le16(uint32_t p) {
-    return wireByte(p + 0) + 256u * wireByte(p + 1);
+    return UsbFilesMemoryByte(p + 0) + 256u * UsbFilesMemoryByte(p + 1);
 }
 static uint32_t le32(uint32_t p) {
-    return wireByte(p + 0) | ((uint32_t)wireByte(p + 1) << 8) | ((uint32_t)wireByte(p + 2) << 16) |
-           ((uint32_t)wireByte(p + 3) << 24);
+    return UsbFilesMemoryByte(p + 0) | ((uint32_t)UsbFilesMemoryByte(p + 1) << 8) |
+           ((uint32_t)UsbFilesMemoryByte(p + 2) << 16) |
+           ((uint32_t)UsbFilesMemoryByte(p + 3) << 24);
 }
 
 bool ArchiveGzipDecode(uint32_t src, uint32_t bytes, uint8_t* dst, uint32_t capacity,
@@ -334,10 +328,11 @@ bool ArchiveGzipDecode(uint32_t src, uint32_t bytes, uint8_t* dst, uint32_t capa
     *written = 0;
     do {
         uint32_t header = src;
-        if(end - src < 18 || wireByte(src + 0) != 31 || wireByte(src + 1) != 139 ||
-           wireByte(src + 2) != 8 || (wireByte(src + 3) & 224))
+        if(end - src < 18 || UsbFilesMemoryByte(src + 0) != 31 ||
+           UsbFilesMemoryByte(src + 1) != 139 || UsbFilesMemoryByte(src + 2) != 8 ||
+           (UsbFilesMemoryByte(src + 3) & 224))
             return false;
-        unsigned flags = wireByte(src + 3);
+        unsigned flags = UsbFilesMemoryByte(src + 3);
         src += 10;
         if(flags & 4) {
             if(end - src < 2) return false;

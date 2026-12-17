@@ -17,11 +17,6 @@ static bool HeaderMapped(uint32_t a) {
 #define CLIPBOARD g_layout.clipboardSlot
 #define HEAP_END (FIRST_FILE + 0x250c)
 #define STRIDE 0x48u
-#ifndef ASFS_HOST
-uint8_t UsbFilesMemoryByte(uint32_t address) {
-    return *(const volatile uint8_t*)address;
-}
-#endif
 static uint16_t Be16(uint32_t a) {
     return (uint16_t)UsbFilesMemoryByte(a) << 8 | UsbFilesMemoryByte(a + 1);
 }
