@@ -66,54 +66,16 @@ with tempfile.TemporaryDirectory(prefix="fm-recovery-display-") as temp:
         ramEnd = 0x80000 if model == "neo" else 0x40000
         address = ramEnd - 0x2000
         subprocess.run(
-            [
-                prefix + "gcc",
-                "-m68000",
-                "-mno-os3k-relax",
-                "-mno-sep-data",
-                "-mpcrel",
-                "-Os",
-                "-ffreestanding",
-                "-fno-builtin",
-                "-c",
-                str(APP / "RecoveryDisplay.c"),
-                "-o",
-                str(folder / "Display.o"),
-            ],
-            check=True,
-        )
-        (folder / "Display.lds").write_text(
-            "SECTIONS { .text "
-            + str(address)
-            + " : { *(.text*) *(.rodata*) } /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) *(.os3k.groups) } }"
-        )
-        subprocess.run(
-            [
-                prefix + "ld",
-                "-e",
-                "RecoveryDisplay",
-                "-T",
-                str(folder / "Display.lds"),
-                str(folder / "Display.o"),
-                "-o",
-                str(folder / "Display.elf"),
-            ],
-            check=True,
-        )
-        subprocess.run(
-            [
-                prefix + "objcopy",
-                "-O",
-                "binary",
-                str(folder / "Display.elf"),
-                str(folder / "Display.bin"),
-            ],
+            [sys.executable, APP / "build-dwn4.py", folder, "--hardware",
+             "2" if model == "neo" else "1"],
             check=True,
         )
         symbols = subprocess.check_output(
-            [prefix + "nm", str(folder / "Display.elf")], text=True
+            [prefix + "nm", folder / "DwnWorker"], text=True
         ).splitlines()
-        entry = int(next(x.split()[0] for x in symbols if x.endswith(" T RecoveryDisplay")), 16)
+        entry = address + int(
+            next(x.split()[0] for x in symbols if x.endswith(" T RecoveryDisplay")), 16
+        )
         lua = (folder / "probe.lua").read_text()
         callbacks = """
 frameLimit = 3600
@@ -133,7 +95,7 @@ end
                     ramEnd=ramEnd,
                     entry=entry,
                     displayAddress=address,
-                    displayBinary=str(folder / "Display.bin"),
+                    displayBinary=str(folder / "DwnWorker.bin"),
                 ).items()
             )
             + lua

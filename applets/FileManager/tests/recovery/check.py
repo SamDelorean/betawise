@@ -25,7 +25,7 @@ def check_worker(hardware, out):
             assert 0 < delta < 32768 and gate[ext : ext + 4] == b"\xff" * 4
             assert gate[address:ext] == bytes.fromhex("303a000866066000")
     frames = {}
-    for name in ["DwnWorker", "DwnFlash"]:
+    for name in ["DwnWorker", "DwnFlash", "DwnDisplay"]:
         for line in (out / f"{name}.su").read_text().splitlines():
             loc, count, kind = line.split("\t")
             assert kind in ("static", "dynamic,bounded")

@@ -1,6 +1,7 @@
 /* Runs entirely from reserved RAM. Offsets are relative to the first
  * applet. No pointers into File Manager survive an erase. */
 #include "Platform.h"
+#include "RecoveryDisplay.h"
 #include "Dwn4.h"
 #include "FlashEngine.h"
 #include "downward-search.c"
@@ -250,6 +251,12 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
     s->want = r->crc;
     s->sample = r->sample & 32767;
 
+    /* Count verified output and discarded tail bytes. Reserve the final
+     * two steps for descriptor retirement and scratch cleanup. Draw only
+     * between flash commands, with the array readable. */
+    D total = r->oldEnd + 2 * unit;
+    RecoveryDisplay(top, 0, total, true);
+
     /* A cut during the last restore may leave only the normalized bytes
      * torn. Replay a verified retirement copy in that case too. */
     int clean = 1;
@@ -281,12 +288,15 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
                 } else if(stage(w) || restore(w, s->d, 0)) {
                     return 1;
                 }
+                D done = s->saved ? s->d : high(c, s->d);
+                RecoveryDisplay(top, done < n ? done : n, total, false);
             }
         }
     }
     if(!final(w, l, h, 0)) {
         return 1;
     }
+    RecoveryDisplay(top, n, total, false);
     /* Erase obsolete full sectors. A final partial sector may still have
      * deleted extents even if its live prefix already matched. */
     D last = n <= c->first ? 0 : c->first + ((n - 1 - c->first) & ~(unit - 1));
@@ -294,6 +304,9 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
     for(D a = end; a < r->oldEnd; a += unit) {
         if(erase(w, a, unit)) {
             return 1;
+        }
+        if(a + unit < r->oldEnd) {
+            RecoveryDisplay(top, a + unit, total, false);
         }
     }
     for(D a = n; a < end; a++) {
@@ -304,6 +317,7 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
             break;
         }
     }
+    RecoveryDisplay(top, r->oldEnd, total, false);
     if(handoff(w)) {
         return 1;
     }
@@ -318,5 +332,10 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
             return 1;
         }
     }
-    return erase(w, u, unit);
+    RecoveryDisplay(top, r->oldEnd + unit, total, false);
+    if(erase(w, u, unit)) {
+        return 1;
+    }
+    RecoveryDisplay(top, total, total, false);
+    return 0;
 }

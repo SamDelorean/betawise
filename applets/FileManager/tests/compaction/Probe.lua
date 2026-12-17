@@ -82,6 +82,16 @@ end
 local fault = nil
 local writes = 0
 
+-- Ignore the ROM's own LCD initialization on either side of the worker.
+local displayed = false
+local lcd = neo and 0x1008000 or 0xfffff410
+local displayTap = mem:install_write_tap(lcd, lcd + 1, "recovery-display", function()
+    local pc = cpu.state.PC.value
+    if pc >= ramEnd - 0x2000 and pc < ramEnd - 0x400 then
+        displayed = true
+    end
+end)
+
 local capsuleEnd = nil
 local tap = mem:install_write_tap(
     0x400000,
@@ -159,7 +169,7 @@ local tap = mem:install_write_tap(
 )
 emu.register_frame_done(function()
     local ok, err = pcall(function()
-        assert(tap)
+        assert(tap and displayTap)
         assert(not fault, fault)
         if cpu.state.PC.value == bootstrap + (neo and 58 or 34) + 38 then
             error(
@@ -227,6 +237,9 @@ emu.register_frame_done(function()
                 phase = "verify"
             end
         elseif phase == "verify" and Return() then
+            if not resuming or committed then
+                assert(displayed, "no recovery LCD writes from RAM")
+            end
             assert(resuming or writes > 0, "no real NOR commands")
             finished = true
             Save(

@@ -1,6 +1,6 @@
 local displayStarted = false
 local phase = "boot"
-local code, stack = ramEnd - 0x2800, ramEnd - 0x400
+local code, stack = ramEnd - 0x2800, ramEnd - 0x100
 local regs, ram, mode, done, samples, signature
 local names = {
     "D0",
@@ -65,7 +65,7 @@ emu.register_frame_done(function()
             local f = assert(io.open(displayBinary, "rb"))
             local bytes = f:read("*a")
             f:close()
-            assert(#bytes < 0x1800, "display code overlaps stack")
+            assert(displayAddress + #bytes + 256 <= stack, "display code overlaps stack")
             for i = 1, #bytes do
                 mem:write_u8(displayAddress + i - 1, bytes:byte(i))
             end

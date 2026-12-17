@@ -13,6 +13,17 @@ static U original[scratch + unit], expected[scratch];
 static DwnRecord r;
 static D boundsAddr = 0x403a00;
 static int cut, ops;
+static D progress, maximum;
+
+void RecoveryDisplay(uint32_t top, uint32_t done, uint32_t total, bool initialize) {
+    assert(top == 0x40000 && total && done <= total);
+    if(initialize) {
+        assert(!maximum && !done);
+        maximum = total;
+    }
+    assert(total == maximum && done >= progress);
+    progress = done;
+}
 
 static D crc(const void* p, D n) {
     Cache c;
@@ -38,6 +49,7 @@ int32_t FlashWorker(FlashCommand* cmd) {
 }
 
 static int boot(int where) {
+    progress = maximum = 0;
     ops = 0;
     cut = where;
     memset((void*)0x3d800, 0x55, 2048);
@@ -62,6 +74,7 @@ static int boot(int where) {
         assert(ok);
     }
     int result = Resume(found, (D*)boundsAddr);
+    assert(maximum && (progress == maximum) == !result);
     assert(!result || (cut > 0 && ops == cut));
     if(!result) {
         assert(!memcmp(f, expected, scratch));

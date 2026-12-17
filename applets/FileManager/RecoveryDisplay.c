@@ -1,4 +1,5 @@
 #include "RecoveryDisplay.h"
+#include "Platform.h"
 #define BYTE(a) (*(volatile uint8_t*)(uintptr_t)(a))
 
 static void Delay(unsigned count) {
@@ -35,6 +36,22 @@ static void SelectNeoPage(uint32_t port, uint8_t page) {
     SendNeoCommand(port, 0xb0 | page);
     SendNeoCommand(port, 0x10);
     SendNeoCommand(port, 0);
+}
+
+/* Keep one copy of the controller setup in the bounded RAM worker. */
+static __attribute__((noinline)) void InitNeoChip(uint32_t port) {
+    SendNeoCommand(port, 0xa0);
+    SendNeoCommand(port, 0xc0);
+    SendNeoCommand(port, 0x40);
+    SendNeoCommand(port, 0xa6);
+    SendNeoCommand(port, 0xa4);
+    SendNeoCommand(port, 0xaf);
+    for(unsigned page = 0; page < 8; ++page) {
+        SelectNeoPage(port, page);
+        for(unsigned col = 0; col < 132; ++col) {
+            BYTE(port + 1) = 0;
+        }
+    }
 }
 
 static void DrawNeoText(uint8_t page, const char* text) {
@@ -77,6 +94,9 @@ void RecoveryDisplay(uint32_t ramEnd, uint32_t done, uint32_t total, bool initia
     if(!total || done > total) {
         return;
     }
+    if(FM_HARDWARE) {
+        ramEnd = FM_RAM_END;
+    }
     if(ramEnd == 0x40000) {
         if(initialize) {
             BYTE(0xfffff410) = 255;
@@ -103,52 +123,40 @@ void RecoveryDisplay(uint32_t ramEnd, uint32_t done, uint32_t total, bool initia
         }
         WriteLcdByte(1, 0xc0, false);
         WriteLcdByte(1, '[', true);
-        uint32_t threshold = 0, numerator = done * 38;
+        uint32_t threshold = total, numerator = done * 38;
         for(unsigned i = 0; i < 38; ++i) {
-            WriteLcdByte(1, threshold < numerator ? '#' : ' ', true);
+            WriteLcdByte(1, threshold <= numerator ? '#' : ' ', true);
             threshold += total;
         }
         WriteLcdByte(1, ']', true);
     } else if(ramEnd == 0x80000) {
         if(initialize) {
-            for(unsigned chip = 0; chip < 2; ++chip) {
-                uint32_t port = chip ? 0x1000000 : 0x1008000;
-                SendNeoCommand(port, 0xa0);
-                SendNeoCommand(port, 0xc0);
-                SendNeoCommand(port, 0x40);
-                SendNeoCommand(port, 0xa6);
-                SendNeoCommand(port, 0xa4);
-                SendNeoCommand(port, 0xaf);
-                for(unsigned page = 0; page < 8; ++page) {
-                    SelectNeoPage(port, page);
-                    for(unsigned col = 0; col < 132; ++col) {
-                        BYTE(port + 1) = 0;
-                    }
-                }
-            }
+            InitNeoChip(0x1008000);
+            InitNeoChip(0x1000000);
             DrawNeoText(1, "RECOVERING");
             DrawNeoText(2, "DO NOT TURN OFF");
         }
-        uint32_t threshold = 0, numerator = done * 244;
-        for(unsigned chip = 0; chip < 2; ++chip) {
-            uint32_t port = chip ? 0x1000000 : 0x1008000;
-            SelectNeoPage(port, 4);
-            for(unsigned col = 0; col < 132; ++col) {
-                unsigned x = chip * 132 + col;
-                uint8_t byte = 0;
-                if(x == 8 || x == 255) {
-                    byte = 255;
-                } else if(x > 8 && x < 255) {
-                    byte = 0x81;
-                    if(x >= 10 && x < 254) {
-                        if(threshold < numerator) {
-                            byte = 255;
-                        }
-                        threshold += total;
-                    }
-                }
-                BYTE(port + 1) = byte;
+        uint32_t threshold = total, numerator = done * 244;
+        uint32_t port = 0x1008000;
+        SelectNeoPage(port, 4);
+        for(unsigned x = 0; x < 264; ++x) {
+            if(x == 132) {
+                port = 0x1000000;
+                SelectNeoPage(port, 4);
             }
+            uint8_t byte = 0;
+            if(x == 8 || x == 255) {
+                byte = 255;
+            } else if(x > 8 && x < 255) {
+                byte = 0x81;
+                if(x >= 10 && x < 254) {
+                    if(threshold <= numerator) {
+                        byte = 255;
+                    }
+                    threshold += total;
+                }
+            }
+            BYTE(port + 1) = byte;
         }
     }
 }

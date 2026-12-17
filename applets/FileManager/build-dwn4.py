@@ -107,7 +107,8 @@ for family, n, size in [("AS", 3, 380), ("NEO", 5, 372)]:
 if not args.slots:
     compile("DwnWorker", here / "DwnWorker.c", "GRID", "SAMPLE", "FAST_CRC")
     compile("DwnFlash", here / "FlashEngineWorker.c", "FLASH_RECOVERY_ONLY")
-    body, sym = link("DwnWorker", "Resume", "DwnWorker", "DwnFlash")
+    compile("DwnDisplay", here / "RecoveryDisplay.c")
+    body, sym = link("DwnWorker", "Resume", "DwnWorker", "DwnFlash", "DwnDisplay")
     assert sym["Resume"] == 0
     print("Dwn4 RAM worker", len(body), flush=True)
     assert 0 < len(body) <= 7168 and len(body) % 2 == 0

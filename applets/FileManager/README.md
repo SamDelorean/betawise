@@ -85,6 +85,11 @@ applet installation prompts for permanent setup. Vendor Manager erase or compact
 workspace. Do not turn off the device or remove batteries during writes.
 The AS3000 button can cut power even with interrupts masked.
 
+During compaction, applet activation and their automatic recovery, the RAM
+worker displays a warning and a progress bar. The bar tracks verified data
+and cleanup. It can pause during a search or an erase and starts over on
+restart. Leave power on until the device finishes restarting.
+
 Use fully charged batteries. The prompt shows the ROM's estimated remaining
 capacity. The power check requires a valid measurement of at least 3,700 mV.
 The percentage at that voltage depends on the battery chemistry and firmware.

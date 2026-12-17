@@ -47,7 +47,7 @@ $(OUT)/FlashEngine.o: FlashEngine.c FlashEngine.h $(OUT)/FlashBlob.h
 $(OUT)/FlashEngine.o: CFLAGS += -I$(OUT)
 
 DWN = ../../research/flash-b3
-$(OUT)/BootstrapBlob.h $(OUT)/DwnPrefix.bin &: build-dwn4.py DwnWorker.c Dwn4.h FlashEngineWorker.c Platform.h FlashEngine.h $(wildcard $(DWN)/downward-*.S $(DWN)/downward-*.c) $(OS3K_COMPILER_STAMP)
+$(OUT)/BootstrapBlob.h $(OUT)/DwnPrefix.bin &: build-dwn4.py DwnWorker.c RecoveryDisplay.c RecoveryDisplay.h Dwn4.h FlashEngineWorker.c Platform.h FlashEngine.h $(wildcard $(DWN)/downward-*.S $(DWN)/downward-*.c) $(OS3K_COMPILER_STAMP)
 	python3 build-dwn4.py $(OUT) --hardware $(HW)
 
 $(OUT)/DwnPrefix.o: DwnPrefix.S $(OUT)/DwnPrefix.bin
