@@ -37,12 +37,10 @@ static int writeFlash(Work* w, D offset, const void* data, D len) {
 }
 
 static int erase(Work* w, D a, D len) {
-    for(D i = 0; i < len; i += 2) {
-        if(H(w->c->begin + a + i) != 65535) {
-            return writeFlash(w, a, 0, len);
-        }
-    }
-    return 0;
+    /* An interrupted erase can read entirely FF. Once a sector has
+     * been proved expendable, complete a real erase before reusing it.
+     * Replay the bounded obsolete range too, without an erase journal. */
+    return writeFlash(w, a, 0, len);
 }
 
 static int same(Work* w, D x) {

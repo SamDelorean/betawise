@@ -12,7 +12,8 @@ static U* const f = (U*)base;
 static U original[scratch + unit], expected[scratch];
 static DwnRecord r;
 static D boundsAddr = 0x403a00;
-static int cut, ops;
+static int cut, ops, blankCut;
+static D uncertain, erases;
 static D progress, maximum;
 
 void RecoveryDisplay(uint32_t top, uint32_t done, uint32_t total, bool initialize) {
@@ -38,8 +39,18 @@ int32_t FlashWorker(FlashCommand* cmd) {
     int torn = ++ops == cut;
     if(cmd->operation == 2) {
         assert(!((to - f) % unit) && n == unit);
-        memset(to, 255, torn ? n / 2 : n);
+        D bit = 1u << ((to - f) / unit);
+        erases |= bit;
+        if(torn) {
+            uncertain |= bit;
+            memset(to, 255, blankCut ? n : n / 2);
+        } else {
+            uncertain &= ~bit;
+            memset(to, 255, n);
+        }
     } else {
+        /* A blank-looking interruption is still unsafe to program. */
+        assert(!(uncertain & (1u << ((to - f) / unit))));
         for(D i = 0; i < (torn ? n / 2 : n); i++) {
             assert((to[i] & from[i]) == from[i]);
             to[i] = from[i];
@@ -49,7 +60,7 @@ int32_t FlashWorker(FlashCommand* cmd) {
 }
 
 static int boot(int where) {
-    progress = maximum = 0;
+    erases = progress = maximum = 0;
     ops = 0;
     cut = where;
     memset((void*)0x3d800, 0x55, 2048);
@@ -77,6 +88,8 @@ static int boot(int where) {
     assert(maximum && (progress == maximum) == !result);
     assert(!result || (cut > 0 && ops == cut));
     if(!result) {
+        assert(!uncertain);
+        assert(erases & (1u << (scratch / unit)));
         assert(!memcmp(f, expected, scratch));
     }
     return result;
@@ -137,16 +150,36 @@ static void layout(D gap, D q, int install) {
     r.checksum = crc(&r, 74);
     memcpy(original + r.sites[0], &r, 80);
     memcpy(f, original, sizeof original);
+    uncertain = 0;
     boot(0);
-    int total = ops;
+    int total = ops, retries = 0;
+    U interrupted[sizeof original], ram[0x3000];
     for(int i = 1; i <= total; i++) {
-        memcpy(f, original, sizeof original);
-        if(boot(i) && boot(2)) {
+        for(blankCut = 0; blankCut <= 1; blankCut++) {
+            memcpy(f, original, sizeof original);
+            uncertain = 0;
+            assert(boot(i));
+            /* Repeat the erase faults with all FF. Program cuts are
+             * identical in both runs, so enumerate their retries once. */
+            if(blankCut && !uncertain) {
+                continue;
+            }
+            D pending = uncertain;
+            memcpy(interrupted, f, sizeof interrupted);
+            memcpy(ram, (void*)0x31000, sizeof ram);
             boot(0);
+            int again = ops;
+            for(int j = 1; j <= again; j++) {
+                memcpy(f, interrupted, sizeof interrupted);
+                memcpy((void*)0x31000, ram, sizeof ram);
+                uncertain = pending;
+                assert(boot(j));
+                boot(0);
+                retries++;
+            }
         }
-        assert(!memcmp(f, expected, scratch));
     }
-    printf("PASS gap=%u FM=%u, %d cut points plus recovery cuts\n", gap, q, total);
+    printf("PASS gap=%u FM=%u, %d cut points and %d recovery cuts\n", gap, q, total, retries);
 }
 
 int main(void) {

@@ -18,8 +18,11 @@ layouts, relocations, worker size, stack frames, the erased reservation and
 streamed reconstruction against independently constructed packed images.
 The second command needs qemu-m68k and m68k-linux-gnu-gcc. It runs the
 production worker against a simulated flash device, interrupting each flash
-call halfway and cutting again during recovery. It verifies the descriptor,
-worker availability and final applet bytes. The remaining tests need private ROMs. Emulator tests use disposable state.
+call halfway and repeating erase cuts with an apparently blank sector.
+For each resulting image it interrupts every flash call on the recovery
+path in turn, then boots again. It checks worker availability, final applet
+bytes and that a suspect sector gets a real erase before programming.
+A torn last scratch erase can still require confirmed workspace cleanup. The remaining tests need private ROMs. Emulator tests use disposable state.
 The slot suite tests low supply before installation and activation, retry,
 each replacement slot, downgrade refusal and exhaustion. The compaction
 suite compares the complete NOR including bytes outside the applet chain.

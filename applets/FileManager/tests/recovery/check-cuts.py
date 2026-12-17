@@ -23,4 +23,4 @@ with tempfile.TemporaryDirectory(prefix="dwn4-cuts-") as tmp:
         ],
         check=True,
     )
-    subprocess.run(["qemu-m68k", binary], cwd=tmp, check=True, timeout=45)
+    subprocess.run(["qemu-m68k", binary], cwd=tmp, check=True, timeout=180)
