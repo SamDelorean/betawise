@@ -16,7 +16,7 @@ parser.add_argument('--output',type=Path,required=True)
 parser.add_argument('--image',type=Path)
 parser.add_argument('--no-build',action='store_true')
 parser.add_argument('--dictionary',choices=['small','large'],default='small')
-parser.add_argument('--case',choices=['word-limit','foundation','spelling','thesaurus','fonts','catalog'],default='foundation')
+parser.add_argument('--case',choices=['received','word-limit','foundation','spelling','thesaurus','fonts','catalog'],default='foundation')
 args=parser.parse_args()
 out=args.output.resolve();out.mkdir(parents=True,exist_ok=False)
 if args.image and not args.no_build:parser.error('--image requires --no-build')
@@ -53,7 +53,19 @@ if args.case=='thesaurus':
     group=thesaurus.lookup(b'happy')[0]
     words=[thesaurus.words[word].decode('latin1')for word in group[4]]
     provided_words='local provided_pleasant_words={'+','.join(json.dumps(word)for word in words)+'}\n'
-(out/'run.lua').write_text(provided_words+'local case_name='+json.dumps(args.case)+'\n'+'local symbols={'+','.join(key+'='+str(value)for key,value in symbols.items()if key.startswith('g_')or key in ('word_tool_phase','BorrowForegroundStorage','ProcessMessage','word_scratch','cache_kind','choice','choice_count'))+'}\nlocal output='+json.dumps(str(out))+'\n'+(HERE/'WriterHarness.lua').read_text())
+# A004 translates each byte through this hash-pinned ROM table (4CD436).
+ascii_cells = {0: ord('g'), 1: ord('y'), 2: ord('p'), 3: ord('q'),
+               0xda: ord('\\'), 0xd5: ord('~')}
+rom_bytes = rom.read_bytes()
+translation_reference = 0x4cd436 - entry['base']
+translation_offset = 0x4ea62c - entry['base']
+assert rom_bytes[translation_reference:translation_reference + 6] == bytes.fromhex('0680004ea62c')
+translation = rom_bytes[translation_offset:translation_offset + 256]
+character_map = ('local received_cells={'
+                 + ','.join(f'[{code}]={ascii_cells.get(cell, cell)}'
+                            for code, cell in enumerate(translation))
+                 + '}\n')
+(out/'run.lua').write_text(character_map+provided_words+'local case_name='+json.dumps(args.case)+'\n'+'local symbols={'+','.join(key+'='+str(value)for key,value in symbols.items()if key.startswith('g_')or key in ('word_tool_phase','BorrowForegroundStorage','ProcessMessage','word_scratch','cache_kind','choice','choice_count'))+'}\nlocal output='+json.dumps(str(out))+'\n'+(HERE/'WriterHarness.lua').read_text())
 with (out/'mame.log').open('w')as log:
     subprocess.run([str(WORKSPACE/'mame/mame'),'asma3k','-rompath',str(out/'roms')+';'+str(WORKSPACE/'mame/roms'),'-nvram_directory',str(out/'nvram'),'-cfg_directory',str(out/'cfg'),'-applet',str(image),'-video','none','-sound','none','-nothrottle','-seconds_to_run','600','-autoboot_delay','0','-autoboot_script',str(out/'run.lua'), '-noreadconfig'],stdout=log,stderr=subprocess.STDOUT,env={**os.environ,'SDL_VIDEODRIVER':'dummy'},timeout=600,check=True, cwd=out.resolve())
 log=(out/'mame.log').read_text(encoding='latin1')
@@ -65,6 +77,6 @@ for path in out.glob('file-*.bin'):
     source=(out/path.name.replace('file-','source-')).read_bytes().decode('latin1')
     validate_source(source,root)
 count=log.count('PASS AS3000 writer checkpoint ')
-assert count==(14 if args.case=='word-limit' else 25 if args.case=='foundation' else 19 if args.case=='catalog' else 13 if args.case=='fonts' else 16),('incomplete AS3000 checkpoints',count)
+assert count==(25 if args.case=='received' else 14 if args.case=='word-limit' else 25 if args.case=='foundation' else 19 if args.case=='catalog' else 13 if args.case=='fonts' else 16),('incomplete AS3000 checkpoints',count)
 (out/'results.json').write_text(json.dumps(dict(checkpoints=count,journals='independently replayed',screen='exact native DDRAM and cursor'))+'\n')
 print('PASS AS3000 writer shared dialogs, search/replace, list assistance, files and history',count,out)

@@ -21,7 +21,7 @@ parser.add_argument('--output', type=Path)
 parser.add_argument('--host-timeout',type=int,default=600)
 parser.add_argument('--rom',choices=['neo_3_15','neo_3_01'],default='neo_3_15')
 parser.add_argument('--verify-only', type=Path, help='recheck retained RAM/LCD assertions without running the guest')
-parser.add_argument('--case', choices=['packed-portable', 'word-limit', 'word-menu', 'catalog', 'catalog-limit', 'fonts', 'fonts-resume', 'fonts-scroll', 'fonts-system', 'fonts-initial', 'fonts-wordtools', 'fonts-fixed', 'fonts-no-providers', 'fonts-usb', 'word-parity', 'word-services', 'word-missing', 'spelling', 'thesaurus', 'thesaurus-spanish', 'history', 'history-pressure', 'history-search', 'history-manager', 'history-memory', 'history-large', 'history-malformed', 'history-bytes', 'history-input', 'history-budget', 'history-recovery', 'history-settings', 'history-resume', 'search', 'foundation', 'files', 'stock', 'adopt', 'rollback', 'resume', 'protected', 'memory', 'viewport', 'usb', 'settings', 'manager', 'markdown', 'lists', 'editing', 'punctuation', 'markdown-edges', 'markdown-large', 'markdown-capacity', 'markdown-incremental', 'splice', 'splice-memory', 'splice-limits', 'splice-long', 'typing-cost', 'wrap-cost', 'scroll-cost', 'prescroll', 'paste-fallback', 'paste-fallback-styled', 'layout'], default='foundation')
+parser.add_argument('--case', choices=['received', 'packed-portable', 'word-limit', 'word-menu', 'catalog', 'catalog-limit', 'fonts', 'fonts-resume', 'fonts-scroll', 'fonts-system', 'fonts-initial', 'fonts-wordtools', 'fonts-fixed', 'fonts-no-providers', 'fonts-usb', 'word-parity', 'word-services', 'word-missing', 'spelling', 'thesaurus', 'thesaurus-spanish', 'history', 'history-pressure', 'history-search', 'history-manager', 'history-memory', 'history-large', 'history-malformed', 'history-bytes', 'history-input', 'history-budget', 'history-recovery', 'history-settings', 'history-resume', 'search', 'foundation', 'files', 'stock', 'adopt', 'rollback', 'resume', 'protected', 'memory', 'viewport', 'usb', 'settings', 'manager', 'markdown', 'lists', 'editing', 'punctuation', 'markdown-edges', 'markdown-large', 'markdown-capacity', 'markdown-incremental', 'splice', 'splice-memory', 'splice-limits', 'splice-long', 'typing-cost', 'wrap-cost', 'scroll-cost', 'prescroll', 'paste-fallback', 'paste-fallback-styled', 'layout'], default='foundation')
 parser.add_argument('--session', type=Path, help='clone only a disposable test session, never a user session')
 parser.add_argument('--stock',action='store_true',help='use original AlphaWord for the layout comparison')
 parser.add_argument('--styled',action='store_true',help='exercise USB/updater transfers with visible Markdown source')
@@ -47,7 +47,7 @@ stock = args.case in ('stock', 'rollback') or args.stock
 if args.private and stock:
     parser.error('stock fixtures use A000')
 legacy_rom=args.rom=='neo_3_01'
-if legacy_rom and (args.case not in ('word-menu','packed-portable') or not args.no_build or args.private or args.session):parser.error('Neo 3.01 acceptance currently requires word-menu/packed-portable, --no-build and an immutable portable image')
+if legacy_rom and (args.case not in ('received','word-menu','packed-portable') or not args.no_build or args.private or args.session):parser.error('Neo 3.01 acceptance currently requires received/word-menu/packed-portable, --no-build and an immutable portable image')
 if args.image_dir and not args.no_build:parser.error('--image-dir requires --no-build')
 built = args.image_dir.resolve() if args.image_dir else APP/'build'/('private' if args.private else 'a000')
 with (out/'build.log').open('w') as log:
@@ -170,6 +170,69 @@ def check(name, keys, text, **kw):
     if args.font=='terminal' and 'document_font' not in kw and 'caret' in kw and '\t' not in text and '\r' not in text and len(text)<=43:
         kw.setdefault('cursor',[kw['caret']*6,0])
     checks.append(dict(name=name,keys=keys,text=text,mode=kw.pop('mode',0),**kw))
+
+if args.case == 'received':
+    if args.font != 'sans':
+        parser.error('received byte coverage requires the verified --font sans profile')
+    payloads = ['**caf\xe9** *na\xefve*', ''.join(chr(c) for c in [0x8f, 0x9d, *range(0xa1, 0xc0)]),
+                '\xb1!\xb1**bold**\xb2!\xb2', '\xbf!!\xbf', '# re\xe7u']
+    for number, text in enumerate(payloads):
+        slot = number + 2
+        check('Receive unprepared bytes '+str(slot), ['File 1'], '',
+              fixture=dict(slot=slot,text=text,plain=True),
+              plain_files={str(slot):text}, caret=0)
+        if number == 0:
+            render = [('**', 0), ('caf\xe9', 1), ('** *', 0), ('na\xefve', 2), ('*', 0)]
+        else:
+            render = [(text, 1 if number == 4 else 0)]
+        if number == 2:
+            render = [('\xb1!\xb1**', 0), ('bold', 1), ('**\xb2!\xb2', 0)]
+        check('Prepare and format received file '+str(slot), [f'File {slot}'], text,
+              render=render, prepared=True, escaped_input=text)
+        check('Leave received file '+str(slot), ['File 1'], '', caret=0)
+        check('Reopen prepared file '+str(slot), [f'File {slot}'], text,
+              render=render, prepared=True, escaped_input=text)
+    text = payloads[1]
+    check('Receive literals before allocation pressure', ['File 1'], '',
+          fixture=dict(slot=3,text=text,plain=True),plain_files={'3':text})
+    check('Reserve enough RAM to reach plain preparation', [], '',
+          fixture=dict(pressure=True,pressure_leave=27648),plain_files={'3':text})
+    checks.append(dict(name='Insufficient quoting space preserves received bytes',keys=['File 3'],mode=5,error=0x01000001,
+                       plain_files={'3':text},screen='BetaWriter\nNot enough file memory\n\nEscape:back  File keys:switch'))
+    check('Release pressure before retry', ['Escape'], '',fixture=dict(release_pressure=True),plain_files={'3':text})
+    check('Retry preparation without double escaping', ['File 3'], text,
+          render=[(text,0)],prepared=True,escaped_input=text)
+    check('Receive over a cached prepared workspace', ['File 1'], '',
+          fixture=dict(slot=2,text='**re\xe7u**',plain=True),plain_files={'2':'**re\xe7u**'})
+    check('Reinitialize and restyle the replaced workspace', ['File 2'], '**re\xe7u**',
+          render=[('**',0),('re\xe7u',1),('**',0)],prepared=True,escaped_input='**re\xe7u**')
+    check('Reject embedded NUL without modifying received bytes', ['File 1'], '',
+          fixture=dict(slot=7,text='bad\0text',plain=True),plain_files={'7':'bad\0text'})
+    checks.append(dict(name='NUL remains an invalid text byte',keys=['File 7'],mode=5,error=0x01000002,
+                       plain_files={'7':'bad\0text'},screen='BetaWriter\nUnable to open or update document\n\nEscape:back  File keys:switch'))
+    check('Return before encoded protection test', ['Escape','File 1'], '',
+          fixture=dict(slot=8,text='\xb1\x02\xb1locked\xb2\x02\xb2'))
+    checks.append(dict(name='Prepared protected records remain rejected',keys=['File 8'],mode=5,error=0x05000001,
+                       raw_unchanged={'8':'\xb1\x02\xb1locked\xb2\x02\xb2'},
+                       screen='BetaWriter\nUnsupported document or user mode\n\nEscape:back  File keys:switch'))
+    if not legacy_rom:
+        check('Resume before native Manager reception', ['Escape','File 2'], '**re\xe7u**',
+              render=[('**',0),('re\xe7u',1),('**',0)])
+        import struct
+        def ReceivedCommand(operation, status, argument=0, word=0):
+            body = struct.pack('>BIH', operation, argument, word)
+            packet = (body + bytes([sum(body) & 255])).decode('latin1')
+            return dict(manager=True, native=0x410c82, packet=packet, status=status)
+        text='**caf\xe9** \xa7 \xb0'
+        events=[dict(message=0x1a,reply=0),dict(native=0x412c82,args=[]),
+                ReceivedCommand(0x14,0x50,(2<<24)|len(text),0xa000),
+                ReceivedCommand(0x02,0x42,len(text),sum(text.encode('latin1'))),
+                dict(manager=True,native=0x412b20,packet=text[:8],no_response=True),
+                dict(manager=True,native=0x412b20,packet=text[8:],status=0x43),
+                ReceivedCommand(0x15,0x51),dict(message=0,reply=0)]
+        check('Native Manager replaces active document', [], text,
+              fixture=dict(transport=events),render=[('**',0),('caf\xe9',1),('** \xa7 \xb0',0)],
+              prepared=True,escaped_input=text)
 
 if args.case in ('markdown','lists','editing','punctuation'):
     base_check=check
@@ -818,6 +881,8 @@ elif args.case == 'history-pressure':
     check('Redo sixteen',[['Left Ctrl','Y']]*16,'x'*24,caret=24)
     check('Branch after retirement',typing('z'),'x'*24+'z',caret=25)
     check('Undo branch',[['Left Ctrl','Z']],'x'*24,caret=24)
+elif args.case == 'received':
+    pass
 elif args.case == 'foundation':
     check('Empty native editor', [], '', caret=0)
     check('Ordinary typing', typing('alpha beta'), 'alpha beta', caret=10)
@@ -1287,7 +1352,7 @@ else:
 
 config=dict(output=str(out),lcd_module=str(HERE/'NeoLCD.lua'),symbols=symbols,
             applet_id=0xff60 if args.private else 0xa000,stock=stock,resume=bool(args.session),
-            legacy_rom=legacy_rom,measure_stack=args.case in ('foundation','word-menu','packed-portable','spelling','thesaurus','thesaurus-spanish','fonts-wordtools'),initialize_legacy_font=args.case=='fonts-initial',font_setup_keys=setup_keys,font_height=16 if legacy_rom or args.case=='fonts-no-providers' else (7 if args.fixed_font=='Small'else 6) if args.case=='fonts-fixed' else 13 if args.font=='sans' else 8,checks=checks)
+            legacy_rom=legacy_rom,measure_stack=args.case in ('received','foundation','word-menu','packed-portable','spelling','thesaurus','thesaurus-spanish','fonts-wordtools'),initialize_legacy_font=args.case=='fonts-initial',font_setup_keys=setup_keys,font_height=16 if legacy_rom or args.case=='fonts-no-providers' else (7 if args.fixed_font=='Small'else 6) if args.case=='fonts-fixed' else 13 if args.font=='sans' else 8,checks=checks)
 if args.case == 'fonts-resume':
     # A retained session starts with its owned font, not the setup font that
     # fresh sessions select before their first checkpoint.

@@ -69,6 +69,92 @@ local function advance_refresh()
   refresh=nil;stable=0;previous=nil
  end
 end
+-- Publish a received plain file using public file calls, then let a real
+-- File-key activation perform preparation. No applet conversion is injected.
+local receiving
+local RECEIVE_STACK_BYTES = 4096
+local RECEIVE_STACK_FLOOR = 0x3d800
+local WORKSPACE_BYTES = 96
+local PREPARED_FILE_FLAG = 4
+
+local function ReceiveCall()
+    local context = receiving
+    local operation = context.ops[context.step]
+    memory:write_u16(context.code, operation[1])
+    memory:write_u16(context.code + 2, 0x60fe)
+    memory:write_u32(context.stack, context.code + 2)
+    for i, value in ipairs(operation[2]) do
+        memory:write_u32(context.stack + 4 * i, value)
+    end
+    cpu.state.SR.value = 0x2700
+    cpu.state.SP.value = context.stack
+    cpu.state.PC.value = context.code
+end
+
+local function BeginReceive(stage)
+    local saved = {}
+    for _, register in ipairs(registers) do
+        saved[register] = cpu.state[register].value
+    end
+    local base = saved.SP - RECEIVE_STACK_BYTES
+    assert(base >= RECEIVE_STACK_FLOOR, 'receive fixture overlaps file heap')
+    local bytes = {}
+    for offset = 0, RECEIVE_STACK_BYTES - 1 do
+        bytes[offset] = memory:read_u8(base + offset)
+    end
+    local workspaces = ram_base + symbols.g_workspaces
+    local target = memory:read_u16(workspaces + WORKSPACE_BYTES * (stage.receive.slot - 1))
+    local active = memory:read_u16(ram_base + symbols.g_active_slot)
+    local current = memory:read_u16(workspaces + WORKSPACE_BYTES * active)
+    assert(target > 0 and target ~= current, 'receive only into inactive workspace')
+    local text = stage.receive.text
+    for i = 1, #text do
+        memory:write_u8(base + 511 + i, text:byte(i))
+    end
+    receiving = {
+        saved = saved, bytes = bytes, base = base,
+        code = base + 3840, stack = base + 3584,
+        step = 1, deadline = frame + 600, stage = stage,
+        ops = {
+            {0xa1c8, {target, 0}, target}, -- FileOpen
+            {0xa1a0, {}, target}, -- FileEraseCurrent
+            {0xa198, {target, base + 512, #text, 1}, #text}, -- FileWriteBuffer
+            {0xa1d0, {target, PREPARED_FILE_FLAG, 0}, target}, -- FileUpdateFlags
+            {0xa1d4, {target, PREPARED_FILE_FLAG}, 0}, -- FileTestFlags
+            {0xa1c8, {current, 0}, current}
+        }
+    }
+    ReceiveCall()
+end
+
+local function AdvanceReceive()
+    local context = receiving
+    assert(frame < context.deadline, 'receive fixture deadline')
+    local pc = cpu.state.PC.value
+    if pc ~= context.code + 2 and pc ~= context.code + 4 then
+        return
+    end
+    assert(cpu.state.D0.value == context.ops[context.step][3], 'receive public API result')
+    context.step = context.step + 1
+    if context.step <= #context.ops then
+        ReceiveCall()
+        return
+    end
+    for offset = 0, RECEIVE_STACK_BYTES - 1 do
+        memory:write_u8(context.base + offset, context.bytes[offset])
+    end
+    for _, register in ipairs(registers) do
+        if register ~= 'SR' then
+            cpu.state[register].value = context.saved[register]
+        end
+    end
+    cpu.state.SR.value = context.saved.SR
+    context.stage.received = true
+    receiving = nil
+    stable = 0
+    previous = nil
+end
+
 local stages={
  {contains='lithium',text='y'},
  {contains='Press the enter',text='\r'},
@@ -178,6 +264,29 @@ elseif case_name=='spelling' then
   {lines={'run'},source='run',keys={'Left Ctrl','t  T'}},
   {lines={'Thesaurus','Word:[run                              ]','','Enter:accept  Escape:cancel'},source='run',keys={'Esc'}},
   {lines={'run'},source='run'}}
+elseif case_name=='received' then
+ stages={stages[1],stages[2],stages[3]}
+    local function ReceivedLine(text)
+        return (text:gsub('.', function(character)
+            return string.char(received_cells[character:byte()])
+        end))
+    end
+    local reserved_bytes = {string.char(0x8f, 0x9d)}
+    for byte = 0xa1, 0xbf do
+        reserved_bytes[#reserved_bytes + 1] = string.char(byte)
+    end
+ local payloads={'**caf'..string.char(0xe9)..'** *na'..string.char(0xef)..'ve*',
+  table.concat(reserved_bytes),
+  string.char(0xb1,33,0xb1)..'**bold**'..string.char(0xb2,33,0xb2),string.char(0xbf,33,33,0xbf),'# re'..string.char(0xe7)..'u'}
+ for i,text in ipairs(payloads)do
+  local slot=i+1
+  stages[#stages+1]={lines={},source='',receive={slot=slot,text=text},keys={'F'..slot..' (File '..slot..')'}}
+  stages[#stages+1]={lines={ReceivedLine(text)},source=text,prepared=true,keys={'F1 (File 1)'}}
+  stages[#stages+1]={lines={},source='',keys={'F'..slot..' (File '..slot..')'}}
+  stages[#stages+1]={lines={ReceivedLine(text)},source=text,prepared=true,keys={'F1 (File 1)'}}
+ end
+ stages[#stages+1]={lines={},source='',receive={slot=2,text='**re'..string.char(0xe7)..'u**'},keys={'F2 (File 2)'}}
+ stages[#stages+1]={lines={ReceivedLine('**re'..string.char(0xe7)..'u**')},source='**re'..string.char(0xe7)..'u**',prepared=true}
 elseif case_name=='thesaurus' then
  stages={stages[1],stages[2],stages[3],
   {lines={},text='happy'},
@@ -199,6 +308,7 @@ emu.register_frame_done(function()
  frame=frame+1
  local ok,err=pcall(function()
   if refresh then advance_refresh();return end
+  if receiving then AdvanceReceive();return end
   if release_at and frame>=release_at then for _,field in ipairs(held)do field:clear_value()end;held=nil;release_at=nil;stable=0;return end
   if index>=3 and not ram_base then
    for address=0x1000,0x3e000,2 do if memory:read_u32(address)==0x57524954 then ram_base=address-symbols.g_writer_magic;break end end
@@ -240,6 +350,11 @@ emu.register_frame_done(function()
   if stage.source then
    local record=memory:read_u32(0x3442)
    assert(record>=0x1000 and record+72<0x40000,'current file record bounds')
+   if stage.prepared then
+    assert(memory:read_u32(record+32)&4~=0,'native preparation flag missing')
+    local ed=ram_base+symbols.g_workspaces+96*memory:read_u16(ram_base+symbols.g_active_slot)
+    assert(memory:read_u32(ed+44)>memory:read_u32(ed+40),'native editable gap missing')
+   end
    local pointer,length=memory:read_u32(record),memory:read_u32(record+4)
    assert(pointer>=0x1000 and pointer+length<=0x40000,'file buffer bounds')
    local source,offset={},0
@@ -254,7 +369,8 @@ emu.register_frame_done(function()
      offset=offset+packet_length
     elseif byte==0xb0 or byte==0xb1 or byte==0xb2 then
      assert(offset+2<length and memory:read_u8(pointer+offset+2)==byte,'native token framing')
-     if byte==0xb0 then source[#source+1]=string.char(memory:read_u8(pointer+offset+1))end
+     if byte==0xb0 then source[#source+1]=string.char(memory:read_u8(pointer+offset+1))
+     elseif stage.prepared then assert(memory:read_u8(pointer+offset+1)==0,'AS3000 unexpectedly acquired Markdown style')end
      offset=offset+3
     else
      if byte~=0xa7 and byte~=0x8f then source[#source+1]=string.char(byte)end
@@ -269,6 +385,7 @@ emu.register_frame_done(function()
    assert(table.concat(guard)==stack_guard,'reserved stack guard changed')
    assert(lowest_sp>=0x3dc00,'less than 1 KiB native stack headroom')
   end
+  if stage.receive and not stage.received then BeginReceive(stage);return end
   if stage.refresh and not stage.refreshed then stage.refreshed=true;begin_refresh();return end
   print('PASS AS3000 writer checkpoint '..index)
   if stage.keys then press(stage.keys)elseif stage.text then

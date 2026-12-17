@@ -5,6 +5,8 @@
 #include "NativeEditor.h"
 #include <string.h>
 
+enum { DOCUMENT_PREPARED_FLAG = 0x04, DOCUMENT_LITERAL_TOKEN = 0xb0 };
+
 Workspace g_workspaces[WRITER_SLOTS];
 uint16_t g_active_slot, g_ready;
 uint32_t g_max_length = WRITER_MAX_LENGTH;
@@ -110,6 +112,23 @@ static int32_t ValidateExtent(uint16_t id, int32_t length) {
     uint32_t i, body_end, journal_count, source_count = 0;
     if(length < 0) return length;
     if(length > FileGetCapacity(id)) return TEXT_ERROR_INVALID_TEXT;
+    data = FileBindState(id, NULL, NULL, NULL, NULL);
+    if(!data && length) return TEXT_ERROR_FILE;
+    int32_t prepared = FileTestFlags(id, DOCUMENT_PREPARED_FLAG);
+    if(prepared < 0) {
+        return prepared;
+    }
+    /* Received plain bytes are not editor records. Validate their extent and
+     * text bytes now; validate tokens and history only after preparation. */
+    if(!prepared) {
+        for(i = 0; i < (uint32_t)length; ++i) {
+            if((data[i] < 32 && data[i] != '\t' && data[i] != '\r' && data[i] != '\n') ||
+               data[i] == 127) {
+                return TEXT_ERROR_INVALID_TEXT;
+            }
+        }
+        return 0;
+    }
     int history_error = HistoryValidateExtent(id, length, &body_end, &journal_count);
     if(history_error) return history_error;
     data = FileBindState(id, NULL, NULL, NULL, NULL);
@@ -139,6 +158,62 @@ static int32_t ValidateExtent(uint16_t id, int32_t length) {
 
 int32_t DocumentsValidate(uint16_t id) {
     return ValidateExtent(id, FileQuerySize(id));
+}
+
+static bool ReservedPlainByte(uint8_t byte) {
+    return byte == 0x8f || byte == 0x9d || (byte >= 0xa1 && byte <= 0xbf);
+}
+
+/* A clear file flag denotes plain bytes, not trusted preexisting records. The
+ * ROM accepts some framed controls even without that flag, so quote literals
+ * first. Expand backwards only after reserving all space; no source pointer
+ * survives allocation. Publish the encoded flag after the complete conversion.
+ * A later native-layout failure can then be retried without quoting twice. */
+static int32_t PrepareReceivedFile(uint16_t id) {
+    uint8_t padding[64] = {0};
+    uint32_t length = FileQuerySize(id), extra = 0, position, output;
+    uint8_t* data = FileBindState(id, NULL, NULL, NULL, NULL);
+    for(position = 0; position < length; ++position) {
+        if(ReservedPlainByte(data[position])) {
+            extra += 2;
+        }
+    }
+    if(!extra) {
+        return 0;
+    }
+    if(FileGetFreeSpace() < extra + WRITER_CREATE_HEADROOM + 1024) {
+        return TEXT_ERROR_NO_SPACE;
+    }
+    int32_t result = FileOpen(id, FILE_OPEN_KEEP_POSITION);
+    if(result < 0) {
+        return result;
+    }
+    for(position = 0; position < extra;) {
+        uint32_t count = extra - position;
+        if(count > sizeof(padding)) {
+            count = sizeof(padding);
+        }
+        result = FileWriteBuffer(id, padding, count, FILE_WRITE_APPEND);
+        if(result != (int32_t)count) {
+            FileSetCurrentLength(length);
+            return result < 0 ? result : TEXT_ERROR_NO_SPACE;
+        }
+        position += count;
+    }
+    data = FileBindState(id, NULL, NULL, NULL, NULL);
+    output = length + extra;
+    for(position = length; position;) {
+        uint8_t byte = data[--position];
+        if(ReservedPlainByte(byte)) {
+            data[--output] = DOCUMENT_LITERAL_TOKEN;
+            data[--output] = byte;
+            data[--output] = DOCUMENT_LITERAL_TOKEN;
+        } else {
+            data[--output] = byte;
+        }
+    }
+    result = FileUpdateFlags(id, DOCUMENT_PREPARED_FLAG, 1);
+    return result < 0 ? result : 0;
 }
 
 static uint32_t SourceOffset(TextEditor_t* editor, uint32_t raw);
@@ -271,12 +346,20 @@ int32_t DocumentsActivate(unsigned slot) {
     }
     if(external_change[slot]) {
         if(FileOpen(id, FILE_OPEN_KEEP_POSITION) < 0) return TEXT_ERROR_FILE;
-        if((result = HistoryDiscardExternal(id))) return result;
+        int32_t prepared = FileTestFlags(id, DOCUMENT_PREPARED_FLAG);
+        if(prepared < 0) {
+            return prepared;
+        }
+        if(prepared && (result = HistoryDiscardExternal(id))) return result;
         external_change[slot] = 0;
     }
     workspace = &g_workspaces[slot];
-    fresh = !workspace->loaded || workspace->editor.file_id != id;
-    if(workspace->loaded && workspace->editor.file_id == id) {
+    int32_t prepared = FileTestFlags(id, DOCUMENT_PREPARED_FLAG);
+    if(prepared < 0) {
+        return prepared;
+    }
+    fresh = !prepared || !workspace->loaded || workspace->editor.file_id != id;
+    if(!fresh) {
         result = FileOpen(id, FILE_OPEN_KEEP_POSITION);
         if(result >= 0) {
             selection = workspace->editor.selection_state;
@@ -288,15 +371,22 @@ int32_t DocumentsActivate(unsigned slot) {
         }
     } else {
         workspace->loaded = 0;
-        result = TextEditorInit(&workspace->editor, id,
-            WRITER_AS3000 ? TEXT_EDITOR_EDITABLE : TEXT_EDITOR_SCROLLBAR,
-            0, 0, 0, 40, 4);
+        result = prepared ? 0 : PrepareReceivedFile(id);
+        if(!result) {
+            result = TextEditorInit(&workspace->editor, id,
+                                    WRITER_AS3000 ? TEXT_EDITOR_EDITABLE : TEXT_EDITOR_SCROLLBAR,
+                                    0, 0, 0, 40, 4);
+        }
         if(!result) {
             uint32_t content = HistoryEditorContentLength(&workspace->editor);
             workspace->editor.max_length = content > g_max_length ? content : g_max_length;
         }
     }
+    if(!result) {
+        result = DocumentsValidate(id);
+    }
     if(result) {
+        workspace->loaded = 0;
         if(g_ready) FileOpen(DocumentsEditor()->file_id, FILE_OPEN_KEEP_POSITION);
         return result;
     }

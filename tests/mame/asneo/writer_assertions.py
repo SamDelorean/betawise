@@ -81,7 +81,17 @@ def verify(out):
             tag=int.from_bytes(record[70:72],'big')
             invalid_tags=[0x2d,0x2c,4,15,14,10,1,39]
             intentional_invalid=any(tag==invalid_tags[slot-1]for slot in check.get('invalid_history_slots',[]))
-            if intentional_invalid:source=None;history=None
+            plain_files = check.get('plain_files', {})
+            plain_slot = next((slot for slot in plain_files
+                               if tag == invalid_tags[int(slot) - 1]), None)
+            if plain_slot is not None:
+                assert not int.from_bytes(record[32:36], 'big') & 4, 'received file already prepared'
+                assert raw == plain_files[plain_slot].encode('latin1'), 'received bytes changed before open'
+                source = None
+                history = None
+            elif intentional_invalid:
+                source = None
+                history = None
             else:
                 try: source=plain(raw)
                 except UnsupportedText: source=None
@@ -97,6 +107,30 @@ def verify(out):
         if 'maximum' in check:assert int.from_bytes(editor[2:6],'big')==check['maximum'],(check['name'],'encoded content limit')
         current_id=int.from_bytes(editor[:2],'big')
         current=next(r for r in records if r['id']==current_id)
+        if check.get('prepared'):
+            file_index = records.index(current) + 1
+            current_record = table[(file_index - 1) * 72:file_index * 72]
+            assert int.from_bytes(current_record[32:36], 'big') & 4, 'prepared file flag 04 missing'
+            gap_start, gap_end = struct.unpack_from('>II', editor, 40)
+            assert gap_end > gap_start, 'native editable gap not initialized'
+            prepared_path = out / f'file-{index:02d}-{file_index:02d}.bin'
+            prepared_body, _ = split_history(prepared_path.read_bytes())
+            quotes = []
+            position = 0
+            while position < len(prepared_body):
+                byte = prepared_body[position]
+                if byte == 0xb0:
+                    assert prepared_body[position + 2] == byte
+                    quotes.append(prepared_body[position + 1])
+                    position += 3
+                elif byte in (0xb1, 0xb2):
+                    position += 3
+                else:
+                    position += 1
+            expected_quotes = [ord(character) for character in check['escaped_input']
+                               if ord(character) in (0x8f, 0x9d)
+                               or 0xa1 <= ord(character) <= 0xbf]
+            assert quotes == expected_quotes, 'received reserved bytes not preserved as literals'
         if 'render' in check:
             raw=(out/f'file-{index:02d}-{next(i for i,r in enumerate(records,1) if r["id"]==current_id):02d}.bin').read_bytes()
             raw,_=split_history(raw)

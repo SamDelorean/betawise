@@ -227,6 +227,7 @@ fixture_begin=function(check)
    add(0xa198,{target,scratch+512,#part,1},#part)
    fixture_ops[#fixture_ops].payload=part
   end
+  add(0xa1d0,{target,4,f.plain and 0 or 1},target)
   if f.password then put(scratch+800,f.password);add(0xa1dc,{target,scratch+800,0},target)end
   if f.protection then add(0xa258,{1},nil)end
  end
@@ -629,7 +630,7 @@ emu.register_frame_done(function()
     if op[3]~=nil then assert(result==op[3],'fixture API result')end
     if op[4]=='free'then
      assert(result>8192,'pressure fixture needs initial free space')
-     local capacity=((result-1024)//512)*512
+     local capacity=((result-(fixture_check.fixture.pressure_leave or 1024))//512)*512
      table.insert(fixture_ops,fixture_index+1,{0xa1e8,{0,scratch+512,capacity,capacity},nil,'pressure'})
     elseif op[4]=='pressure'then
      assert(result>0 and result<128,'pressure file creation');pressure_id=result
@@ -687,6 +688,21 @@ emu.register_frame_done(function()
  end)
  if not ok then
   failed=true;print('FAIL '..phase..' '..tostring(err)..string.format(' PC=%x frame=%d',cpu.state.PC.value,frame))
+  local editor, ui, status, _, applet_index = state()
+  print('FAIL_STATE', editor, ui, status)
+  if applet_index then
+      local folder = m:read_u32(0xfd2 + 8 * applet_index)
+      local count = m:read_u8(0xfd6 + 8 * applet_index)
+      for i = 0, count - 1 do
+          local record = folder + 72 * i
+          dump('failure-slot-' .. m:read_u16(record + 70) .. '.bin',
+               m:read_u32(record), m:read_u32(record + 4))
+      end
+  end
+  local record = m:read_u32(0x34d2)
+  if record > 0 then
+      dump('failure-current.bin', m:read_u32(record), m:read_u32(record + 4))
+  end
   print('FAIL_REGS',cpu.state.SP.value,cpu.state.A6.value,cpu.state.A5.value,cpu.state.D0.value)
   dump('failure-ram.bin',0,0x80000);machine:exit()
  end
