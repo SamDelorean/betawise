@@ -2,7 +2,14 @@
 -- Optional command-lane normalization is an explicit test-only NOR fixture.
 local machine=manager.machine;local cpu=machine.devices[':maincpu'];local m=cpu.spaces.program;local frame=0
 local stub,stack,input,output,count,request,status=0x20000,0x22000,0x24000,0x25000,0x26000,0x26100,0x26200
-local function save(name,s)local f=assert(io.open(name,'wb'));f:write(s);f:close()end
+-- The host treats file existence as completion, including for empty replies.
+local function save(name, data)
+ local tmp = name .. '.tmp'
+ local f = assert(io.open(tmp, 'wb'))
+ assert(f:write(data))
+ assert(f:close())
+ assert(os.rename(tmp, name))
+end
 local function exists(name)local f=io.open(name,'rb');if f then f:close();return true end;return false end
 local function snapshot(name)local t={};for a=0,0x7ffff do t[#t+1]=string.char(m:read_u8(a))end;save(name..'.ram',table.concat(t))end
 local function state()

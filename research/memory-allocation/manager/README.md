@@ -1,5 +1,7 @@
 # Native Manager transaction with a private RAM reservation
 
+Follow-up: [retained file bindings during installation and replacement](bindings.md).
+
 Checked 2026-11-23 against original Neo System 3.15. Archived firmware source is
 excluded. All flash, RAM and applets are disposable fixtures; no physical USB
 device or saved user session is accessed.
@@ -366,3 +368,22 @@ transaction claim to AS3000/Neo 3.01 or physical hardware.
 Historical raw Manager traces/captures are regenerated, not archived. Run the
 matching verifier with the new output directory; its prior default evidence
 directory is no longer a repository input. See ../results-summary.json.
+
+### File Manager transfer
+
+Build the Neo applet and run these commands from the BetaWise root with
+the same private fixtures and neotools dependencies as the main test.
+
+```sh
+make -C applets/FileManager neo
+python3 research/memory-allocation/manager/run.py /tmp/manager-transfer --file-manager
+python3 research/flash-b3/check-downward-manager.py
+```
+
+Choose a fresh output directory. The first test installs the actual Neo
+image through neotools and the native 3.15 packet handler. It checks the
+registered ID and compares every downloaded byte, including the 208 erased
+bytes and recovery worker. The second checks the block transfer call sites
+in the two local Windows executables by disassembly. Neither test runs
+Windows Manager or exercises physical USB. The native test passed with the
+79,976-byte Neo image. Remove the temporary session after reviewing it.

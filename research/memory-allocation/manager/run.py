@@ -23,9 +23,13 @@ parser.add_argument('output', type=Path)
 parser.add_argument('--normalize-command-lanes', action='store_true')
 parser.add_argument('--repair-on-init', action='store_true',
                     help='Test first applet repairing the floor after the native RAM clear')
+parser.add_argument('--file-manager', action='store_true',
+                    help='Install and read back the current Neo File Manager instead of HeapProbe3')
 parser.add_argument('--ram-loader-only', action='store_true',
                     help='Exercise the private RAM-image entry instead of flash installation')
 args = parser.parse_args()
+if args.file_manager and (args.ram_loader_only or args.repair_on_init):
+    parser.error('--file-manager requires the ordinary flash fixture')
 out = args.output.resolve()
 out.mkdir(parents=True, exist_ok=False)
 sys.path.insert(0, str(ROOT / 'neotools'))
@@ -113,6 +117,10 @@ def applet(index):
     return bytes(blob)
 
 applets = [applet(i) for i in (1, 2, 3)]
+if args.file_manager:
+    applets[2] = (HERE.parents[2] / 'applets/FileManager/build/neo/FileManager-Neo.OS3KApp').read_bytes()
+    assert len(applets[2]) == int.from_bytes(applets[2][4:8], 'big')
+    assert applets[2][256:464] == b'\xff' * 208
 if args.ram_loader_only:
     assembly = '''.text
     .globl entry
@@ -212,7 +220,7 @@ class PacketTransport:
 manifest = dict(scope='Neo 3.15 original Manager packet transaction; no USB controller acceptance',
     ram_applet_id=0xFF43, normalize_command_lanes=args.normalize_command_lanes, system_sha256=sha(system),
     repair_on_init=args.repair_on_init,
-    ram_loader_only=args.ram_loader_only,
+    ram_loader_only=args.ram_loader_only, file_manager=args.file_manager,
     smallrom_sha256=sha(small), initial_flash_sha256=sha(flash),
     applet_sha256=[sha(blob) for blob in applets], inputs=[])
 for path in [HERE / 'run.py', HERE / 'probe.lua', ROOT / 'mame/mame',
@@ -222,10 +230,10 @@ for path in [HERE / 'run.py', HERE / 'probe.lua', ROOT / 'mame/mame',
     manifest['inputs'].append(dict(path=str(path.relative_to(ROOT)), sha256=sha(path.read_bytes())))
 (out / 'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
 log = (out / 'mame.log').open('w')
-proc = subprocess.Popen([str(ROOT / 'mame/mame'), 'asneo', '-rompath', str(out / 'roms'),
+proc = subprocess.Popen([str(ROOT / 'mame/mame'), 'asneo', '-noreadconfig', '-rompath', str(out / 'roms'),
     '-nvram_directory', str(out / 'nvram'), '-cfg_directory', str(out / 'cfg'),
     '-video', 'none', '-sound', 'none', '-nothrottle', '-autoboot_delay', '0',
-    '-autoboot_script', str(out / 'probe.lua'), '-seconds_to_run', '240'],
+    '-autoboot_script', str(out / 'probe.lua'), '-seconds_to_run', '3600' if args.file_manager else '240'],
     cwd=out, env={**os.environ, 'SDL_VIDEODRIVER':'dummy'}, stdout=log, stderr=subprocess.STDOUT)
 dev = None
 checks = []
@@ -281,6 +289,17 @@ try:
     dev.label = 'install'
     install_applet(dev, applets[2])
     finalized = json.loads(dev.rpc('S', b'install-finalized'))
+    if args.file_manager:
+        ident = int.from_bytes(applets[2][20:22], 'big')
+        check('native finalizer registers File Manager', finalized['applets'][-1]['id'] == ident)
+        check('File Manager including Dwn4 worker and descriptor space survives transfer',
+              fetch_applet(dev, ident) == applets[2])
+        dev.rpc('Q')
+        proc.wait(timeout=10)
+        check('native test exited successfully', proc.returncode == 0)
+        (out / 'results.json').write_text(json.dumps(dict(result='PASS', checks=checks,
+            scope=manifest['scope']), indent=2)+'\n')
+        raise SystemExit(0)
     check('native finalizer adjusts floor and invalidates initialization',
           finalized['floor'] == 0x7ac00 and finalized['marker'] == 0)
     dev.dialogue_start()
