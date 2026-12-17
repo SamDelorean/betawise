@@ -15,7 +15,8 @@
  * the trap #8 handler; on any other machine they call nothing and return
  * #DANA_E_NOT_DANA. Applets should use only the wrappers.
  *
- * Interface versions: 1 = SD read, 2 adds SD write, 3 adds display.
+ * Interface versions: 1 = SD read, 2 adds SD write, 3 adds display, 4 adds
+ * the touch screen, the Dana settings stored in flash and the clock.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -34,6 +35,13 @@
 #define DANA_E_FULL         (-7)
 /** @brief Another file is already open for writing. */
 #define DANA_E_BUSY         (-8)
+/** @brief The pen is turned off in the Dana settings, or the Dana has no digitizer (version 4). */
+#define DANA_E_NO_PEN       (-9)
+/** @brief DanaClockGet(): the clock was not set since the last cold start (version 4). */
+#define DANA_E_NO_TIME      (-1)
+
+/** @brief DanaSettings_t::flags: the pen is off (no digitizer, or the user turned it off). */
+#define DANA_SET_PEN_OFF    0x0001
 
 /** @brief FAT directory attribute in DanaFileInfo_t::attr. */
 #define DANA_ATTR_DIR       0x10
@@ -46,6 +54,40 @@ typedef struct _DanaFileInfo_t {
     uint8_t attr; /**< FAT attributes (#DANA_ATTR_DIR for folders). */
     uint8_t reserved[3];
 } DanaFileInfo_t;
+
+/** @brief One pen sample (6 bytes, version 4). */
+typedef struct _DanaTouch_t {
+    int16_t x; /**< Pixels 0..559 (DanaTouchRead) or raw digitizer units (DanaTouchReadRaw). */
+    int16_t y; /**< Pixels 0..159, or raw digitizer units. */
+    uint8_t down; /**< 1 while the pen touches the screen. */
+    uint8_t calibrated; /**< 1 if a stored calibration is used; 0 = provisional mapping. */
+} DanaTouch_t;
+
+/** @brief Dana settings stored in flash (20 bytes, version 4).
+ *
+ * The calibration maps a raw sample to pixels with two reference points per
+ * axis, in either direction:
+ * x = scr[0] + (raw_x - raw[0]) * (scr[2] - scr[0]) / (raw[2] - raw[0]),
+ * and the same for y with indexes 1 and 3.
+ */
+typedef struct _DanaSettings_t {
+    uint16_t flags; /**< DANA_SET_* bits. */
+    uint8_t calibrated; /**< 1 if raw[] and scr[] hold a calibration. */
+    uint8_t reserved; /**< Write zero. */
+    int16_t raw[4]; /**< Raw samples of two points: X0, Y0, X1, Y1. */
+    int16_t scr[4]; /**< Their pixels: X0, Y0, X1, Y1. */
+} DanaSettings_t;
+
+/** @brief Date and time (8 bytes, version 4). Years 2000 to 2099. */
+typedef struct _DanaDateTime_t {
+    uint16_t year; /**< 2000..2099. */
+    uint8_t month; /**< 1..12. */
+    uint8_t day; /**< 1..31. */
+    uint8_t hour; /**< 0..23. */
+    uint8_t minute; /**< 0..59. */
+    uint8_t second; /**< 0..59. */
+    uint8_t weekday; /**< 0 = Sunday; set by DanaClockGet(), ignored by DanaClockSet(). */
+} DanaDateTime_t;
 
 /* Raw services: the bare trap. Undefined behavior when DanaIsPresent() is false. */
 int32_t _Dana_ApiVersion(void);
@@ -61,6 +103,12 @@ int32_t _Dana_SdClose(int32_t handle);
 int32_t _Dana_LcdSize(void);
 int32_t _Dana_LcdScroll(int32_t rows);
 int32_t _Dana_LcdInvert(uint32_t on);
+int32_t _Dana_TouchRead(DanaTouch_t* touch);
+int32_t _Dana_ClockGet(DanaDateTime_t* time);
+int32_t _Dana_ClockSet(const DanaDateTime_t* time);
+int32_t _Dana_TouchReadRaw(DanaTouch_t* touch);
+int32_t _Dana_SettingsGet(DanaSettings_t* settings);
+int32_t _Dana_SettingsSet(const DanaSettings_t* settings);
 
 /** @brief Report whether this is OS3K Dana.
  *
@@ -140,5 +188,46 @@ int32_t DanaLcdScroll(int16_t rows);
 
 /** @brief Show the screen inverted or normal without changing it (version 3). */
 int32_t DanaLcdInvert(bool on);
+
+/** @brief Read the pen in pixels (version 4).
+ *
+ * OS3K Dana sends no pen messages: poll this between key checks. Applets on
+ * the Dana must stay usable with the keyboard alone (pen off, no digitizer).
+ * @return 1 with the pen down, 0 with the pen up, #DANA_E_NO_PEN if the pen
+ *         is off, or another negative error.
+ */
+int32_t DanaTouchRead(DanaTouch_t* touch);
+
+/** @brief Read the digitizer without calibration (version 4).
+ *
+ * Works even with the pen turned off; meant for calibration tools.
+ * @return 1 with the pen down, 0 with the pen up, or a negative error.
+ */
+int32_t DanaTouchReadRaw(DanaTouch_t* touch);
+
+/** @brief Get the Dana settings in use (version 4). Defaults: pen on, not calibrated. */
+int32_t DanaSettingsGet(DanaSettings_t* settings);
+
+/** @brief Store the Dana settings (version 4).
+ *
+ * The installed OS3K Dana keeps them in flash, safe from power loss; under
+ * DanaRun they last until the next reset.
+ * @return 0 when stored in flash, 1 when kept only in RAM, or a negative error
+ *         (#DANA_E_ARG for a calibration with equal reference samples).
+ */
+int32_t DanaSettingsSet(const DanaSettings_t* settings);
+
+/** @brief Get the date and time (version 4).
+ * @return 0, or #DANA_E_NO_TIME if it was not set since the last cold start.
+ */
+int32_t DanaClockGet(DanaDateTime_t* time);
+
+/** @brief Set the date and time (version 4).
+ *
+ * Does not change the System 3 uptime counter (the VZ RTC), so timers and
+ * automatic power off keep working. Survives sleep and a warm restart.
+ * @return 0, or #DANA_E_ARG for an invalid date or time.
+ */
+int32_t DanaClockSet(const DanaDateTime_t* time);
 
 #endif

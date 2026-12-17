@@ -38,6 +38,7 @@ its original header IDs/hashes; rebuild a fixture to obtain its private ID.
 | `0xFF61` | Fizmo experimental applet | [source](Fizmo/applet.c) |
 | `0xFF70` | OS3K Dana SD services probe | [source](../tests/dana/DanaSdProbe/DanaSdProbe.c) |
 | `0xFF71` | OS3K Dana terminal probe | [source](../tests/dana/DanaTerminalProbe/DanaTerminalProbe.c) |
+| `0xFF72` | OS3K Dana touch screen and clock probe | [source](../tests/dana/DanaTouchProbe/DanaTouchProbe.c) |
 
 The Beamer hook's built header is FF14. Its optional compatibility test changes
 only the disposable copy to the original Beamer ID A006, because AlphaWord's

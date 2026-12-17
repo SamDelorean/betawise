@@ -25,6 +25,12 @@ DEFINE_DANACALL(9, _Dana_SdClose);
 DEFINE_DANACALL(10, _Dana_LcdSize);
 DEFINE_DANACALL(11, _Dana_LcdScroll);
 DEFINE_DANACALL(12, _Dana_LcdInvert);
+DEFINE_DANACALL(13, _Dana_TouchRead);
+DEFINE_DANACALL(14, _Dana_ClockGet);
+DEFINE_DANACALL(15, _Dana_ClockSet);
+DEFINE_DANACALL(16, _Dana_TouchReadRaw);
+DEFINE_DANACALL(17, _Dana_SettingsGet);
+DEFINE_DANACALL(18, _Dana_SettingsSet);
 
 #define DANA_TRAP_VECTOR    ((const uint32_t* const*)0xA0)  /* trap #8 */
 #define DANA_SIGNATURE      0x44414E41UL                     /* 'DANA' */
@@ -108,4 +114,47 @@ int32_t DanaLcdScroll(int16_t rows) {
 
 int32_t DanaLcdInvert(bool on) {
     return DanaInterfaceVersion() >= 3 ? _Dana_LcdInvert(on ? 1 : 0) : DANA_E_NOT_DANA;
+}
+
+/* Version 4: touch screen, Dana settings and clock. */
+int32_t DanaTouchRead(DanaTouch_t* touch) {
+    if(DanaInterfaceVersion() < 4) {
+        return DANA_E_NOT_DANA;
+    }
+    return touch ? _Dana_TouchRead(touch) : DANA_E_ARG;
+}
+
+int32_t DanaTouchReadRaw(DanaTouch_t* touch) {
+    if(DanaInterfaceVersion() < 4) {
+        return DANA_E_NOT_DANA;
+    }
+    return touch ? _Dana_TouchReadRaw(touch) : DANA_E_ARG;
+}
+
+int32_t DanaSettingsGet(DanaSettings_t* settings) {
+    if(DanaInterfaceVersion() < 4) {
+        return DANA_E_NOT_DANA;
+    }
+    return settings ? _Dana_SettingsGet(settings) : DANA_E_ARG;
+}
+
+int32_t DanaSettingsSet(const DanaSettings_t* settings) {
+    if(DanaInterfaceVersion() < 4) {
+        return DANA_E_NOT_DANA;
+    }
+    return settings ? _Dana_SettingsSet(settings) : DANA_E_ARG;
+}
+
+int32_t DanaClockGet(DanaDateTime_t* time) {
+    if(DanaInterfaceVersion() < 4) {
+        return DANA_E_NOT_DANA;
+    }
+    return time ? _Dana_ClockGet(time) : DANA_E_ARG;
+}
+
+int32_t DanaClockSet(const DanaDateTime_t* time) {
+    if(DanaInterfaceVersion() < 4) {
+        return DANA_E_NOT_DANA;
+    }
+    return time ? _Dana_ClockSet(time) : DANA_E_ARG;
 }
