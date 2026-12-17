@@ -225,7 +225,7 @@ normal bundle independently of the build list.
 
 Emulator checks require private ROMs and the sibling `mame/mame` executable;
 missing inputs fail validation. MAME is a separate development dependency,
-not a submodule. Build both models from `betawise/mame` branch `feature/usb`:
+not a submodule. Build both models from `betawise/mame` branch `alphasmart`:
 
 ```sh
 make -C ../mame -j2 SUBTARGET=mame \

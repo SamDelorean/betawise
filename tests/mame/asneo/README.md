@@ -1,7 +1,7 @@
 # AlphaSmart NEO tests in MAME
 
 Use the `asneo` driver in the sibling `betawise/mame` checkout on
-`feature/usb`. Both Neo and AS3000 use its `mame` executable; no separate
+`alphasmart`. Both Neo and AS3000 use its `mame` executable; no separate
 overlay checkout or source-copy step is needed. The procedures use original
 firmware and disposable virtual flash.
 
