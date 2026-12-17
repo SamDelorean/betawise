@@ -122,12 +122,41 @@ current length and a retained witness file, in bytes from RAM top.
 
 | Operation | AS3000 | Neo |
 | --- | ---: | ---: |
-| Backup through the native test entry | 5,512 | 5,520 |
+| Backup through the native test entry | 5,552 | 5,520 |
 | Restore or replace through that entry | 3,044 | 3,044 |
 | Gzip text restore via `tests/archive/check-gzip.py` | 2,156 | 2,156 |
 | Backup through the production modal | 5,616 | 5,632 |
-| Browse, replace and delete through the production modal | 3,400 | 4,692 |
+| Browse, replace and delete through the production modal | 3,392 | 4,692 |
 
 The smallest observed margin was 4,608 bytes out of 10,240. UI tests enter
 the production dialogs from the acceptance applet. The values include
 its calling frame, firmware calls and the emulator's active interrupts.
+
+## File Manager size audit
+
+The following sizes count the complete OS3KApp in bytes. To reproduce the
+compiler comparisons, start with 1324bc1 in a disposable copy. Append
+`CFLAGS += -fno-inline-functions-called-once` or `CFLAGS += -fno-inline`
+inside the platform branch after including Makefile.common. Rebuild both
+targets with the pinned compiler. Keep the worker and SDK builds unchanged.
+Compare `wc -c build/*/*.OS3KApp` in the applet directory. Use
+`-fopt-info-inline-optimized` to inspect call sites and a linker map to
+check which input sections survived garbage collection.
+
+| Change from 1324bc1 | AS3000 | Neo |
+| --- | ---: | ---: |
+| Baseline at -Os | 78,862 | 80,998 |
+| Omit Flash.o and FlashWorker.o | 78,862 | 80,998 |
+| Disable inlining functions called once | 79,246 | 81,518 |
+| Disable ordinary inlining | 80,324 | 83,160 |
+| Inline volatile byte reads | 78,026 | 80,162 |
+| Also remove unused USB counters | 78,036 | 80,144 |
+
+Only the applicable recovery gate and slot template survive in each image.
+The legacy flash driver, test-only record accessors and the AS3000 build's
+Neo backend already disappear during linking. Per-file changes varied by
+model. For example, disabling ordinary inlining in Usb.c saved 470 bytes
+on AS3000 and cost 12 on Neo. Keep the ordinary optimizer settings. The
+shared byte reader preserves volatile byte accesses at odd addresses and
+eliminates repeated function calls. The USB tests use named symbols for
+reset and I2C status, independent of the removed statistics layout.
