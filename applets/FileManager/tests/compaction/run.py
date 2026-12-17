@@ -21,7 +21,7 @@ import run as archive
 fixture = archive.fixture
 
 
-def Execute(folder, c, stage, cutName="", resuming=False, limit=False):
+def Execute(folder, c, stage, cutName="", resuming=False, limit=False, committed=False):
     neo = c["driver"] != "asma3k"
     ramEnd = 0x80000 if neo else 0x40000
     constants = dict(
@@ -41,6 +41,7 @@ def Execute(folder, c, stage, cutName="", resuming=False, limit=False):
         sector=0x480000 if neo else 0x420000,
         reserve=ramEnd - 0x2800,
         ramEnd=ramEnd,
+        nativeEnd=0x5F0000 if c["driver"] == "asneo1" else 0x800000,
         flashEnd=0x400000 + c["size"],
         scratch=c["scratch"],
         unit=0x10000 if neo else 0x20000,
@@ -51,6 +52,7 @@ def Execute(folder, c, stage, cutName="", resuming=False, limit=False):
         stage=stage,
         cutName=cutName,
         resuming=resuming,
+        committed=committed,
         limit=limit,
     )
     lua = (APP / "tests/flash-engine/NativeBoot.lua").read_text()
@@ -140,6 +142,7 @@ def Main():
             if args.all_cuts:
                 cases += [
                     "descriptor",
+                    "retry",
                     "commit",
                     "scratch-data",
                     "target-erase",
@@ -150,9 +153,23 @@ def Main():
                     continue
                 shutil.rmtree(folder / "nvram")
                 shutil.copytree(snapshot, folder / "nvram")
+                if case == "retry":
+                    # Cut the original publication and interrupt the next
+                    # attempt farther into the same uncommitted descriptor.
+                    Execute(folder, c, False, "descriptor")
                 if case != "complete":
                     Execute(folder, c, False, case)
-                Execute(folder, c, False, resuming=case != "complete")
+                if case in ("descriptor", "retry"):
+                    site = begin + 512 + 256
+                    partial = nor.read_bytes()
+                    assert partial[site:site + 4] == b"Dwn4"
+                    assert partial[site + 78:site + 80] == b"\xff\xff"
+                    assert partial[:site] == baseline[:site]
+                    assert partial[site + 78:] == baseline[site + 78:]
+                Execute(
+                    folder, c, False, resuming=case != "complete",
+                    committed=case in ("scratch-data", "target-erase", "target-data"),
+                )
                 after = nor.read_bytes()
                 expected = bytearray(baseline)
                 unit = 0x10000 if model != "as3000" else 0x20000

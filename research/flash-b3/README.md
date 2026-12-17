@@ -160,3 +160,44 @@ three original ROMs. The [cached chip reader](chip-info/README.md) supplies an
 eight-byte Neo13 DebugTool routine that reads existing RAM identification data,
 with a source build and disposable CPU test. Neither follow-up invokes a native
 flash-writing service or qualifies a production backend.
+
+## Dwn4 recovery and platform selection
+
+The [acceptance suite](../../applets/FileManager/tests/recovery/README.md)
+exercises downward compaction in applet order with one scratch sector.
+File Manager can move with the other applets. Its 208 erased bytes at
+offset 256 contain a complete 128-aligned 80-byte descriptor even at
+the worst alignment. The worker begins at 464. Publication writes and
+verifies the first 78 bytes before committing one bus unit. An incomplete
+compatible prefix can be retried. The applet refuses incompatible bits.
+
+A fixed first applet would require a separate placement transaction.
+The earlier 22-byte scheme relied on header padding and tied the loader
+to a worker build. Dwn4 instead records the worker pieces and CRCs, so
+SmallROM can reconstruct the worker from original, packed or scratch
+locations. The RAM worker checks candidate layouts before resuming.
+The first 34 bytes on AS3000 or 58 bytes on Neo save registers and select
+one of three or five slots respectively, including the initial version.
+The loader uses PC-relative references. It verifies the installed bounds
+before scanning. The installation and recovery tests distinguish a torn
+initial vendor hook from an interrupted compaction.
+
+See [Neo boot selection](../../applets/FileManager/tests/installer/README.md)
+for both 2 MiB pairings. The older bounds experiment incorrectly combined
+the newer SmallROM with the legacy RAM limit. Production discovery rejects
+that ambiguous input. No ROM version table is needed.
+
+For additional private checks, run these from the BetaWise root.
+
+```sh
+python3 applets/FileManager/tests/installer/check-discovery.py --all-roms
+python3 research/flash-b3/check-sc-compat.py
+```
+
+The SC 3.8 package repeats the final kilobyte at 5FFC00. Its first 1,012
+bytes match the copy at 44FC00. The supplied SmallROM references the
+external identity, validator, warm entry and version reply. Moving just
+the warm entry fails validation without the trailer. A QEMU test checks
+this and a redirected validator against an inaccessible trailer. The
+production code leaves the segment alone. The 4 MiB discovery fixture
+rejects the external hook inside its applet interval.

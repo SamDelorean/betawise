@@ -120,6 +120,9 @@ local tap = mem:install_write_tap(
         if cutName == "descriptor" then
             address = image + 32
         end
+        if cutName == "retry" then
+            address = image + 64
+        end
         if cutName == "commit" then
             address = image + 78
             value = neo and 0 or nil
@@ -186,8 +189,16 @@ emu.register_frame_done(function()
             and cpu.state.PC.value == idle
             and cpu.state.SR.value & 0x700 == 0
         then
+            if neo then
+                assert(mem:read_u32(0xe8e) == nativeEnd, "unexpected native applet limit")
+            end
             SupplyBattery()
             started = true
+            -- A committed move must finish during boot. Starting a new
+            -- compaction here would hide a failed SmallROM recovery.
+            if committed then
+                assert(mem:read_u32(directory + 4) == poolBegin, "boot did not complete recovery")
+            end
             if resuming and mem:read_u32(directory + 4) == poolBegin then
                 Request(0xf5, 0)
                 phase = "verify"

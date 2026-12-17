@@ -27,3 +27,16 @@ suite compares the complete NOR including bytes outside the applet chain.
 Command-boundary cuts model emulator behavior. They do not certify analog
 brownout behavior, the battery threshold, interrupted physical erases or
 automatic recovery from a torn initial vendor hook.
+
+The regular firmware-free checks also build the family-specific images,
+check the selected gate and slot symbols, compare loader bytes at three
+link addresses, test CRC continuation and guard the end of each QEMU
+scan range. The worker cut test now runs in this suite. The private
+emulator suite includes the installer service-key and Neo boot tests.
+
+Use `python3 applets/FileManager/tests/compaction/run.py --all-cuts --case retry`
+to interrupt descriptor publication twice before commitment. Add
+`--model neo1` for the 2 MiB Neo. The test checks that the descriptor
+remains unpublished, verifies no collateral flash changes and completes
+the move on the next attempt. It exercises compatible prefixes of the
+same plan. It cannot establish recovery from arbitrary bit corruption.
