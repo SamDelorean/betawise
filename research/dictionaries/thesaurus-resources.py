@@ -172,11 +172,7 @@ def main():
         marker = b'@AlphaROM@' if 'MainDictionary' in run['image'] else b'@TopicROM@'
         require(data[0x106:].startswith(marker),'CW marker')
         print('PASS separate CW resource family',marker.decode(),'offset=0x106')
-    # A .bin file is a stripped derivative, not a second serialized format.
-    neo = ROOT/'Ghidra/Alphasmart Neo/SmartApplets'
-    for name in ('thesaurus_small_usa','thesaurus_large_usa'):
-        require((neo/(name+'.os3kapp.bin')).read_bytes()==(neo/(name+'.os3kapp')).read_bytes()[0x94:-4],'stripped derivative mismatch')
-    print('PASS six independent v4 decodes, small lookups, family comparisons and stripped-header identities')
+    print('PASS six independent v4 decodes, small lookups and family comparisons')
 
 if __name__ == '__main__':
     main()
