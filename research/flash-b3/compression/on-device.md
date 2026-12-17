@@ -1,7 +1,7 @@
 # Stack-only on-device archive compression
 
-FileManager uses canonical Huffman only when it shrinks the complete
-record. The benchmarks below compare alternatives independently of the
+File Manager stores contiguous raw or DEFLATE payloads and accepts gzip
+imports. The historical codec comparisons below precede the current
 [archive implementation](../archive-record-v0.md).
 
 ## Result and scope
@@ -363,3 +363,50 @@ retained. No exhaustive fuzz/production decoder qualification, real flash sink,
 physical hardware timing or production codec selection is claimed.
 The required full precommit sequence was not run because this changes isolated
 research only and makes no commit.
+
+## File Manager codec selection
+
+The native encoder uses a 1 KiB LZ77 history and dynamic Huffman codes.
+It falls back to raw data when compression does not reduce record size.
+Five 32 KiB prose samples occupied 93,512 bytes with the original packed
+Huffman format, 93,612 with contiguous Huffman, 93,508 with literal-only
+DEFLATE and 87,486 with LZ77. These historical totals include envelopes,
+alignment and footers. Saving 20 bytes per record did not justify splitting
+the payload across the header and body.
+
+One decoder handles native DEFLATE and desktop gzip. Native verification
+can use a 1 KiB history ring without allocating the expanded file. Gzip
+imports may need the full 32 KiB window. Restore reads history from the
+destination file. Stored-byte CRC verification is possible before restore,
+while decoded gzip CRC and length checks require expansion.
+
+The prototype with separate native and gzip readers occupied 77,560 bytes
+on AS3000 and 79,662 on Neo. Sharing the reader reduced those figures to
+75,432 and 77,562. These pre-USB builds measured the codec decision only.
+See the [current image and stack audit](../archive-record-v0.md) for whole
+applet measurements.
+
+### Prefix table tradeoff
+
+Mean MAME seconds to decode five 32 KiB desktop gzip level 6 excerpts,
+including CRC and length checks. Peak stack is for the isolated decoder
+probe. The 6+6 tables fit in the existing scratch union. Increasing both
+tables from 64 to 256 entries saved about 1.6% and cost 708 bytes
+of additional stack.
+
+| Literal and distance bits | Table bytes | AS3000 s | Neo s | Peak stack B |
+| --- | ---: | ---: | ---: | ---: |
+| No table | 0 | 2.016 | 0.973 | 1,304 |
+| 5+5 | 128 | 1.736 | 0.838 | 1,300 |
+| 6+6 | 256 | 1.612 | 0.778 | 1,300 |
+| 7+7 | 512 | 1.607 | 0.775 | 1,496 |
+| 8+8 | 1,024 | 1.586 | 0.765 | 2,008 |
+
+The historical source-rewriting probes targeted the retired packed format.
+Run the [archive tests](../../../applets/FileManager/tests/archive/check.py)
+against current sources. For independent host experiments in this directory,
+run `python3 ZipProbe.py` to verify ZIP reuse of raw and DEFLATE payloads
+and `python3 compare-members.py CORPUS_DIR` with the five pinned books to
+verify concatenated and individually indexed gzip members. At 32 KiB per
+member the separate offset index and members cost 11.28% over whole books.
+Neither experiment changes the USB format.
