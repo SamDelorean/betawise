@@ -99,6 +99,9 @@ local tap = mem:install_write_tap(0x400000, flashEnd - 1, "install-cuts", functi
     if cutName == "descriptor" then
         address = image + 32
     end
+    if cutName == "recycle" then
+        address = image + 74
+    end
     if cutName == "commit" then
         address = image + 78
         value = neo and 0 or nil
@@ -170,6 +173,9 @@ emu.register_frame_done(function()
             elseif phaseName == "upload" then
                 Request(0xfb, newSize)
                 phase = "begin"
+            elseif phaseName == "recycle" or phaseName == "compact" then
+                Request(0xf4, 2)
+                phase = "reclaim"
             elseif phaseName == "abandoned" then
                 Request(0xf8, normalized and 1 or 0)
                 phase = "abandoned"
@@ -177,6 +183,14 @@ emu.register_frame_done(function()
                 assert(mem:read_u32(poolBegin + 256) == 0xffffffff, "descriptor not retired")
                 Request(0xfe, 0)
                 phase = "verify"
+            end
+        elseif phase == "reclaim" then
+            assert(not Returned(), "reclamation did not restart")
+            if mem:read_u32(poolBegin + 256) == 0xffffffff
+                and mem:read_u16(initMarker) == 0x2675
+                and cpu.state.PC.value == idle
+                and cpu.state.SR.value & 0x700 == 0 then
+                Pass()
             end
         elseif phase == "setup" and Returned() then
             Pass()

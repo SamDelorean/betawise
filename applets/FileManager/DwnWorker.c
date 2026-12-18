@@ -185,7 +185,13 @@ static int final(Work* w, D l, D h, int saved) {
         h = s->n;
     }
     add(s, 0, l);
-    add(s, saved ? s->u : l, h - l);
+    if(saved && w->r.sample == DWN_RECYCLE) {
+        span(&s->crc, (const U*)w->r.sites, 0, 4);
+        s->filled += 4;
+        add(s, s->u + 4, h - l - 4);
+    } else {
+        add(s, saved ? s->u : l, h - l);
+    }
     add(s, h, s->n - h);
     return s->crc.crc == s->want;
 }
@@ -266,9 +272,13 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
     }
     if(!final(w, l, h, 0) || (!clean && !same(w, b))) {
         if(same(w, u + b - l) && final(w, l, h, 1)) {
-            if(restore(w, l, 1)) {
+            if(restore(w, l, 1) ||
+               (r->sample == DWN_RECYCLE && writeFlash(w, l, r->sites, 4))) {
                 return 1;
             }
+        } else if(r->sample == DWN_RECYCLE) {
+            /* Never interpret a damaged retirement copy as activation. */
+            return 1;
         } else if(r->sample & DWN_INSTALL) {
             if(activate(w)) {
                 return 1;

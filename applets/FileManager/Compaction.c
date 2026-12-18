@@ -6,6 +6,58 @@ static uint32_t Staged(const BootstrapWorkspace* w, uint32_t u, uint32_t x) {
     return u + (x < w->first ? x : (x - w->first) & (w->unit - 1));
 }
 
+static void LocateWorker(DwnRecord* r, const BootstrapWorkspace* w, uint32_t base, uint32_t u,
+                         uint32_t original, uint32_t worker) {
+    for(unsigned i = 0; i < 2; i++) {
+        r->sites[i + 2] = Staged(w, u, r->sites[i]);
+    }
+    for(unsigned i = 0, j = 0; i < 2 && j < worker; i++) {
+        DwnPart* part = &r->part[i];
+        uint32_t x = r->q + 464 + j, y = Staged(w, u, x);
+        uint32_t room = (x < w->first ? w->first : w->unit) - (y - u);
+        part->length = worker - j < room ? worker - j : room;
+        part->source[0] = original + 464 + j;
+        part->source[1] = x;
+        part->source[2] = y;
+        part->crc = BootstrapCRC((const void*)(uintptr_t)(base + part->source[0]), part->length);
+        j += part->length;
+    }
+}
+
+/* Use the retirement path alone. Bind the unchanged image through a
+ * sector boundary so the worker has no obsolete tail or RAM work. Split
+ * its code at the original boundary, even if the planned move crossed
+ * a different one. The scratch record replaces the torn bytes in situ. */
+static void PrepareRecycle(Compaction* plan, uint32_t original, uint32_t worker) {
+    ArchiveService* service = plan->service;
+    const BootstrapWorkspace* w = &service->workspace;
+    uint32_t base = service->store.layout.begin, u = w->scratch - base;
+    DwnRecord* r = &plan->record;
+    uint32_t site = r->sites[0];
+    uint32_t low = site - (r->sites[2] - u);
+    uint32_t end = low ? low + w->unit : w->first;
+    if(end < original + 464) {
+        end += w->unit;
+    }
+    r->q = original;
+    r->n = end;
+    r->oldEnd = end | DWN_KEEP_RAM;
+    r->sample = DWN_RECYCLE;
+    r->sites[1] = site;
+    r->part[1] = (DwnPart){0};
+    LocateWorker(r, w, base, u, original, worker);
+    /* Leave the scanner gate blank until commit, even at a full tail.
+     * When the record is at offset zero it replaces the gate itself. */
+    r->sites[0] = site == low ? UINT32_MAX : *(const uint32_t*)(uintptr_t)(base + low);
+    uint32_t crc = ~0u;
+    for(uint32_t i = 0; i < end; i++) {
+        uint8_t value = i - site < sizeof *r ? 255 : UsbFilesMemoryByte(base + i);
+        crc = ArchiveCRCByte(crc, value);
+    }
+    r->crc = ~crc;
+    r->checksum = BootstrapCRC(r, 74);
+}
+
 /* Every active directory slot must still name the same executable at
  * the same address. A missing, extra or duplicate mapping requires INIT. */
 static bool MarkUnmoved(const FirmwareLayout* f, const AppletWalkEntry* e, uint32_t* slots) {
@@ -111,29 +163,13 @@ static int32_t Prepare(Compaction* plan, ArchiveService* s, uint32_t destination
     plan->oldTail = walk.cursor;
     plan->newTail = base + r->n;
     plan->changed = destination || plan->newTail != walk.cursor || store->dirty;
-    if(!plan->changed) {
-        return COMPACTION_NOTHING;
-    }
     r->magic = DWN_MAGIC;
     r->crc = ~crc;
     r->sample = destination ? DWN_INSTALL : (~sample & 32767);
     const BootstrapWorkspace* w = &s->workspace;
     r->sites[0] = (original + 383) & ~127u;
     r->sites[1] = (r->q + 383) & ~127u;
-    for(unsigned i = 0; i < 2; i++) {
-        r->sites[i + 2] = Staged(w, u, r->sites[i]);
-    }
-    for(unsigned i = 0, j = 0; i < 2 && j < worker; i++) {
-        DwnPart* part = &r->part[i];
-        uint32_t x = r->q + 464 + j, y = Staged(w, u, x);
-        uint32_t room = (x < w->first ? w->first : w->unit) - (y - u);
-        part->length = worker - j < room ? worker - j : room;
-        part->source[0] = original + 464 + j;
-        part->source[1] = x;
-        part->source[2] = y;
-        part->crc = BootstrapCRC((const void*)(uintptr_t)(base + part->source[0]), part->length);
-        j += part->length;
-    }
+    LocateWorker(r, w, base, u, original, worker);
     /* The first worker source already gives the original FM offset. Bind
      * the old chain end instead of inferring ownership from the last non-FF
      * byte (some 4 MiB Neos retain a disconnected vendor segment). */
@@ -165,20 +201,73 @@ static int32_t Prepare(Compaction* plan, ArchiveService* s, uint32_t destination
     }
     r->checksum = BootstrapCRC(r, 74);
     r->commit = s->identity.device.width == 1 ? 255 : 0;
-    /* A torn, unpublished descriptor can be completed only if compatible.
-     * Nothing else in the reserved window may contain application bytes. */
+    /* Reuse compatible prefixes directly. Never recycle a committed
+     * record or non-reserved data. Activation must not silently turn
+     * into repair after accepting an upload. */
+    bool residue = false, compatible = true;
     for(uint32_t i = original + 256; i < original + 464; i++) {
         uint32_t k = i - r->sites[0];
-        uint8_t v = k < 78 ? ((uint8_t*)r)[k] : 255;
-        if((UsbFilesMemoryByte(base + i) & v) != v) {
+        uint8_t value = UsbFilesMemoryByte(base + i);
+        if(value == 255) {
+            continue;
+        }
+        if(k >= sizeof *r) {
             return COMPACTION_CHANGED;
         }
+        residue = true;
+        if(k >= 78 || (value & ((uint8_t*)r)[k]) != ((uint8_t*)r)[k]) {
+            compatible = false;
+        }
+    }
+    if(residue && (!compatible || !plan->changed)) {
+        const DwnRecord* prior = (const DwnRecord*)(uintptr_t)(base + r->sites[0]);
+        if(destination || (prior->magic == DWN_MAGIC && prior->commit == r->commit &&
+                           BootstrapCRC(prior, 74) == prior->checksum)) {
+            return COMPACTION_CHANGED;
+        }
+        PrepareRecycle(plan, original, worker);
+    } else if(!plan->changed) {
+        return COMPACTION_NOTHING;
     }
     return 0;
 }
 
 int32_t CompactionPrepare(Compaction* plan, ArchiveService* s) {
     return Prepare(plan, s, 0, 0, 0);
+}
+
+/* Until commit the original sector is authoritative. Copy every byte
+ * except the scanner gate and record through RAM, with verified writes.
+ * Always erase scratch first, even after a blank-looking erase cut. */
+static int32_t StageRecycle(FlashDevice* device, const BootstrapWorkspace* w, const DwnRecord* r) {
+    uint32_t offset = r->sites[3] - (w->scratch - device->ownedBegin);
+    uint32_t source = device->ownedBegin + r->sites[1] - offset;
+    uint32_t size = source == device->ownedBegin ? w->first : w->unit;
+    device->ownedBegin = w->scratch;
+    device->ownedEnd = w->end;
+    FlashCommand erase = {.operation = FLASH_ENGINE_ERASE,
+                          .address = w->scratch,
+                          .length = w->unit,
+                          .polls = 16000000};
+    int32_t status = FlashEngineRun(device, &erase);
+    if(status || erase.completed != w->unit) {
+        return status ? status : FLASH_ENGINE_VERIFY;
+    }
+    uint8_t buffer[256] __attribute__((aligned(2)));
+    for(uint32_t i = 0; i < size;) {
+        uint32_t count = size - i < sizeof buffer ? size - i : sizeof buffer;
+        for(uint32_t j = 0; j < count; j++) {
+            uint32_t x = i + j;
+            buffer[j] = x < 4 || x - offset < sizeof *r ? 255 : UsbFilesMemoryByte(source + x);
+        }
+        uint32_t done;
+        status = FlashEngineProgram(device, w->scratch + i, buffer, count, 16000000, &done);
+        if(status || done != count) {
+            return status ? status : FLASH_ENGINE_VERIFY;
+        }
+        i += count;
+    }
+    return BootstrapPowerCheck();
 }
 
 static int32_t Publish(Compaction* p) {
@@ -188,7 +277,14 @@ static int32_t Publish(Compaction* p) {
     }
     DwnRecord* r = &p->record;
     FlashDevice d = p->service->store.device;
-    uint32_t a = p->service->store.layout.begin + r->sites[0], done;
+    bool recycle = r->sample == DWN_RECYCLE;
+    uint32_t a = p->service->store.layout.begin + r->sites[recycle ? 3 : 0], done;
+    if(recycle) {
+        status = StageRecycle(&d, &p->service->workspace, r);
+        if(status) {
+            return status;
+        }
+    }
     d.ownedBegin = a;
     d.ownedEnd = a + 80;
     status = FlashEngineProgram(&d, a, r, 78, 16000000, &done);

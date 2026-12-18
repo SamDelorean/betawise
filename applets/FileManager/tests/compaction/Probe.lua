@@ -138,7 +138,7 @@ local tap = mem:install_write_tap(
             value = neo and 0 or nil
         end
         if cutName == "scratch-data" then
-            address = scratch + 252
+            address = scratch + (recycle and 8 or 252)
         end
         if cutName == "cleanup" then
             address = scratch
@@ -210,6 +210,13 @@ emu.register_frame_done(function()
             started = true
             -- A committed move must finish during boot. Starting a new
             -- compaction here would hide a failed SmallROM recovery.
+            if recycle and committed then
+                assert(displayed, "scratch retirement did not run at boot")
+                finished = true
+                Save("passed", "retired stale descriptor")
+                machine:exit()
+                return
+            end
             if committed then
                 assert(displayed, "committed transaction did not run at boot")
                 assert(mem:read_u32(directory + 4) == poolBegin, "boot did not complete recovery")
@@ -219,7 +226,7 @@ emu.register_frame_done(function()
                 Request(0xf5, stationary and 1 or 0)
                 phase = "verify"
             else
-                Request(limit and 0xf9 or 0xf4, stage and 0 or (stationary and 2 or 1))
+                Request(limit and 0xf9 or 0xf4, stage and 0 or ((stationary or recycle) and 2 or 1))
                 phase = stage and "stage" or "move"
             end
         elseif phase == "stage" and Return() then

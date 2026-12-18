@@ -13,6 +13,31 @@ CRC-32, worker parts, four legal descriptor locations and a 15-bit sample.
 A separate bit selects applet activation. Verify the first 78 bytes before
 writing the commit unit. A compatible interrupted publication can be retried.
 
+## Interrupted publication
+
+An archive edit or abandoned activation can leave a prefix that needs a
+zero-to-one change. In that case **C** offers a separate repair restart.
+Reject committed records and changes outside the aligned 80-byte slot.
+Recheck the plan and power, erase scratch, then copy the original sector
+through RAM with the slot and first four bytes erased. Check power again
+and publish a retirement-only descriptor in the scratch slot, commit last.
+An interruption before commit leaves the original intact. Confirm scratch
+cleanup and retry, even if a bounded abandoned upload also occupies the tail.
+
+The reserved sample value FFFF selects repair. Both worker fragments use
+the original layout. The first site field saves the sector's first four
+bytes so the scratch copy cannot extend a full native chain. If the slot
+itself starts the sector, its replacement bytes are FF and the scratch
+descriptor starts with Dwn4. The CRC covers the unchanged image through a
+sector boundary including the reservation normalized to FF. Equal output
+and old extents prevent tail cleanup. The worker verifies the substituted
+image before erasing the original, restores the sector and its first four
+bytes, verifies the result and erases scratch. It leaves RAM and the
+unpublished upload alone. A damaged repair copy cannot select activation.
+After restart **C** can publish the new plan normally.
+
+## Committed operations
+
 SmallROM scans only the bound interval. It checks the descriptor CRC, site,
 commit and agreement of copies, then verifies each worker part as it copies
 it to RAM. Split the worker at the destination erase boundary. Each part
@@ -42,10 +67,10 @@ after the last recognizable descriptor disappears can leave dirty scratch.
 The installed bounds reserve that exact sector even if it contains arbitrary
 bytes. File Manager offers a power-checked erase before writes only after
 checking the native chain, installed geometry and absence of committed
-descriptors. The gap must be erased except for segments identified by
-the firmware package itself. Inspection alone never erases it. An external writer
-must treat disconnected data within this reservation as disposable.
-CRC detects accidental errors
-and does not authenticate executable input.
+descriptors. The gap must be erased except for a bounded unpublished
+native body and segments identified by the firmware package. Inspection
+alone never erases it. An external writer must treat disconnected data
+within this reservation as disposable. CRC detects accidental errors and
+does not authenticate executable input.
 
 See [the tests](../../applets/FileManager/tests/recovery/README.md).

@@ -186,6 +186,7 @@ def Main():
                         "upload-data",
                         "upload-footer",
                         "descriptor",
+                        "recycle",
                         "commit",
                         "activate",
                         "scratch-data",
@@ -194,7 +195,7 @@ def Main():
                     ]:
                         if args.cut and cutName not in args.cut:
                             continue
-                        pre = cutName.startswith("upload-") or cutName in ["descriptor", "commit"]
+                        pre = cutName.startswith("upload-") or cutName in ["descriptor", "commit", "recycle"]
                         shutil.rmtree(folder / "nvram")
                         shutil.copytree(staged if pre else committed, folder / "nvram")
                         Execute(
@@ -208,6 +209,30 @@ def Main():
                             0x400000 + cursor,
                         )
                         cutFlash = nor.read_bytes()
+                        if cutName == "recycle":
+                            # Activation sample is durable but commitment is absent.
+                            assert cutFlash[off + 328 : off + 330] == b"\x80\x00"
+                            assert cutFlash[off + 334 : off + 336] == b"\xff\xff"
+                            # Lose power while staging the repair. Both an
+                            # orphan and dirty scratch must be recognized.
+                            Execute(folder, c, "recycle", path, len(old), len(incoming), "scratch-data")
+                            scratch = c["scratch"] - 0x400000
+                            partial = nor.read_bytes()
+                            assert partial[:scratch] == cutFlash[:scratch]
+                            assert partial[scratch:] != cutFlash[scratch:]
+                            Execute(folder, c, "recycle", path, len(old), len(incoming))
+                            repaired = bytearray(cutFlash)
+                            repaired[off + 256 : off + 336] = b"\xff" * 80
+                            assert nor.read_bytes() == repaired
+                            Execute(folder, c, "compact", path, len(old), len(incoming))
+                            packed = bytearray(baseline)
+                            live = cursor - archive.RecordSize(1)
+                            start = off + len(old)
+                            packed[start:cursor] = b"\xff" * (cursor - start)
+                            packed[start : start + cursor - live] = baseline[live:cursor]
+                            assert nor.read_bytes() == packed
+                            print("PASS", model, case, "abandoned activation and compaction", flush=True)
+                            continue
                         published = (
                             cutFlash[off + 334 : off + 336]
                             == (b"\x00\x00" if model != "as3000" else b"\x00\xff")

@@ -50,3 +50,19 @@ to interrupt descriptor publication twice before commitment. Add
 remains unpublished, verifies no collateral flash changes and completes
 the move on the next attempt. It exercises compatible prefixes of the
 same plan. It cannot establish recovery from arbitrary bit corruption.
+
+The `recycle` cases exercise incompatible interrupted publications.
+Run from the BetaWise root with disposable emulator state.
+
+```sh
+python3 applets/FileManager/tests/compaction/run.py --all-cuts --case recycle
+python3 applets/FileManager/tests/applet-install/run.py --case grow --all-cuts --cut recycle
+```
+
+The first changes the archive after a publication cut and interrupts
+both scratch staging and the original sector erase. The second abandons
+activation and cuts staging while the upload remains at the tail. Both
+compare the repaired flash against the original with only the descriptor
+cleared, then compact and compare the entire image again. The worker model
+also cuts each repair flash call and every subsequent recovery call across
+five layouts, including a split worker and a sector-aligned descriptor.

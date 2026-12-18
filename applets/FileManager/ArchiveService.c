@@ -18,6 +18,18 @@ static uint32_t Read32(uint32_t address) {
 static bool GapAccounted(const ArchiveService* service) {
     const ArchiveStore* store = &service->store;
     uint32_t a = store->cleanEnd;
+    /* An abandoned installation can coexist with a cut while staging
+     * its descriptor repair. Account only for a bounded native orphan. */
+    if(store->dirty) {
+        uint32_t orphan = ArchiveStoreOrphanSize(store);
+        if(!orphan) {
+            return false;
+        }
+        a = store->append + orphan;
+        while(a < store->limit && UsbFilesMemoryByte(a) == 255) {
+            a++;
+        }
+    }
     if(a == store->limit) {
         return true;
     }

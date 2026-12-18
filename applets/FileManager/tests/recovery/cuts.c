@@ -99,6 +99,40 @@ static int boot(int where) {
     return result;
 }
 
+static void CheckCuts(void) {
+    memcpy(f, original, sizeof original);
+    uncertain = 0;
+    boot(0);
+    int total = ops, retries = 0;
+    U interrupted[sizeof original], ram[0x3000];
+    for(int i = 1; i <= total; i++) {
+        for(blankCut = 0; blankCut <= 1; blankCut++) {
+            memcpy(f, original, sizeof original);
+            uncertain = 0;
+            assert(boot(i));
+            /* Repeat the erase faults with all FF. Program cuts are
+             * identical in both runs, so enumerate their retries once. */
+            if(blankCut && !uncertain) {
+                continue;
+            }
+            D pending = uncertain;
+            memcpy(interrupted, f, sizeof interrupted);
+            memcpy(ram, (void*)0x31000, sizeof ram);
+            boot(0);
+            int again = ops;
+            for(int j = 1; j <= again; j++) {
+                memcpy(f, interrupted, sizeof interrupted);
+                memcpy((void*)0x31000, ram, sizeof ram);
+                uncertain = pending;
+                assert(boot(j));
+                boot(0);
+                retries++;
+            }
+        }
+    }
+    printf("PASS %d cut points and %d recovery cuts\n", total, retries);
+}
+
 static void layout(D gap, D q, int install, int keep, D orphan) {
     D p = q + gap;
     D sizes[] = {gap, q, 1820, 140, orphan ? 0 : 152, 1640};
@@ -176,38 +210,74 @@ static void layout(D gap, D q, int install, int keep, D orphan) {
     }
     r.checksum = crc(&r, 74);
     memcpy(original + r.sites[0], &r, 80);
-    memcpy(f, original, sizeof original);
-    uncertain = 0;
-    boot(0);
-    int total = ops, retries = 0;
-    U interrupted[sizeof original], ram[0x3000];
-    for(int i = 1; i <= total; i++) {
-        for(blankCut = 0; blankCut <= 1; blankCut++) {
-            memcpy(f, original, sizeof original);
-            uncertain = 0;
-            assert(boot(i));
-            /* Repeat the erase faults with all FF. Program cuts are
-             * identical in both runs, so enumerate their retries once. */
-            if(blankCut && !uncertain) {
-                continue;
-            }
-            D pending = uncertain;
-            memcpy(interrupted, f, sizeof interrupted);
-            memcpy(ram, (void*)0x31000, sizeof ram);
-            boot(0);
-            int again = ops;
-            for(int j = 1; j <= again; j++) {
-                memcpy(f, interrupted, sizeof interrupted);
-                memcpy((void*)0x31000, ram, sizeof ram);
-                uncertain = pending;
-                assert(boot(j));
-                boot(0);
-                retries++;
-            }
+    printf("gap=%u FM=%u orphan=%u, ", gap, q, orphan);
+    CheckCuts();
+}
+
+/* Model the publication order independently of the RAM worker. At
+ * every precommit cut the old sector must survive another interrupted
+ * scratch erase and a retry. The first four bytes cannot form native
+ * magic, even when the descriptor itself starts at the scanner gate. */
+static void CheckStaging(D width) {
+    D site = r.sites[3];
+    for(D cutAt = 0; cutAt <= unit + offsetof(DwnRecord, commit); cutAt += width) {
+        memcpy(f, original, scratch);
+        memset(f + scratch, 255, unit);
+        D staged = cutAt < unit ? cutAt : unit;
+        memcpy(f + scratch, original + scratch, staged);
+        memset(f + site, 255, sizeof r);
+        if(cutAt > unit) {
+            memcpy(f + site, &r, cutAt - unit);
         }
+        assert(L(f + scratch) != MAGIC);
+        assert(H(f + site + 78) != r.commit);
+        memset(f + scratch, 255, unit / 2);
+        assert(!memcmp(f, original, scratch));
+        memset(f + scratch, 255, unit);
+        assert(!memcmp(f, original, scratch));
     }
-    printf("PASS gap=%u FM=%u orphan=%u, %d cut points and %d recovery cuts\n",
-           gap, q, orphan, total, retries);
+}
+
+static void CheckRecycle(D q, int install) {
+    /* A live applet or continuation starts the sector. Exercise a split
+     * worker, a split reservation and a record at the start of a sector. */
+    for(D i = 0; i < scratch; i++) {
+        expected[i] = (U)(i * 19 + 7);
+    }
+    L(expected) = MAGIC;
+    memset(expected + q + 256, 255, 208);
+    memcpy(original, expected, scratch);
+    D site = (q + 383) & ~127u, low = site & ~(unit - 1);
+    D end = low + unit;
+    if(end < q + 464) {
+        end += unit;
+    }
+    DwnRecord old = {.magic = DWN_MAGIC, .sample = install ? DWN_INSTALL : 123};
+    memcpy(original + site, &old, 78);
+    memcpy(original + scratch, expected + low, unit);
+    memset(original + scratch, 255, 4);
+    r = (DwnRecord){.magic = DWN_MAGIC, .oldEnd = end | DWN_KEEP_RAM, .q = q,
+                    .n = end, .crc = crc(expected, end), .sample = DWN_RECYCLE,
+                    .commit = install ? 0 : 255};
+    r.sites[0] = site == low ? ~0u : L(expected + low);
+    r.sites[1] = site;
+    r.sites[2] = r.sites[3] = scratch + site - low;
+    for(D i = 0, j = 0; j < 900; i++) {
+        D start = q + 464 + j;
+        D length = unit - start % unit;
+        if(length > 900 - j) {
+            length = 900 - j;
+        }
+        r.part[i] = (DwnPart){{start, start, scratch + start % unit},
+                              crc(expected + start, length), length};
+        j += length;
+    }
+    r.checksum = crc(&r, 74);
+    memcpy(original + r.sites[3], &r, sizeof r);
+    memcpy(warm, (void*)0x31000, sizeof warm);
+    CheckStaging(install ? 2 : 1);
+    printf("recycle FM=%u install=%d, ", q, install);
+    CheckCuts();
 }
 
 int main(void) {
@@ -241,6 +311,11 @@ int main(void) {
     layout(0, 750, 0, 1, 0);
     layout(0, 494, 0, 1, 8);
     layout(0, 482, 0, 1, 1500);
+    CheckRecycle(0, 0);
+    CheckRecycle(512, 1);
+    CheckRecycle(600, 0);
+    CheckRecycle(750, 1);
+    CheckRecycle(1022, 0);
     layout(0, 750, 1, 0, 0);
     assert(H(c->ids + 6) == 105 && L(c->directory + 12) == base + r.n - 1640);
     assert(L(c->startup - 8) == 0x3d800 - 3 * 256);

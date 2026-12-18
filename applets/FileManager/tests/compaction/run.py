@@ -18,6 +18,9 @@ ROOT = APP.parents[1]
 sys.path.insert(0, str(APP / "tests/archive"))
 import run as archive
 
+sys.path.insert(0, str(APP / "tests"))
+from ArchiveFixtures import Record
+
 fixture = archive.fixture
 
 
@@ -34,6 +37,7 @@ def Execute(folder, c, stage, cutName="", resuming=False, limit=False, committed
         lcdModule=str(ROOT / "tests/mame/asneo/NeoLCD.lua"),
         forbidden=0,
         repair=False,
+        recycle=c.get("recycle", False),
         cut="",
         resume=not stage,
         timing=False,
@@ -149,6 +153,7 @@ def Main():
                 cases += [
                     "descriptor",
                     "retry",
+                    "recycle",
                     "commit",
                     "cleanup",
                     "scratch-data",
@@ -166,6 +171,29 @@ def Main():
                     # Cut the original publication and interrupt the next
                     # attempt farther into the same uncommitted descriptor.
                     Execute(folder, c, False, "descriptor")
+                if case == "recycle":
+                    # Interrupt a real publication. Appending another removed
+                    # archive changes oldEnd and requires a zero-to-one edit.
+                    Execute(folder, c, False, "retry")
+                    changed = bytearray(nor.read_bytes())
+                    site = begin + (0 if args.stationary else 512) + 256
+                    tail = cursor - 0x400000
+                    removed = Record(3, "Discarded", b"new version", deleted=True)
+                    changed[tail : tail + len(removed)] = removed
+                    oldEnd = struct.unpack_from(">I", changed, site + 4)[0]
+                    assert (tail + len(removed) - begin) & ~oldEnd
+                    nor.write_bytes(changed)
+                    c["recycle"] = True
+                    Execute(folder, c, False, "scratch-data")
+                    scratch = c["scratch"] - 0x400000
+                    partial = nor.read_bytes()
+                    assert partial[:scratch] == changed[:scratch]
+                    assert partial[scratch:] != changed[scratch:]
+                    Execute(folder, c, False, "target-erase")
+                    Execute(folder, c, False, committed=True)
+                    changed[site : site + 80] = b"\xff" * 80
+                    assert nor.read_bytes() == changed
+                    c["recycle"] = False
                 if case == "cleanup":
                     # No descriptor survives retirement. Simulate arbitrary
                     # residue, then interrupt the confirmed cleanup itself.
@@ -173,7 +201,7 @@ def Main():
                     offset = c["scratch"] - 0x400000
                     dirty[offset : offset + 512] = b"\xa5" * 512
                     nor.write_bytes(dirty)
-                cut = case
+                cut = "complete" if case == "recycle" else case
                 if case in ("gzip-size", "gzip-data"):
                     # Interrupt recovery of an upload with no footer or signature.
                     dirty = bytearray(baseline)
@@ -186,7 +214,7 @@ def Main():
                         dirty[tail + 136 : tail + 264] = b"\x1f\x8b\x08" + bytes(125)
                     nor.write_bytes(dirty)
                     cut = "target-erase"
-                if case != "complete":
+                if cut != "complete":
                     Execute(folder, c, False, cut)
                 if case == "cleanup":
                     dirty[offset : offset + 256] = b"\xff" * 256
@@ -199,7 +227,7 @@ def Main():
                     assert partial[:site] == baseline[:site]
                     assert partial[site + 78:] == baseline[site + 78:]
                 Execute(
-                    folder, c, False, resuming=case != "complete",
+                    folder, c, False, resuming=cut != "complete",
                     committed=cut in ("scratch-data", "target-erase", "target-data"),
                 )
                 after = nor.read_bytes()

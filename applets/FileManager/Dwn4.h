@@ -35,6 +35,9 @@ _Static_assert(sizeof(DwnRecord) == 80 && sizeof(DwnConfig) == 64, "Dwn4 ABI");
  * the descriptor CRC so a reboot never infers it from a repaired catalog. */
 #define DWN_KEEP_RAM 1u
 #define DWN_INSTALL 0x8000u
+/* Scratch-only retirement. sites[0] saves the sector's first four bytes
+ * so an uncommitted copy cannot extend a full native applet chain. */
+#define DWN_RECYCLE 0xffffu
 #define DWN_MAGIC 0x44776e34u
 #define DWN_ID 0xa1f1
 #endif

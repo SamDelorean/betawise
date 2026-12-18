@@ -205,7 +205,9 @@ static __attribute__((noinline)) void ConfirmCompaction(uint32_t required) {
     const char* effect = plan.record.oldEnd & DWN_KEEP_RAM
                              ? "Warm restart. Applets stay in place."
                              : "Apps restart. Undo and clipboard clear.";
-    if(!ConfirmFlashWrite("Compact applets and archive?", effect)) {
+    bool recycle = plan.record.sample == DWN_RECYCLE;
+    if(!ConfirmFlashWrite(recycle ? "Repair recovery record?" : "Compact applets and archive?",
+                          recycle ? "Press C again after restart." : effect)) {
         return;
     }
     BeginProgress("Preparing flash recovery");

@@ -135,6 +135,12 @@ bindings, saved extents and the ordinary text clipboard. Otherwise the
 warning explains that applets restart and the ROM clears undo and the
 clipboard. Retry the original operation after restart.
 
+If an earlier compaction or installation stopped before committing its
+recovery record, press **C**. File Manager can reuse a compatible record
+directly. If it offers **Repair recovery record?**, confirm to clear the
+unfinished record in place. After restart press **C** again to compact.
+An abandoned installation stays inactive. Upload it again after compaction.
+
 ## Implementation and tests
 
 Folders are applet-owned tables. The native 16-bit tag can identify a File
