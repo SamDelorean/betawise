@@ -7,7 +7,7 @@ enum { COMPACTION_NOTHING = 1, COMPACTION_LIMIT = -80, COMPACTION_CHANGED = -81 
 
 typedef struct {
     ArchiveService* service;
-    DwnRecord record;
+    DwnRecord record, next;
     uint32_t oldTail, newTail, freeBytes, changed;
 } Compaction;
 

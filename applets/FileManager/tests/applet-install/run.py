@@ -221,10 +221,6 @@ def Main():
                             assert partial[:scratch] == cutFlash[:scratch]
                             assert partial[scratch:] != cutFlash[scratch:]
                             Execute(folder, c, "recycle", path, len(old), len(incoming))
-                            repaired = bytearray(cutFlash)
-                            repaired[off + 256 : off + 336] = b"\xff" * 80
-                            assert nor.read_bytes() == repaired
-                            Execute(folder, c, "compact", path, len(old), len(incoming))
                             packed = bytearray(baseline)
                             live = cursor - archive.RecordSize(1)
                             start = off + len(old)

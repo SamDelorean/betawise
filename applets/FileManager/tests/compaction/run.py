@@ -154,6 +154,7 @@ def Main():
                     "descriptor",
                     "retry",
                     "recycle",
+                    "recycle-cut",
                     "commit",
                     "cleanup",
                     "scratch-data",
@@ -171,7 +172,7 @@ def Main():
                     # Cut the original publication and interrupt the next
                     # attempt farther into the same uncommitted descriptor.
                     Execute(folder, c, False, "descriptor")
-                if case == "recycle":
+                if case in ("recycle", "recycle-cut"):
                     # Interrupt a real publication. Appending another removed
                     # archive changes oldEnd and requires a zero-to-one edit.
                     Execute(folder, c, False, "retry")
@@ -189,10 +190,12 @@ def Main():
                     partial = nor.read_bytes()
                     assert partial[:scratch] == changed[:scratch]
                     assert partial[scratch:] != changed[scratch:]
-                    Execute(folder, c, False, "target-erase")
-                    Execute(folder, c, False, committed=True)
-                    changed[site : site + 80] = b"\xff" * 80
-                    assert nor.read_bytes() == changed
+                    if case == "recycle-cut":
+                        # Lose the pending plan during the original sector erase.
+                        Execute(folder, c, False, "target-erase")
+                        Execute(folder, c, False, committed=True)
+                        changed[site : site + 80] = b"\xff" * 80
+                        assert nor.read_bytes() == changed
                     c["recycle"] = False
                 if case == "cleanup":
                     # No descriptor survives retirement. Simulate arbitrary
@@ -201,7 +204,7 @@ def Main():
                     offset = c["scratch"] - 0x400000
                     dirty[offset : offset + 512] = b"\xa5" * 512
                     nor.write_bytes(dirty)
-                cut = "complete" if case == "recycle" else case
+                cut = "complete" if case in ("recycle", "recycle-cut") else case
                 if case in ("gzip-size", "gzip-data"):
                     # Interrupt recovery of an upload with no footer or signature.
                     dirty = bytearray(baseline)

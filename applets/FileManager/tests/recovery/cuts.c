@@ -10,7 +10,9 @@ enum { unit = 1024, scratch = 6 * unit, base = 0x408000 };
 
 static U* const f = (U*)base;
 static U original[scratch + unit], expected[scratch];
-static DwnRecord r;
+static DwnRecord r, move;
+static U repaired[scratch];
+static bool chain, losePlan;
 static D boundsAddr = 0x403a00;
 static int cut, ops, blankCut;
 static D uncertain, erases;
@@ -20,7 +22,8 @@ static D progress, maximum;
 void RecoveryDisplay(uint32_t top, uint32_t done, uint32_t total, bool initialize) {
     assert(top == 0x40000 && total && done <= total);
     if(initialize) {
-        assert(!maximum && !done);
+        assert(!done && (!maximum || (chain && progress == maximum)));
+        progress = 0;
         maximum = total;
     }
     assert(total == maximum && done >= progress);
@@ -65,18 +68,28 @@ static int boot(int where) {
     ops = 0;
     cut = where;
     memset((void*)0x3d800, 0x55, 2048);
+    if(chain && !losePlan) {
+        *DWN_NEXT(0x40000) = move;
+    }
     const DwnRecord* found = NULL;
     for(D x = 0; x < sizeof original; x += 128) {
-        if(!memcmp(f + x, &r, sizeof r)) {
+        if(!memcmp(f + x, &r, sizeof r) || (chain && !memcmp(f + x, &move, sizeof move))) {
             found = (const DwnRecord*)(f + x);
         }
     }
     if(!found) {
-        assert(!memcmp(f, expected, scratch));
+        if(memcmp(f, expected, scratch)) {
+            /* Between commits only the new unpublished slot may differ. */
+            assert(chain);
+            D site = move.sites[0];
+            assert(!memcmp(f, repaired, site));
+            assert(!memcmp(f + site + 80, repaired + site + 80, scratch - site - 80));
+            assert(H(f + site + 78) != move.commit);
+        }
         return 0;
     }
     for(unsigned j = 0; j < 2; j++) {
-        DwnPart* p = &r.part[j];
+        const DwnPart* p = &found->part[j];
         int ok = 0;
         for(int k = 0; k < 3; k++) {
             if(crc(f + p->source[k], p->length) == p->crc) {
@@ -85,16 +98,18 @@ static int boot(int where) {
         }
         assert(ok);
     }
+    int repairing = found->sample == DWN_RECYCLE;
     int result = Resume(found, (D*)boundsAddr);
     if(r.oldEnd & DWN_KEEP_RAM) {
         assert(!memcmp(warm, (void*)0x31000, sizeof warm));
     }
-    assert(maximum && (progress == maximum) == !result);
+    assert(maximum && (result ? (chain || progress != maximum) : progress == maximum));
     assert(!result || (cut > 0 && ops == cut));
     if(!result) {
         assert(!uncertain);
         assert(erases & (1u << (scratch / unit)));
-        assert(!memcmp(f, expected, scratch));
+        const U* want = chain && repairing && losePlan ? repaired : expected;
+        assert(!memcmp(f, want, scratch));
     }
     return result;
 }
@@ -118,6 +133,14 @@ static void CheckCuts(void) {
             D pending = uncertain;
             memcpy(interrupted, f, sizeof interrupted);
             memcpy(ram, (void*)0x31000, sizeof ram);
+            if(chain) {
+                losePlan = true;
+                boot(0);
+                losePlan = false;
+                memcpy(f, interrupted, sizeof interrupted);
+                memcpy((void*)0x31000, ram, sizeof ram);
+                uncertain = pending;
+            }
             boot(0);
             int again = ops;
             for(int j = 1; j <= again; j++) {
@@ -280,6 +303,31 @@ static void CheckRecycle(D q, int install) {
     CheckCuts();
 }
 
+/* The preceding stationary layout has a real deleted entry. Turn its
+ * normal publication into a scratch repair followed by that exact move. */
+static void CheckContinuation(void) {
+    chain = true;
+    move = r;
+    D site = move.sites[0], low = site & ~(unit - 1), end = low + unit;
+    memcpy(repaired, original, scratch);
+    memset(repaired + site, 255, sizeof r);
+    memcpy(original + scratch, repaired + low, unit);
+    memset(original + scratch, 255, 4);
+    memset(original + site, 0, 78);
+    memset(original + site + 78, 255, 2);
+    r.oldEnd = end | DWN_KEEP_RAM;
+    r.n = end;
+    r.crc = crc(repaired, end);
+    r.sites[0] = site == low ? ~0u : L(repaired + low);
+    r.sites[2] = move.checksum;
+    r.sample = DWN_RECYCLE;
+    r.checksum = crc(&r, 74);
+    memcpy(original + r.sites[3], &r, sizeof r);
+    printf("repair and compact, ");
+    CheckCuts();
+    chain = false;
+}
+
 int main(void) {
     assert(mmap((void*)0x30000, 0x10000, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) ==
            (void*)0x30000);
@@ -309,6 +357,7 @@ int main(void) {
     H(c->init) = 0x2675;
     B(c->progress) = 0x9a;
     layout(0, 750, 0, 1, 0);
+    CheckContinuation();
     layout(0, 494, 0, 1, 8);
     layout(0, 482, 0, 1, 1500);
     CheckRecycle(0, 0);

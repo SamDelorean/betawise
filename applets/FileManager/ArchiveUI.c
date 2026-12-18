@@ -202,12 +202,13 @@ static __attribute__((noinline)) void ConfirmCompaction(uint32_t required) {
     if(required && !EnsureArchiveReady(true)) {
         return;
     }
-    const char* effect = plan.record.oldEnd & DWN_KEEP_RAM
+    bool repairOnly = !plan.changed;
+    const DwnRecord* move = plan.record.sample == DWN_RECYCLE ? &plan.next : &plan.record;
+    const char* effect = move->oldEnd & DWN_KEEP_RAM
                              ? "Warm restart. Applets stay in place."
                              : "Apps restart. Undo and clipboard clear.";
-    bool recycle = plan.record.sample == DWN_RECYCLE;
-    if(!ConfirmFlashWrite(recycle ? "Repair recovery record?" : "Compact applets and archive?",
-                          recycle ? "Press C again after restart." : effect)) {
+    if(!ConfirmFlashWrite(repairOnly ? "Repair recovery record?" : "Compact applets and archive?",
+                          repairOnly ? "Warm restart. Applets stay in place." : effect)) {
         return;
     }
     BeginProgress("Preparing flash recovery");

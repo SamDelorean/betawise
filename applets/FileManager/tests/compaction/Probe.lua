@@ -152,6 +152,12 @@ local tap = mem:install_write_tap(
             address = poolBegin + 252
         end
         if address == a and (value == nil or data & 255 == value) then
+            if recycle and cutName == "target-erase" then
+                -- Damage only the volatile continuation in disposable RAM.
+                local nextPlan = ramEnd - 0x2000 - 80
+                assert(mem:read_u32(nextPlan) == 0x44776e34)
+                mem:write_u32(nextPlan + 16, mem:read_u32(nextPlan + 16) ~ 1)
+            end
             Save("cut", cutName)
             mem:write_u16(helper, 0x60fe)
             cpu.state.PC.value = helper
@@ -226,7 +232,7 @@ emu.register_frame_done(function()
                 Request(0xf5, stationary and 1 or 0)
                 phase = "verify"
             else
-                Request(limit and 0xf9 or 0xf4, stage and 0 or ((stationary or recycle) and 2 or 1))
+                Request(limit and 0xf9 or 0xf4, stage and 0 or (stationary and 2 or 1))
                 phase = stage and "stage" or "move"
             end
         elseif phase == "stage" and Return() then

@@ -364,7 +364,8 @@ static __attribute__((noinline)) int32_t StartCompaction(bool keep) {
     if(status) {
         return status;
     }
-    if(!!(plan.record.oldEnd & DWN_KEEP_RAM) != keep) {
+    const DwnRecord* move = plan.record.sample == DWN_RECYCLE ? &plan.next : &plan.record;
+    if(!!(move->oldEnd & DWN_KEEP_RAM) != keep) {
         return -195;
     }
     if(ClipboardSet("TEXT", 4, 1) != 4) {

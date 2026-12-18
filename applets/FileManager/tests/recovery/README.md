@@ -55,14 +55,16 @@ The `recycle` cases exercise incompatible interrupted publications.
 Run from the BetaWise root with disposable emulator state.
 
 ```sh
-python3 applets/FileManager/tests/compaction/run.py --all-cuts --case recycle
+python3 applets/FileManager/tests/compaction/run.py --all-cuts --case recycle --case recycle-cut
 python3 applets/FileManager/tests/applet-install/run.py --case grow --all-cuts --cut recycle
 ```
 
 The first changes the archive after a publication cut and interrupts
-both scratch staging and the original sector erase. The second abandons
-activation and cuts staging while the upload remains at the tail. Both
-compare the repaired flash against the original with only the descriptor
-cleared, then compact and compare the entire image again. The worker model
-also cuts each repair flash call and every subsequent recovery call across
-five layouts, including a split worker and a sector-aligned descriptor.
+scratch staging. The second abandons activation and cuts staging with
+an orphan at the tail. Both require compaction to finish in the same
+handoff as repair and compare the entire flash image. The additional
+`recycle-cut` case interrupts the original sector erase, corrupts the
+pending RAM plan and verifies that only the stale slot was cleared before
+retrying. The worker model also cuts each repair flash call and subsequent
+recovery calls across five layouts and tests the combined handoff with
+both retained and lost plans.

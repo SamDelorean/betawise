@@ -17,7 +17,7 @@ typedef struct {
     U buf[256];
 } Work;
 
-_Static_assert(sizeof(Work) <= 2048, "reserved workspace");
+_Static_assert(sizeof(Work) + sizeof(DwnRecord) <= 2048, "reserved workspace");
 
 static int writeFlash(Work* w, D offset, const void* data, D len) {
     const DwnConfig* c = w->c;
@@ -238,6 +238,8 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
         return 1;
     }
     w->c = c;
+    /* Reuse one workspace and stack frame across repair and compaction. */
+startPlan:
     for(D i = 0; i < 80; i++) {
         ((U*)&w->r)[i] = ((const U*)record)[i];
     }
@@ -348,5 +350,18 @@ __attribute__((section(".entry"))) int Resume(const DwnRecord* record, const D* 
         return 1;
     }
     RecoveryDisplay(top, total, total, false);
+    /* Scratch no longer owns a committed record. Lost or stale RAM
+     * ends at a clean repair. Publish the verified move commit last,
+     * so a reset after that point follows normal compaction recovery. */
+    const DwnRecord* next = DWN_NEXT(top);
+    if(r->sample == DWN_RECYCLE && next->magic == DWN_MAGIC &&
+       next->sample < DWN_INSTALL && next->sites[0] == b && next->commit == r->commit &&
+       next->checksum == r->sites[2] && feed(&s->crc, (const U*)next, 74, 0) == next->checksum) {
+        if(writeFlash(w, b, next, 78) || writeFlash(w, b + 78, &next->commit, 2)) {
+            return 1;
+        }
+        record = next;
+        goto startPlan;
+    }
     return 0;
 }

@@ -38,6 +38,9 @@ _Static_assert(sizeof(DwnRecord) == 80 && sizeof(DwnConfig) == 64, "Dwn4 ABI");
 /* Scratch-only retirement. sites[0] saves the sector's first four bytes
  * so an uncommitted copy cannot extend a full native applet chain. */
 #define DWN_RECYCLE 0xffffu
+/* Last 80 bytes of the 2 KiB workspace, immediately below worker code.
+ * Only a repair descriptor may authorize this optional RAM continuation. */
+#define DWN_NEXT(top) ((DwnRecord*)(uintptr_t)((top) - 0x2000 - sizeof(DwnRecord)))
 #define DWN_MAGIC 0x44776e34u
 #define DWN_ID 0xa1f1
 #endif

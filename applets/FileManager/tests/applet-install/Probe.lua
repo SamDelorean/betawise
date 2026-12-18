@@ -173,7 +173,7 @@ emu.register_frame_done(function()
             elseif phaseName == "upload" then
                 Request(0xfb, newSize)
                 phase = "begin"
-            elseif phaseName == "recycle" or phaseName == "compact" then
+            elseif phaseName == "recycle" then
                 Request(0xf4, 2)
                 phase = "reclaim"
             elseif phaseName == "abandoned" then

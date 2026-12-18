@@ -16,7 +16,8 @@ writing the commit unit. A compatible interrupted publication can be retried.
 ## Interrupted publication
 
 An archive edit or abandoned activation can leave a prefix that needs a
-zero-to-one change. In that case **C** offers a separate repair restart.
+zero-to-one change. In that case **C** prepares both repair and compaction
+before asking for confirmation. Warn about the actual move's RAM effects.
 Reject committed records and changes outside the aligned 80-byte slot.
 Recheck the plan and power, erase scratch, then copy the original sector
 through RAM with the slot and first four bytes erased. Check power again
@@ -34,7 +35,18 @@ and old extents prevent tail cleanup. The worker verifies the substituted
 image before erasing the original, restores the sector and its first four
 bytes, verifies the result and erases scratch. It leaves RAM and the
 unpublished upload alone. A damaged repair copy cannot select activation.
-After restart **C** can publish the new plan normally.
+During repair both scratch locations coincide. The redundant third site
+field holds the prepared move's CRC. The worker checks the pending RAM
+record against that CRC, the original site and the expected commit unit,
+and rejects activation or further repair. Once scratch is erased it writes
+the move descriptor, commits it last and reuses the same worker frame.
+Lost or invalid RAM leaves a repaired image. A cut between commitments may
+require **C** again. After commitment normal compaction recovery applies.
+
+The top 10 KiB of RAM contain a 2 KiB workspace (including the optional
+80-byte move at its end), up to 7 KiB of worker code and a 1 KiB stack.
+The loader allows up to 256 bytes for entry state, leaving at least 768
+bytes for calls. No applet code runs between the two operations.
 
 ## Committed operations
 

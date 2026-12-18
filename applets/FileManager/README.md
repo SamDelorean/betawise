@@ -137,8 +137,10 @@ clipboard. Retry the original operation after restart.
 
 If an earlier compaction or installation stopped before committing its
 recovery record, press **C**. File Manager can reuse a compatible record
-directly. If it offers **Repair recovery record?**, confirm to clear the
-unfinished record in place. After restart press **C** again to compact.
+directly. Otherwise it repairs the record and continues compaction in
+the same operation. If power loss interrupts the handoff, press **C**
+again to retry. If only a stale record remains, confirm **Repair recovery
+record?** to clear it in place.
 An abandoned installation stays inactive. Upload it again after compaction.
 
 ## Implementation and tests

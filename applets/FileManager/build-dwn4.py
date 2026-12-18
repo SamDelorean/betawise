@@ -30,6 +30,10 @@ def compile(name, file, *defs):
         "-mno-sep-data",
         "-mpcrel",
         "-Os",
+        # Limit register pressure and one-use inlining on the 68000.
+        # Keep the permanent loader and its assembler flags unchanged.
+        *(["-fno-inline-functions-called-once", "-fno-tree-loop-optimize",
+           "-fno-move-loop-invariants"] if file.suffix == ".c" else []),
         "-ffreestanding",
         "-fno-builtin",
         "-fno-pic",

@@ -39,6 +39,9 @@ static void PrepareRecycle(Compaction* plan, uint32_t original, uint32_t worker)
     if(end < original + 464) {
         end += w->unit;
     }
+    if(plan->changed) {
+        plan->next = *r;
+    }
     r->q = original;
     r->n = end;
     r->oldEnd = end | DWN_KEEP_RAM;
@@ -46,6 +49,9 @@ static void PrepareRecycle(Compaction* plan, uint32_t original, uint32_t worker)
     r->sites[1] = site;
     r->part[1] = (DwnPart){0};
     LocateWorker(r, w, base, u, original, worker);
+    /* The two scratch sites coincide during repair. Bind the next
+     * plan in the redundant field without changing the loader ABI. */
+    r->sites[2] = plan->next.checksum;
     /* Leave the scanner gate blank until commit, even at a full tail.
      * When the record is at offset zero it replaces the gate itself. */
     r->sites[0] = site == low ? UINT32_MAX : *(const uint32_t*)(uintptr_t)(base + low);
@@ -310,7 +316,11 @@ int32_t CompactionPublish(Compaction* plan, ArchiveProgress progress, void* cont
     if(progress) {
         progress(0, 1, context);
     }
-    return Publish(&current);
+    status = Publish(&current);
+    if(!status && current.record.sample == DWN_RECYCLE) {
+        *DWN_NEXT(plan->service->identity.device.ramEnd) = current.next;
+    }
+    return status;
 }
 
 int32_t DwnInstall(ArchiveService* s, uint32_t destination, uint32_t old, uint32_t size) {
