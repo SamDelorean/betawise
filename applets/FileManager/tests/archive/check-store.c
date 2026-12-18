@@ -89,31 +89,66 @@ static void Source(unsigned n) {
     limit = 0xffffffff;
 }
 
+/* Interrupt each byte or word of the length and RAM-size fields.
+ * The in-flight unit can read as any value, including a valid length. */
+static void CheckPrefixCuts(FlashDevice* device, AppletLayout* layout) {
+    ArchiveStore store;
+    Source(0);
+    uint32_t tail = layout->begin;
+    for(unsigned width = 1; width <= 2; width++) {
+        for(unsigned offset = 4; offset < 12; offset += width) {
+            Put(tail + 4, ArchiveRecordSize(129));
+            Put(tail + 8, 0);
+            memset(Memory + tail + offset, 255, 12 - offset);
+            for(unsigned value = 0; value < (1u << (8 * width)); value++) {
+                Memory[tail + offset] = value;
+                if(width == 2) {
+                    Memory[tail + offset + 1] = value >> 8;
+                }
+                assert(!ArchiveStoreOpen(&store, device, layout, device->ownedEnd));
+                assert(!store.records);
+                uint32_t expected = Read(tail + 8) != UINT32_MAX ? ArchiveRecordSize(129)
+                                    : Read(tail + 4) != UINT32_MAX ? 8 : 0;
+                assert(ArchiveStoreOrphanSize(&store) == expected);
+            }
+        }
+    }
+    /* A distant payload without a prefix cannot establish ownership. */
+    memset(Memory + tail, 255, 12);
+    Memory[tail + ARCHIVE_HEADER_BYTES] = 31;
+    assert(!ArchiveStoreOpen(&store, device, layout, device->ownedEnd));
+    assert(store.dirty && !ArchiveStoreOrphanSize(&store));
+}
+
 int main(void) {
     FlashDevice d = Device();
     AppletLayout l = Layout();
     ArchiveStore s;
     ArchiveRecord r;
-    /* USB first writes an unframed payload, then commits its envelope. */
+    CheckPrefixCuts(&d, &l);
     uint8_t gzip[129] = {31, 139, 8};
     for(unsigned cut = 0; cut <= sizeof gzip + 140; cut++) {
         Source(0);
         limit = cut;
         assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd));
-        int result = ArchiveStoreWrite(&s, 0, gzip, 128);
-        if(!result) result = ArchiveStoreWrite(&s, 128, gzip + 128, 1);
+        int result = ArchiveStoreWriteGzip(&s, sizeof gzip, 0, gzip, 128);
+        if(!result) {
+            result = ArchiveStoreWriteGzip(&s, sizeof gzip, 128, gzip + 128, 1);
+        }
         if(!result)
             result =
                 ArchiveStorePublishGzip(&s, "Book.gz", sizeof gzip, ArchiveCRC(gzip, sizeof gzip));
         assert(!ArchiveStoreOpen(&s, &d, &l, d.ownedEnd));
         if(cut < sizeof gzip + 140) {
             assert(result && !s.records && s.dirty == (cut != 0));
+            uint32_t expected = cut > 4 ? ArchiveRecordSize(sizeof gzip) : cut ? 8 : 0;
+            assert(ArchiveStoreOrphanSize(&s) == expected);
         } else {
             assert(!result && s.records == 1 && ArchiveStoreFind(&s, 0, &r));
             assert(r.codec == ARCHIVE_GZIP && ArchiveRecordVerify(&r));
         }
     }
-    puts("PASS USB payload and publication byte cuts");
+    puts("PASS USB prefix byte/word faults, payload and publication cuts");
     unsigned n = 1001, total = n + 132 + 4 + 4;
     /* Interrupt after every programmed byte across data, metadata, footer and
      * both signature words. Reopening may expose the complete record only. */

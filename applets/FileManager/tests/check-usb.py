@@ -526,7 +526,10 @@ with tempfile.TemporaryDirectory(prefix='file-manager-usb-') as tmp:
         peer.Send(Container(1, 0x100d, peer.tid))
         peer.Send(Container(2, 0x100d, peer.tid, data)[:268])
         lib.MtpReset()
-        assert Flash(0x409000, 4) == b"\xff"*4 and Flash(0x409088, 128) == data[:128]
+        size = (len(data) + 141) & ~1
+        assert Flash(0x409000, 12) == struct.pack(">III", 0xffffffff, size, 0)
+        assert Flash(0x409088, 128) == data[:128]
+        assert Flash(0x409000 + size - 4, 4) == b"\xff" * 4
         assert not lib.ArchiveUsbCount()
     print("PASS gzip Archive MTP/PTP: oversized expansion, readback, delete, bounds, reset and flash failure")
 

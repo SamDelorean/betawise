@@ -69,7 +69,7 @@ static void ShowArchiveError(int32_t status) {
         text = "No free recovery upgrade slots";
         break;
     case ARCHIVE_STORE_FULL:
-        text = "No room. Delete archived files.";
+        text = "Out of space! Delete archived files.";
         break;
     case ARCHIVE_STORE_DIRTY:
         text = "Flash tail needs compaction";

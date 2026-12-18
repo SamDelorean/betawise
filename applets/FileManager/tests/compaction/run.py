@@ -154,6 +154,8 @@ def Main():
                     "scratch-data",
                     "target-erase",
                     "target-data",
+                    "gzip-size",
+                    "gzip-data",
                 ]
             for case in cases:
                 if args.case and case not in args.case:
@@ -171,8 +173,21 @@ def Main():
                     offset = c["scratch"] - 0x400000
                     dirty[offset : offset + 512] = b"\xa5" * 512
                     nor.write_bytes(dirty)
+                cut = case
+                if case in ("gzip-size", "gzip-data"):
+                    # Interrupt recovery of an upload with no footer or signature.
+                    dirty = bytearray(baseline)
+                    tail = cursor - 0x400000
+                    assert dirty[tail : tail + 400] == b"\xff" * 400
+                    if case == "gzip-size":
+                        struct.pack_into(">I", dirty, tail + 4, 0x0000FFFF)
+                    else:
+                        struct.pack_into(">II", dirty, tail + 4, 400, 0)
+                        dirty[tail + 136 : tail + 264] = b"\x1f\x8b\x08" + bytes(125)
+                    nor.write_bytes(dirty)
+                    cut = "target-erase"
                 if case != "complete":
-                    Execute(folder, c, False, case)
+                    Execute(folder, c, False, cut)
                 if case == "cleanup":
                     dirty[offset : offset + 256] = b"\xff" * 256
                     nor.write_bytes(dirty)
@@ -185,7 +200,7 @@ def Main():
                     assert partial[site + 78:] == baseline[site + 78:]
                 Execute(
                     folder, c, False, resuming=case != "complete",
-                    committed=case in ("scratch-data", "target-erase", "target-data"),
+                    committed=cut in ("scratch-data", "target-erase", "target-data"),
                 )
                 after = nor.read_bytes()
                 expected = bytearray(baseline)

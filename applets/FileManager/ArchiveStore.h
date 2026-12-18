@@ -31,9 +31,11 @@ uint32_t ArchiveStorePackedSpace(const ArchiveStore* store, uint32_t tail, uint3
 bool ArchiveStoreFind(const ArchiveStore* store, uint32_t ordinal, ArchiveRecord* record);
 int32_t ArchiveStoreBackup(ArchiveStore* store, uint16_t owner, uint32_t nativeEntry,
                            ArchiveProgress progress, void* context, uint32_t* published);
-/* Stream to a single erased tail. Cancellation never exposes a signature. */
-int32_t ArchiveStoreWrite(ArchiveStore* store, uint32_t offset, const uint8_t* data,
-                          uint32_t bytes);
+/* Reopen the store before sizing an unpublished tail for compaction. */
+uint32_t ArchiveStoreOrphanSize(const ArchiveStore* store);
+/* Stream consecutive chunks to one erased tail, starting at offset zero. */
+int32_t ArchiveStoreWriteGzip(ArchiveStore* store, uint32_t total, uint32_t offset,
+                              const uint8_t* data, uint32_t bytes);
 int32_t ArchiveStorePublishGzip(ArchiveStore* store, const char* name, uint32_t bytes,
                                 uint32_t crc);
 int32_t ArchiveStoreDelete(ArchiveStore* store, uint32_t address);

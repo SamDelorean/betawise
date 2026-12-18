@@ -23,10 +23,16 @@ call halfway and repeating erase cuts with an apparently blank sector.
 For each resulting image it interrupts every flash call on the recovery
 path in turn, then boots again. It checks worker availability, final applet
 bytes and that a suspect sector gets a real erase before programming.
-A torn last scratch erase can still require confirmed workspace cleanup. The remaining tests need private ROMs. Emulator tests use disposable state.
+Two layouts reclaim only a torn gzip length or a partial upload crossing
+a sector boundary. A torn last scratch erase can still require confirmed
+workspace cleanup.
+
+The remaining tests need private ROMs. Emulator tests use disposable state.
 The slot suite tests low supply before installation and activation, retry,
 each replacement slot, downgrade refusal and exhaustion. The compaction
 suite compares the complete NOR including bytes outside the applet chain.
+The `gzip-size` and `gzip-data` cases interrupt a target erase during
+reclamation and reboot through SmallROM.
 
 Command-boundary cuts model emulator behavior. They do not certify analog
 brownout behavior, the battery threshold, interrupted physical erases or

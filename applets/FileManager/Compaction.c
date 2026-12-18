@@ -140,18 +140,11 @@ static int32_t Prepare(Compaction* plan, ArchiveService* s, uint32_t destination
 
     r->oldEnd = destination ? r->n : walk.cursor - base;
     if(!destination && store->dirty) {
-        /* Unpublished native bodies begin four bytes after the scanner
-         * stopped. Never treat a distant patch as part of an upload. */
-        uint32_t a = walk.cursor;
-        if(store->limit - a < 140 || store->cleanEnd > a + 7) {
+        uint32_t orphan = ArchiveStoreOrphanSize(store);
+        if(!orphan || walk.cursor != store->append) {
             return COMPACTION_LIMIT;
         }
-        uint32_t tag = *(const uint32_t*)(uintptr_t)a;
-        uint32_t len = *(const uint32_t*)(uintptr_t)(a + 4);
-        if((tag & 0xc0ffeead) != 0xc0ffeead || len < 140 || len & 1 || len > store->limit - a) {
-            return COMPACTION_LIMIT;
-        }
-        r->oldEnd += len;
+        r->oldEnd += orphan;
     }
     uint32_t boundary = r->oldEnd <= w->first
                             ? w->first

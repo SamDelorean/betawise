@@ -218,11 +218,16 @@ int32_t ArchiveUsbWrite(const uint8_t* data, uint32_t bytes) {
     if(!g_upload.offset &&
        (bytes < 10 || data[0] != 31 || data[1] != 139 || data[2] != 8 || (data[3] & 224)))
         return ARCHIVE_RECORD_INVALID;
-    int32_t status = ArchiveStoreWrite(s, g_upload.offset, data, bytes);
-    if(status) return status;
+    int32_t status = ArchiveStoreWriteGzip(s, g_upload.size, g_upload.offset, data, bytes);
+    if(status) {
+        g_upload.size = 0;
+        return status;
+    }
     for(uint32_t i = 0; i < bytes; i++) {
-        if(UsbFilesMemoryByte(s->append + ARCHIVE_HEADER_BYTES + g_upload.offset + i) != data[i])
+        if(UsbFilesMemoryByte(s->append + ARCHIVE_HEADER_BYTES + g_upload.offset + i) != data[i]) {
+            g_upload.size = 0;
             return FLASH_ENGINE_VERIFY;
+        }
         g_upload.crc = ArchiveCRCByte(g_upload.crc, data[i]);
     }
     g_upload.offset += bytes;

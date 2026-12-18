@@ -99,9 +99,9 @@ static int boot(int where) {
     return result;
 }
 
-static void layout(D gap, D q, int install, int keep) {
+static void layout(D gap, D q, int install, int keep, D orphan) {
     D p = q + gap;
-    D sizes[] = {gap, q, 1820, 140, 152, 1640};
+    D sizes[] = {gap, q, 1820, 140, orphan ? 0 : 152, 1640};
     memset(original, 255, sizeof original);
     memset(expected, 255, sizeof expected);
     D x = 0, y = 0;
@@ -136,6 +136,19 @@ static void layout(D gap, D q, int install, int keep) {
             y += len;
         }
         x += len;
+    }
+    if(orphan) {
+        /* No deleted entries. Only an interrupted gzip upload needs
+         * reclaiming, either a torn size or a partially written payload. */
+        assert(x == y && x + orphan <= scratch);
+        if(orphan == 8) {
+            L(original + x + 4) = 0x0000fffe;
+        } else {
+            L(original + x + 4) = orphan;
+            L(original + x + 8) = 0;
+            memset(original + x + 136, 0x35, orphan / 2);
+        }
+        x += orphan;
     }
     r = (DwnRecord){
         .magic = DWN_MAGIC, .oldEnd = x, .q = q, .n = y, .crc = crc(expected, y), .commit = 255};
@@ -193,7 +206,8 @@ static void layout(D gap, D q, int install, int keep) {
             }
         }
     }
-    printf("PASS gap=%u FM=%u, %d cut points and %d recovery cuts\n", gap, q, total, retries);
+    printf("PASS gap=%u FM=%u orphan=%u, %d cut points and %d recovery cuts\n",
+           gap, q, orphan, total, retries);
 }
 
 int main(void) {
@@ -213,19 +227,21 @@ int main(void) {
     c->startup = 0x33000;
     c->progress = 0x33100;
     c->checksum = crc(c, 60);
-    layout(152, 0, 0, 0);
-    layout(256, 512, 0, 0);
-    layout(300, 1022, 0, 0);
-    layout(1152, 384, 0, 0);
-    layout(0, 750, 0, 0);
+    layout(152, 0, 0, 0, 0);
+    layout(256, 512, 0, 0, 0);
+    layout(300, 1022, 0, 0, 0);
+    layout(1152, 384, 0, 0, 0);
+    layout(0, 750, 0, 0, 0);
     H(c->init - 2) = 0xd89;
     memset((void*)c->ids, 255, 64);
     H(c->ids + 2) = 101;
     H(c->ids + 4) = DWN_ID;
     H(c->init) = 0x2675;
     B(c->progress) = 0x9a;
-    layout(0, 750, 0, 1);
-    layout(0, 750, 1, 0);
+    layout(0, 750, 0, 1, 0);
+    layout(0, 494, 0, 1, 8);
+    layout(0, 482, 0, 1, 1500);
+    layout(0, 750, 1, 0, 0);
     assert(H(c->ids + 6) == 105 && L(c->directory + 12) == base + r.n - 1640);
     assert(L(c->startup - 8) == 0x3d800 - 3 * 256);
 }

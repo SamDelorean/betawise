@@ -16,10 +16,20 @@ shared pool excluding scratch. Free space is the largest appendable payload
 after envelope overhead, alignment and any interrupted tail.
 
 SendObject checks the declared length and initial gzip signature, method
-and reserved flags. It writes chunks directly to blank NOR, compares their
-contents and accumulates a CRC32. The header and footer follow the payload.
-The native signature commits the record last. An interrupted transfer may
-consume space until compaction. Duplicate uploads cannot replace a file.
+and reserved flags. Before streaming, it programs the aligned native record
+length at offset 4 followed by the zero RAM size at offset 8. The flash
+worker verifies each byte or word before advancing. SendObject compares
+each payload chunk against NOR and accumulates a CRC32. The rest of the
+header and the footer follow the payload. The native signature commits
+the record last. Duplicate uploads cannot replace a file.
+
+Compaction can reclaim a cancelled transfer. With the signature and RAM
+size still erased, only the length could have been programmed. Compaction
+accounts for the first eight bytes and checks the remaining sector for
+unexpected data. Once any RAM-size byte changes, the length was fully
+written and bounds the whole preflighted record. A payload without a
+length provides no such bound and is refused.
+
 GetObject checks the stored CRC and returns the original gzip bytes.
 DeleteObject marks only gzip objects deleted. Reclaim space locally with C.
 

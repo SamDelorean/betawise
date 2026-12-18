@@ -35,7 +35,7 @@ def References(rom, recipe, workspace):
         "Delete archive copy?", "Archive source", "Space is reclaimed by compaction"
     )
     if recipe == "full":
-        return [Render(rom, "No room. Delete archived files.", "Any key:back",
+        return [Render(rom, "Out of space! Delete archived files.", "Any key:back",
                        ["Existing archive copies are retained", ""])]
     if recipe == "cancel":
         return [setup]

@@ -255,13 +255,47 @@ static int32_t Publish(ArchiveStore* store, const ArchiveRecord* record, const u
     return 0;
 }
 
-int32_t ArchiveStoreWrite(ArchiveStore* store, uint32_t offset, const uint8_t* data,
-                          uint32_t bytes) {
-    uint32_t free = ArchiveStoreAvailable(store);
-    if(store->readOnly || free < 140 || offset > free - 140 || bytes > free - 140 - offset)
+enum { SIZE_OFFSET = 4, RAM_OFFSET = 8, PREFIX_END = 12 };
+
+uint32_t ArchiveStoreOrphanSize(const ArchiveStore* store) {
+    uint32_t tail = store->append;
+    uint32_t remaining = store->limit - tail;
+    if(!store->dirty || remaining < 140 || store->cleanEnd >= tail + RAM_OFFSET) {
+        return 0;
+    }
+    uint32_t tag = Read32(tail);
+    if((tag & 0xc0ffeead) != 0xc0ffeead) {
+        return 0;
+    }
+    /* Programming proceeds in address order. Until a RAM-size byte
+     * changes, even a plausible length may be a torn byte or word.
+     * Claim only the prefix. The planner checks the rest of the sector. */
+    if(tag == UINT32_MAX && Read32(tail + RAM_OFFSET) == UINT32_MAX) {
+        return RAM_OFFSET;
+    }
+    uint32_t size = Read32(tail + SIZE_OFFSET);
+    return size >= 140 && !(size & 1) && size <= remaining ? size : 0;
+}
+
+int32_t ArchiveStoreWriteGzip(ArchiveStore* store, uint32_t total, uint32_t offset,
+                              const uint8_t* data, uint32_t bytes) {
+    uint32_t size = ArchiveRecordSize(total);
+    if(store->readOnly || !size || size > ArchiveStoreAvailable(store) || !bytes ||
+       offset > total || bytes > total - offset || store->dirty != (offset != 0)) {
         return FLASH_ENGINE_RANGE;
-    /* Block all later appends until publication or a fresh tail inspection. */
-    store->dirty = true;
+    }
+    if(!offset) {
+        /* Write the native length followed by zero RAM size before any
+         * payload. Leave the signature erased until publication. */
+        uint8_t prefix[PREFIX_END - SIZE_OFFSET] __attribute__((aligned(2))) = {
+            size >> 24, size >> 16, size >> 8, size};
+        store->dirty = true;
+        int32_t status = ProgramArchiveBytes(&store->device, store->append + SIZE_OFFSET,
+                                             prefix, sizeof prefix);
+        if(status) {
+            return status;
+        }
+    }
     return ProgramArchiveBytes(&store->device, store->append + ARCHIVE_HEADER_BYTES + offset, data,
                                bytes);
 }
@@ -279,11 +313,15 @@ int32_t ArchiveStorePublishGzip(ArchiveStore* store, const char* name, uint32_t 
                        .storedChecksum = crc};
     uint8_t header[ARCHIVE_HEADER_BYTES] __attribute__((aligned(2)));
     if(store->readOnly || !store->dirty || r.size > ArchiveStoreAvailable(store) ||
-       !ArchiveGzipHeader(header, &r, name))
+       Read32(r.address + SIZE_OFFSET) != r.size || Read32(r.address + RAM_OFFSET) ||
+       !ArchiveGzipHeader(header, &r, name)) {
         return ARCHIVE_RECORD_INVALID;
-    int32_t status =
-        ProgramArchiveBytes(&store->device, r.address + 4, header + 4, sizeof header - 4);
-    if(status) return status;
+    }
+    int32_t status = ProgramArchiveBytes(&store->device, r.address + PREFIX_END,
+                                         header + PREFIX_END, sizeof header - PREFIX_END);
+    if(status) {
+        return status;
+    }
     return Publish(store, &r, header);
 }
 
