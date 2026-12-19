@@ -11,6 +11,9 @@ OBJCOPY = $(CROSS_COMPILE)objcopy
 ASFLAGS = --pcrel -m68000
 # CPU, ABI, addressing and alignment defaults belong to the toolchain.
 CFLAGS = -Os -I"$(TOP)/os3k/build" -I"$(TOP)/os3k" -ffunction-sections -fdata-sections
+ifneq ($(filter %.OS3KApp,$(TARGET)),)
+CFLAGS += $(OS3K_APPLET_CFLAGS)
+endif
 OS3K_LIB = $(TOP)/os3k/build/libos3k.a
 OS3K_LDS = $(TOP)/os3k/os3k.lds
 OS3K_RUNTIME_LIBS = $(shell $(CC) -print-libgcc-file-name)

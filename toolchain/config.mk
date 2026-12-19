@@ -3,6 +3,8 @@ OS3K_TOP := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/..)
 OS3K_TOOLCHAIN ?= $(OS3K_TOP)/toolchain/build/install
 CROSS_COMPILE ?= $(OS3K_TOOLCHAIN)/bin/m68k-elf-
 export CROSS_COMPILE OS3K_TOOLCHAIN
+# Shared by the applet rules and MicroPython's upstream archive build.
+OS3K_APPLET_CFLAGS := -fno-move-loop-invariants
 OS3K_MODE_DIR ?= $(if $(BUILD),$(BUILD),$(if $(BUILD_DIR),$(BUILD_DIR),build))
 OS3K_COMPILER_STAMP = $(OS3K_MODE_DIR)/os3k-compile-mode
 OS3K_LINK_STAMP = $(OS3K_MODE_DIR)/os3k-link-mode

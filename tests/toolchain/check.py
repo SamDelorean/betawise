@@ -197,6 +197,25 @@ bss: .space 8
                 run(['m68k-linux-gnu-objcopy', '-O', 'binary', output, self.out/'flat.bin'])
                 self.assertEqual(obj.read_bytes(), original)
 
+    def test_word_moves_with_address_registers(self):
+        # Force the post-reload peephole to see a word in an address register.
+        # Folding either move into an OS3K group used to violate constraints.
+        source = self.out / 'word.c'
+        source.write_text("""extern unsigned short value;
+unsigned short load(void) {
+    register unsigned short word __asm__("a3") = value;
+    __asm__ volatile ("" : "+a" (word));
+    return word;
+}
+void store(unsigned short input) {
+    register unsigned short word __asm__("a3") = input;
+    __asm__ volatile ("" : "+a" (word));
+    value = word;
+}
+""")
+        run([PREFIX + 'gcc', '-Os', '-fno-move-loop-invariants',
+             '-c', source, '-o', self.out / 'word.o'])
+
     def test_folded_operands_calls_and_live_registers(self):
         source, obj = self.out/'ops.c', self.out/'ops.o'
         source.write_text("""extern volatile int external;

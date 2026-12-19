@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory(prefix="fm-codec-stack-") as temporary:
             [
                 prefix + "gcc",
                 "-Os",
+                "-fno-move-loop-invariants",
                 "-fstack-usage",
                 "-Wall",
                 "-Wextra",

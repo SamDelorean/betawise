@@ -31,7 +31,7 @@ CFLAGS += -DMICROPY_CONFIG_ROM_LEVEL=$(ROM_LEVEL)
 CFLAGS += -I../../os3k -I. -I$(TOP) -I$(BUILD) -malign-int -fno-short-enums
 # OS3K supplies libc calls directly, without glibc fortify wrappers.
 CFLAGS += -U_FORTIFY_SOURCE
-CFLAGS += -fno-store-merging -Os -DNDEBUG -ffunction-sections -fdata-sections
+CFLAGS += -fno-store-merging -Os $(OS3K_APPLET_CFLAGS) -DNDEBUG -ffunction-sections -fdata-sections
 
 # Use basenames so source paths cannot escape the variant build directory.
 LIBM_SRC := $(filter-out thumb_vfp_sqrtf.c,$(notdir $(wildcard $(TOP)/lib/libm/*.c)))

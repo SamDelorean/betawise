@@ -1,0 +1,12 @@
+--- a/gcc/config/m68k/m68k.cc
++++ b/gcc/config/m68k/m68k.cc
+@@ -7322,4 +7322,9 @@
+ m68k_os3k_fold_other_p (rtx reg, rtx mem, rtx other)
+ {
++  /* The OS3K load and store patterns accept address registers only for
++     longwords.  After reload we cannot ask for a different register, so
++     retain the original address calculation and move for narrower modes.  */
++  if (ADDRESS_REG_P (other) && GET_MODE (mem) != SImode)
++    return false;
+   return m68k_os3k_fold_p (reg, mem) && !reg_overlap_mentioned_p (reg, other);
+ }

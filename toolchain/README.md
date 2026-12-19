@@ -46,7 +46,9 @@ Linux procedure. Native Windows/MSYS2 and macOS are not CI-qualified yet.
 - m68000, soft float, separate data, short enums, omitted frame pointers,
   OS3K relative groups, no fortify wrappers and disabled store merging are
   compiler defaults. Optimization and per-function/data sections are build
-  policy. MicroPython and Logo explicitly use full-size internal enums.
+  policy. Applet C builds also use `-fno-move-loop-invariants` for size,
+  including the MicroPython archive. The SDK and separately built RAM
+  workers retain their own flags. MicroPython and Logo explicitly use full-size internal enums.
 - The tested `-mno-strict-align` policy is retained. Typed word/long pointers
   must still be even; firmware can place applet RAM/ROM at a two-byte offset.
 - A5 remains the unshifted applet RAM base. There are no shared libraries or

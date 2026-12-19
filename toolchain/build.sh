@@ -105,7 +105,13 @@ patch_softfloat() {
         (cd "$gcc_tree"; patch --batch -p1 < "$here/patches/gcc-12.2.0-gas-metadata.patch")
         printf '%s\n' "$gas_stamp" > "$gcc_tree/.os3k-patched"
     fi
-    test "$(cat "$gcc_tree/.os3k-patched")" = "$gas_stamp" || {
+    fold_patch="$here/patches/gcc-12.2.0-fold-register.patch"
+    fold_stamp=$({ printf '%s\n' "$gas_stamp"; cat "$fold_patch"; } | sha256 | cut -d' ' -f1)
+    if [ "$(cat "$gcc_tree/.os3k-patched")" = "$gas_stamp" ]; then
+        (cd "$gcc_tree"; patch --batch --forward -p1 < "$fold_patch")
+        printf '%s\n' "$fold_stamp" > "$gcc_tree/.os3k-patched"
+    fi
+    test "$(cat "$gcc_tree/.os3k-patched")" = "$fold_stamp" || {
         echo 'GCC patch changed: select a fresh NATIVE_WORK.' >&2; exit 1;
     }
 }
