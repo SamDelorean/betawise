@@ -4,6 +4,11 @@ TARGET = build/libos3k.a build/crt0-minimal.o
 OS3K_GENERATED_HEADERS = build/version.h
 
 include ../Makefile.common
+
+# This saves space in both picker users. Other SDK objects can grow.
+build/os3k_font_picker.o: private CFLAGS += -fno-move-loop-invariants
+build/os3k_font_picker.o: Makefile
+
 build/os3k.o build/os3k_console_keys.o build/os3k_console_input.o build/os3k_display.o build/os3k_stdlib.o: os3k_display_internal.h
 
 build/os3k_applet.o: os3k_applet_internal.h
