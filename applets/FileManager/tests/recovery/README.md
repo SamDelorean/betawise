@@ -17,6 +17,15 @@ python3 applets/FileManager/tests/applet-install/run.py --all-cuts
 The first command needs no private firmware. It checks both native loader
 layouts, relocations, worker size, stack frames, the erased reservation and
 streamed reconstruction against independently constructed packed images.
+It also runs `check-loader.py` with the pinned assembler, m68k-linux-gnu-gcc
+and qemu-m68k. That test executes `downward-family.S` with `DWN4_AUTO` for
+both families against independently authored records: source retries,
+conflicting and duplicate records, every site index, both worker parts,
+maximum combined size, malformed lengths and offsets, and minimum spans.
+Flash guard pages and RAM canaries check reads and writes; invalid bounds
+must be refused with the entire flash mapping inaccessible. This assembly
+execution supplements the C search differential checks and static layout
+checks; it does not execute the supervisor entry or gate under Linux.
 The second command needs qemu-m68k and m68k-linux-gnu-gcc. It runs the
 production worker against a simulated flash device, interrupting each flash
 call halfway and repeating erase cuts with an apparently blank sector.
@@ -43,6 +52,10 @@ check the selected gate and slot symbols, compare loader bytes at three
 link addresses, test CRC continuation and guard the end of each QEMU
 scan range. The worker cut test now runs in this suite. The private
 emulator suite includes the installer service-key and Neo boot tests.
+The five guard-page ranges are standalone loader inputs, not synthetic
+native discovery claims. In particular, shortening a native Neo pool to
+`0x5f0000` can admit two handoffs; native discovery must keep rejecting that
+ambiguity. Discovery and scratch selection are checked separately.
 
 Use `python3 applets/FileManager/tests/compaction/run.py --all-cuts --case retry`
 to interrupt descriptor publication twice before commitment. Add

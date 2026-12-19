@@ -40,3 +40,5 @@ for hardware in (1, 2):
 subprocess.run(
     [sys.executable, research / "check-downward-search.py", "--grid", "--sample"], check=True
 )
+
+subprocess.run([sys.executable, here / "check-loader.py"], check=True)

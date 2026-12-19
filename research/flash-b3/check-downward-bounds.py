@@ -8,6 +8,8 @@ env = runpy.run_path(str(here / 'check-downward-locator.py'))
 loader = 'downward-family.S'
 # Independent scan windows. Native discovery and scratch selection are
 # tested through FirmwareDiscover and BootstrapWorkspaceFind separately.
+# In particular, 0x5f0000 is a loader window, not a discovered Neo layout:
+# shrinking the native pool can make two SmallROM handoffs admissible.
 cases = [(1, 0x408000, 0x4c0000), (2, 0x408000, 0x5c0000),
          (2, 0x470000, 0x800000), (2, 0x470000, 0x600000),
          (2, 0x470000, 0x5f0000)]
@@ -32,7 +34,7 @@ int main(void){
         InstalledBounds[2]^=1;
         if(grid(flash,ram,&record)!=-1)return 5;
         munmap(flash,n+4096);
-        for(unsigned i=0; i<4; ++i){
+        for(unsigned i=0; i<6; ++i){
             if(fread(InstalledBounds,12,1,stdin)!=1)return 6;
             if(grid(flash,ram,&record)!=-1)return 7;
         }
@@ -62,7 +64,8 @@ with tempfile.TemporaryDirectory() as tmp:
             payload+=blob+rec
             # Correct CRC, invalid geometry. No mapped flash remains here.
             limit=0x500000 if width==1 else 0x800000
-            for a,b in [(start,start),(0x400000,end),(start,limit+128),(start,end-2)]:
+            for a,b in [(start,start),(0x400000,end),(start,limit+128),(start,end-2),
+                        (end,start),(0xffffff80,end)]:
                 invalid=struct.pack('>II',a,b)
                 payload+=invalid+struct.pack('>I',zlib.crc32(invalid))
         subprocess.run(['qemu-m68k','./test'],input=payload,cwd=folder,check=True)
