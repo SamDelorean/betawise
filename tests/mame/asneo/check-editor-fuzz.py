@@ -41,7 +41,7 @@ if not a.verify_only:
     glyph=glyphs[ord(ch)];image.paste(glyph,(x,0));x+=glyph.width
    ImageChops.invert(image.convert('L')).save(out/f'expected-{i}.png')
  symbols={r.split()[2]:int(r.split()[0],16)&0x7fffffff for r in subprocess.check_output(['m68k-linux-gnu-nm',str(out/'CoWriterBetaWise.elf')],text=True).splitlines() if len(r.split())==3}
- config=dict(directory=str(out),lcd_module=str(HERE/'NeoLCD.lua'),count=len(cases),batch_offset=symbols['FuzzTestBatch'],probe_offset=symbols['g_probe'],fuzz_offset=symbols['g_fuzz'],got_size=symbols['__os3k_got_size'])
+ config=dict(directory=str(out),lcd_module=str(HERE/'NeoLCD.lua'),count=len(cases),batch_offset=symbols['FuzzTestBatch'],probe_offset=symbols['g_probe'],fuzz_offset=symbols['g_fuzz'],got_size=symbols.get('__os3k_got_size', 0))
  script='\n'.join('local '+k+'='+json.dumps(v) for k,v in config.items())+'\nlocal sample_cases={'+','.join('['+str(i)+']=true' for i in samples)+'}\n'+(SUPPORT/'FuzzHarness.lua').read_text();(out/'fuzz.lua').write_text(script)
  with (out/'mame.log').open('w') as log:
   subprocess.run([str(ROOT/'mame/mame'),'asneo','-rompath',str(out/'roms'),'-nvram_directory',str(out/'nvram'),'-cfg_directory',str(out/'cfg'),'-video','none','-sound','none','-nothrottle','-seconds_to_run','15000','-autoboot_delay','0','-autoboot_script',str(out/'fuzz.lua'), '-noreadconfig'],stdout=log,stderr=subprocess.STDOUT,env={**os.environ,'SDL_VIDEODRIVER':'dummy'},timeout=7200,check=True, cwd=out.resolve())

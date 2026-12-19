@@ -7,7 +7,7 @@ Run from any directory after building the applets listed in `apps`:
 This is a static size estimate, not a shared-library build or equivalence test.
 Defaults to one Neo build per app; alternative Python/Brain/Bible profiles are not
 counted as separately installed consumers. Cohort one preserves the original
-six apps; cohort two adds the original opt-in/prototype apps; cohort three
+six apps; cohort two adds BetaWriter and FileManager; cohort three
 adds Fizmo. Does not rebuild or modify any applet.
 
 Attribution uses SDK object/libgcc archive/bundled-math symbol names. Counts
@@ -59,7 +59,7 @@ for p in (root/'applets/MicroPython/build/core/lib/libm').glob('*.o'):
  mathnames.update(n for n,a,s,t in records(p))
 for p in [root/'applets/UCBLogo/build/softmath.o']:
  mathnames.update(n for n,a,s,t in records(p))
-apps={'HelloWorld':'HelloWorld/build/HelloWorld.elf','DebugTool':'DebugTool/build/DebugTool.elf','MicroPython-core':'MicroPython/build/core/MicroPython.elf','UCBLogo':'UCBLogo/build/UCBLogo.elf','BibleWise':'BibleWise/build/KJV/BibleWise.elf','BrainWise':'BrainWise/build/BrainWise.elf','BetaWriter':'BetaWriter/build/a000/BetaWriter.elf',f'FileManager-{suffix}':f'FileManager/build/{family}/FileManager-{suffix}.elf','CoWriter':'CoWriterBetaWise/build/journal/CoWriterBetaWise.elf','Fizmo':'Fizmo/build/Fizmo.elf'}
+apps={'HelloWorld':'HelloWorld/build/HelloWorld.elf','DebugTool':'DebugTool/build/DebugTool.elf','MicroPython-core':'MicroPython/build/core/MicroPython.elf','UCBLogo':'UCBLogo/build/UCBLogo.elf','BibleWise':'BibleWise/build/KJV/BibleWise.elf','BrainWise':'BrainWise/build/BrainWise.elf','BetaWriter':'BetaWriter/build/a000/BetaWriter.elf',f'FileManager-{suffix}':f'FileManager/build/{family}/FileManager-{suffix}.elf','Fizmo':'Fizmo/build/Fizmo.elf'}
 allapps={}
 for app,p in apps.items():
  funcs={}; seen=set()

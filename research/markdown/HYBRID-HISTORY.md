@@ -34,7 +34,7 @@ experiment does not remove all diagnostics and was not applied to release code.
 
 ## Hybrid design
 
-`make -C betawise/applets/CoWriterBetaWise HISTORY=hybrid OS3K_FIXUPS=0`
+`make -C betawise/research/markdown/history-prototypes HISTORY=hybrid OS3K_FIXUPS=0`
 
 The BWH1 prototype reserves **1,085 bytes** at EOF: sixteen 64-byte slots and the
 61-byte root. Each occupied slot contains a transaction packet and an opaque pad;

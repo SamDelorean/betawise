@@ -44,7 +44,20 @@ emu.register_frame_done(function()
   local sig=lcd.refresh()
   if phase=='boot'and frame>1100 then
    flash,ram,target=app(0xa101);local _,awram=app(0xa000)
-   if flash and ram and awram and mem:read_u32(ram+probe_offset)==0x4d445052 then editor=awram+0x12;probe=ram+probe_offset;fuzz=ram+fuzz_offset;print('PASS firmware-dispatched fuzz driver');got_tap=mem:install_write_tap(ram,ram+got_size-1,'watch_got',function(offset,data,mask)got_error=got_error or string.format('unexpected GOT write step=%d PC=%x addr=%x',mem:read_u32(fuzz),cpu.state.CURPC.value,offset)end);launch()end
+   if flash and ram and awram and mem:read_u32(ram+probe_offset)==0x4d445052 then
+    editor=awram+0x12
+    probe=ram+probe_offset
+    fuzz=ram+fuzz_offset
+    print('PASS firmware-dispatched fuzz driver')
+    -- Only historical linkers allowed a GOT in applet RAM.
+    if got_size>0 then
+     got_tap=mem:install_write_tap(ram,ram+got_size-1,'watch_got',function(offset,data,mask)
+      got_error=got_error or string.format('unexpected GOT write step=%d PC=%x addr=%x',
+       mem:read_u32(fuzz),cpu.state.CURPC.value,offset)
+     end)
+    end
+    launch()
+   end
   elseif phase=='call'and returned()then
    record();restore()
    if sample_cases[index]then save();mode=mem:read_u8(0x48be);callmode(12);phase='hide';start=frame else next_case()end

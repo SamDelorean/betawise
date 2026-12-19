@@ -4,7 +4,7 @@
 for the optimized implementation and current timings.
 
 2026-11-27, original Neo 3.15 / retained AlphaWord Plus. Implementation:
-[CoWriter BetaWise](../../applets/CoWriterBetaWise/README.md).
+[CoWriter BetaWise](RESEARCH-RETENTION.md).
 
 Both alternatives work, including grouped typing, automatic edits, redo branches,
 selection restoration and bounded history. The journal is smaller and generally
@@ -17,13 +17,13 @@ faster than the other.
 ## Build and controls
 
 ```sh
-make -C applets/CoWriterBetaWise HISTORY=journal OS3K_FIXUPS=0
-make -C applets/CoWriterBetaWise HISTORY=inline OS3K_FIXUPS=0
+make -C research/markdown/history-prototypes HISTORY=journal OS3K_FIXUPS=0
+make -C research/markdown/history-prototypes HISTORY=inline OS3K_FIXUPS=0
 # Control build without undo:
-make -C applets/CoWriterBetaWise HISTORY=none OS3K_FIXUPS=0
+make -C research/markdown/history-prototypes HISTORY=none OS3K_FIXUPS=0
 ```
 
-Images are `applets/CoWriterBetaWise/build/{journal,inline,none}/CoWriterBetaWise.OS3KApp`.
+Images are `research/markdown/history-prototypes/build/{journal,inline,none}/CoWriterBetaWise.OS3KApp`.
 The alternatives deliberately have the same A101 ID and hidden applet name;
 install one at a time. Use separate disposable files/sessions: journal and inline
 history have different format signatures. A foreign history signature is rejected
@@ -71,7 +71,7 @@ edits. This avoids making derived face controls authoritative undo state.
 
 ## Journal alternative
 
-[History.inc](../../applets/CoWriterBetaWise/History.inc) contains the shared
+[History.inc](history-prototypes/History.inc) contains the shared
 transaction machinery and journal path. An operation header is 21 bytes and
 records transaction ID, source position, removed count and inserted count.
 Before/after source bytes follow in bounded opaque packets in the trailer.

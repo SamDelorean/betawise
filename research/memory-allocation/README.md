@@ -20,14 +20,16 @@ and libgcc (2,062). These are symbol-name estimates of SDK/runtime overlap,
 not total applet sizes, semantic clone detection or net shared-runtime savings.
 The script documents attribution and shared-runtime overhead exclusions.
 
-Reproduce from the workspace root with initialized applet submodules, the local
+The current estimator excludes the retired CoWriter companion. For the original
+ten-app baseline use the [pre-retirement revision](../markdown/RESEARCH-RETENTION.md).
+Run from the workspace root with initialized applet submodules, the local
 OS3K toolchain and BibleWise KJV source data:
 
 ```sh
 (
 set -e
 make -B -C betawise/os3k -j2
-for app in HelloWorld DebugTool UCBLogo BibleWise BrainWise BetaWriter FileManager CoWriterBetaWise Fizmo; do
+for app in HelloWorld DebugTool UCBLogo BibleWise BrainWise BetaWriter FileManager Fizmo; do
     make -B -C "betawise/applets/$app" -j2
 done
 make -B -C betawise/applets/MicroPython -j2 VARIANT=core

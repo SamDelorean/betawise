@@ -66,7 +66,7 @@ These describe the recorded SDK/toolchain state, not arbitrary future builds.
 The runner now supports `--optimized` and `--app-build`. Previously it always
 built with `OS3K_FIXUPS=0`, which could not detect this failure. Prebuilt testing
 copies the matching ELF/image pair unchanged and retains its hash with each run.
-See the [applet commands and constraints](../../applets/CoWriterBetaWise/README.md#deterministic-verification).
+See the [retired applet revision and replay instructions](RESEARCH-RETENTION.md).
 
 - The unchanged default production image passed **21 suites, 281 checkpoints
   and 264 exact bitmap comparisons**. Every retained CoWriter image has the production

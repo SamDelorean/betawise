@@ -16,7 +16,6 @@ from screen_bitmap import compare
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
-APP = ROOT / 'betawise/applets/CoWriterBetaWise'
 RESEARCH = ROOT / 'betawise/research/markdown'
 ap = argparse.ArgumentParser()
 ap.add_argument('--app-source',type=Path,help='isolated applet source for mutation/replay tests')
@@ -36,8 +35,7 @@ ap.add_argument('--prepare-only', action='store_true')
 a = ap.parse_args()
 if a.case == 'reject' and a.history_budget != 256:
     ap.error('--case reject requires --history-budget 256 and a matching build')
-if a.app_source: APP=a.app_source.resolve()
-elif a.history in ('inline','hybrid'): APP=RESEARCH/'history-prototypes'
+APP = a.app_source.resolve() if a.app_source else RESEARCH / 'history-prototypes'
 out = a.output.resolve()
 out.mkdir(parents=True, exist_ok=False)
 built=out/'build'
@@ -56,9 +54,9 @@ with (out / 'build.log').open('w') as log:
         subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
 firmware = ROOT / 'Ghidra/Alphasmart Neo/SmartApplets'
 mame = ROOT / 'mame/mame'
-prepare_session(out, firmware, 'extra', mame)
 font = a.font_image.resolve() if a.font_image else ROOT / 'betawise/fonts/build/BetaWiseSans-Small/BetaWiseSans-Small.OS3KApp'
 images = [firmware / 'alphawordplus.os3kapp', font, built/'CoWriterBetaWise.OS3KApp']
+prepare_session(out, firmware, 'extra', mame, images=images)
 (out/'sources').mkdir()
 source_inputs=list(APP.glob('*.c'))+list(APP.glob('*.inc'))+[APP/'Makefile',Path(__file__),RESEARCH/'EditorHarness.lua',HERE/'NeoLCD.lua']
 shutil.copyfile(sdk_lib,out/'sources/libos3k.a')
@@ -66,16 +64,9 @@ shutil.copyfile(ROOT/'betawise/os3k/os3k.lds',out/'sources/os3k.lds')
 for p in source_inputs:
     shutil.copyfile(p,out/'sources'/p.name)
 shutil.copyfile(built/'CoWriterBetaWise.elf',out/'CoWriterBetaWise.elf')
-flash = bytearray((out / 'nvram/asneo/flashnv').read_bytes())
-flash[0x70000:] = b'\xff' * (len(flash) - 0x70000)
-offset = 0x70000
 (out / 'artifacts').mkdir()
 for image in images:
-    data = image.read_bytes()
-    flash[offset:offset+len(data)] = data
-    offset += len(data)
     shutil.copyfile(image, out / 'artifacts' / image.name)
-(out / 'nvram/asneo/flashnv').write_bytes(flash)
 if a.prepare_only:
     print('Prepared CoWriter BetaWise:', out)
     sys.exit(0)

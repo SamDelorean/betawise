@@ -1,6 +1,7 @@
 # Editor differential fuzzing
 
-This compares the actual 68k CoWriter history/native editor integration in
+This compares the [archived CoWriter companion](../../../../research/markdown/RESEARCH-RETENTION.md)
+and native editor in
 **disposable MAME state** against the installed GtkSourceView 4 text/undo engine
 (the engine linked by local Mousepad). It is API-level editing fuzzing, not a
 recording of physical keyboard scanning. The existing AlphaWord UI regressions
@@ -53,8 +54,9 @@ the batch driver avoids an additional outer repaint after every event.
 Each operation independently checks the entire visible buffer, source-caret
 ordinal, reviewed-font cursor x/y, encoded-packet framing, native A7 gap sentinels
 and persisted source count. The small guest decoder does not use the production
-Markdown lexer/count cache. A write watch on the GOT catches invalid execution
-context. The host then independently decodes every final file and verifies its
+Markdown lexer/count cache. The current linker rejects GOT sections. Historical builds
+with a GOT retain the write watch for invalid execution context.
+The host independently decodes every final file and verifies its
 buffer, caret, selection state, root count and paired inline boundary identities.
 
 Every case saves its full raw file and 94-byte editor descriptor in `records.bin`,

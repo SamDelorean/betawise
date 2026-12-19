@@ -1,10 +1,14 @@
 # Markdown research retention and reproduction
 
-Journal is the selected implementation. Inline BWI6 and the fixed-metadata BWH1
-hybrid have been moved out of the applet into [history-prototypes/](history-prototypes/README.md).
-The normal applet builds journal or the no-history control only. The MAME runner
-routes explicit inline/hybrid comparisons to the archived sources; `--app-source`
-can select another exact source snapshot.
+CoWriter BetaWise is retired. The last pre-retirement BetaWise revision is
+`c2688a270cf75c0da30e7d304797181adc8cfbdb`. Use that checkout for the 0.2f
+journal applet and historical commands that refer to `applets/CoWriterBetaWise`.
+
+The [CoWriter runner](../../tests/mame/asneo/check-cowriter.py) and editor
+fuzz tests now use the frozen [0.2e sources](history-prototypes/) for all
+four modes (journal, none, inline and hybrid). Use `--app-source` to override
+the snapshot. These tests exercise the AlphaWord companion in disposable
+sessions. BetaWriter has [separate acceptance tests](../../applets/BetaWriter/README.md).
 
 ## Conclusions retained
 
@@ -12,7 +16,7 @@ can select another exact source snapshot.
 | --- | --- |
 | Native rich-text faces and hidden Markdown delimiters | Four face slots work; retaining visible ASCII markers avoids relying on hidden source surviving every transfer. [Live Markdown](LIVE-MARKDOWN.md), historical probe sources. |
 | Document-sized formatting buffers | Replaced by streaming/local edits and bounded scratch. [Local editing](UNDO-LOCAL-EDITS.md). |
-| Same-file before/after journal | Selected: simpler native editing integration, smaller code and faster bulk replacement. [Current comparison](HYBRID-HISTORY.md); applet `History.inc`. |
+| Same-file before/after journal | Selected: simpler native editing integration, smaller code and faster bulk replacement. [Current comparison](HYBRID-HISTORY.md); [prototype journal](history-prototypes/History.inc). |
 | Inline birth/death runs | Saves payload copying but adds run, scanner and layout maintenance. Frozen source in `history-prototypes`. |
 | Fixed-size trailer with inline retention | No benefit from the fixed reservation over inline; unused slots worsen memory pressure. [Hybrid findings](HYBRID-HISTORY.md). Not selected. |
 | Repeated context/format/layout scans | Bound-RAM spans, local context, viewport preservation and reformatting on replay reduce costs. [Viewport findings](UNDO-VIEWPORT.md). |
@@ -51,9 +55,7 @@ inputs. Historical timings describe the recorded implementation; they do not
 promise byte-identical results from a newer SDK/toolchain. Generated copies of
 SDK libraries and firmware images are not retained as research evidence.
 
-Authored prototype code stays under `history-prototypes`; the chosen journal
-implementation and current build remain in the applet. Original firmware and
-interactive user sessions are untouched. The previously requested final 18 KB
+Original firmware and interactive user sessions are untouched. The final 18 KB
 Markdown demonstration GIF is kept separately at workspace
 `demos/neo-markdown-20261122.gif`, labelled historical rather than current behavior.
 

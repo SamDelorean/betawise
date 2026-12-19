@@ -20,12 +20,11 @@ BetaWise Terminal Medium, Small and Tiny share `0xA1F0`; install only one at a t
 
 | Vendor ID reused | Replacement | Replaces |
 | --- | --- | --- |
-| `0xA101` | [CoWriter BetaWise](CoWriterBetaWise/README.md) | CoWriter executable / AlphaWord companion hook |
-| `0xA000` | [BetaWriter](BetaWriter/README.md) | AlphaWord Plus (development fixture; opt-in production-ID build) |
+| `0xA000` | [BetaWriter](BetaWriter/README.md) | AlphaWord Plus (experimental, default build identity) |
 
 This is an explicit compatibility replacement, not a new allocation from the
 historical AlphaSmart ID block. It cannot coexist with the original executable
-under that ID. Dictionary/topic resource IDs remain unchanged.
+under that ID.
 
 <a id="reading-fonts"></a>
 

@@ -19,11 +19,9 @@ See the [replacement plan](WRITER-REPLACEMENT-PLAN.md),
 [word-tool acceptance](BETAWRITER-WORD-TOOLS.md), and
 [font-picker acceptance](BETAWRITER-FONTS.md). Configurable shortcuts/layouts
 and remaining release qualification are subsequent work.
-The CoWriter companion is retained as the earlier implementation reference.
-
-The first applet implementation is [CoWriter BetaWise](../../applets/CoWriterBetaWise/README.md):
-an explicit A101 replacement with visible Markdown, list assistance, smart
-punctuation and selection replacement, with native navigation unchanged. Experimental undo/redo prototypes are compared in [UNDO-OPTIMIZATION.md](UNDO-OPTIMIZATION.md). The research prototypes and historical captures below remain separate experiments.
+CoWriter BetaWise is retired. Its [history experiments](UNDO-OPTIMIZATION.md)
+and [regression fixtures](RESEARCH-RETENTION.md) remain available for research.
+BetaWriter remains experimental and is excluded from publication.
 
 **Current interactive prototype:** [Markdown while typing](LIVE-MARKDOWN.md)
 adds asterisk/underscore emphasis, literal list markers and continuation,
