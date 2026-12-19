@@ -199,7 +199,7 @@ bss: .space 8
 
     def test_word_moves_with_address_registers(self):
         # Force the post-reload peephole to see a word in an address register.
-        # Folding either move into an OS3K group used to violate constraints.
+        # Both moves should fold, even though the register is already fixed.
         source = self.out / 'word.c'
         source.write_text("""extern unsigned short value;
 unsigned short load(void) {
@@ -213,8 +213,39 @@ void store(unsigned short input) {
     value = word;
 }
 """)
+        obj = self.out / 'word.o'
         run([PREFIX + 'gcc', '-Os', '-fno-move-loop-invariants',
-             '-c', source, '-o', self.out / 'word.o'])
+             '-c', source, '-o', obj])
+        groups = elf(obj).get_section_by_name('.os3k.groups').data()
+        # Kind 1 loads and kind 2 stores. A separate address would be kind 0.
+        self.assertCountEqual([kind for _, _, kind in struct.iter_unpack('>III', groups)],
+                              [1, 2])
+        self.link('.text\n.globl Os3kEntry\nOs3kEntry: rts\n'
+                  '.data\n.globl value\nvalue: .word 0x8000\n',
+                  extra=(obj, '-u', 'load', '-u', 'store'))
+
+    def test_reject_byte_moves_with_address_registers(self):
+        # Raw opcodes bypass the assembler's own rejection of MOVE.B
+        # from (A0) to A3 and from A3 to (A0), respectively.
+        for kind, opcode in [(1, 0x1650), (2, 0x108b)]:
+            with self.subTest(kind=kind):
+                _, result = self.link(f""".text
+.globl Os3kEntry
+Os3kEntry:
+    lea 0(%pc),%a0
+    adda.l #0,%a0
+    .reloc .-4,R_68K_PC32,target+4
+    .word {opcode}
+end:
+    rts
+.pushsection .os3k.groups
+.long Os3kEntry,end,{kind}
+.popsection
+.data
+target: .word 0
+""", success=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b'group payload does not match its contract', result.stderr)
 
     def test_folded_operands_calls_and_live_registers(self):
         source, obj = self.out/'ops.c', self.out/'ops.o'
@@ -435,7 +466,8 @@ int live(void) {
                 self.assertEqual(len(fixups(output)),18)
 
     def test_broader_effective_address_payloads(self):
-        cases=[(1,'move.l (%a2),%a2'),(1,'move.l (%a2),16(%a3)'),
+        cases=[(1,'move.w (%a2),%a3'),(2,'move.w %a3,(%a2)'),
+               (1,'move.l (%a2),%a2'),(1,'move.l (%a2),16(%a3)'),
                (2,'move.l 16(%a3),(%a2)'),(2,'move.l #0x12345678,(%a2)'),
                (5,'add.l (%a2),%d3'),(5,'adda.l (%a2),%a3'),
                (6,'addq.l #3,(%a2)'),(6,'addi.l #0x12345678,(%a2)'),

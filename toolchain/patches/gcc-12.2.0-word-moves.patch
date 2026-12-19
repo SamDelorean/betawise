@@ -1,0 +1,21 @@
+--- a/gcc/config/m68k/m68k.cc
++++ b/gcc/config/m68k/m68k.cc
+@@ -7323,6 +7323,5 @@
+ {
+-  /* The OS3K load and store patterns accept address registers only for
+-     longwords.  After reload we cannot ask for a different register, so
+-     retain the original address calculation and move for narrower modes.  */
+-  if (ADDRESS_REG_P (other) && GET_MODE (mem) != SImode)
++  /* MOVEA.W sign-extends and preserves flags.  Word stores read the low
++     word.  Only byte moves exclude address registers after reload.  */
++  if (ADDRESS_REG_P (other) && GET_MODE (mem) == QImode)
+     return false;
+--- a/gcc/config/m68k/m68k.md
++++ b/gcc/config/m68k/m68k.md
+@@ -6325,4 +6325,4 @@
+ 
+-(define_mode_attr os3k_load_dst [(QI "=dm") (HI "=dm") (SI "=adm")])
+-(define_mode_attr os3k_store_src [(QI "dmi") (HI "dmi") (SI "admi")])
++(define_mode_attr os3k_load_dst [(QI "=dm") (HI "=adm") (SI "=adm")])
++(define_mode_attr os3k_store_src [(QI "dmi") (HI "admi") (SI "admi")])
+ (define_mode_attr os3k_alu_dst [(QI "+d") (HI "+d") (SI "+ad")])

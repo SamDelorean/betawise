@@ -61,7 +61,13 @@ if [ "$mode" = binutils ] || [ "$mode" = all ]; then
         (cd "$work/binutils-2.40"; patch --batch -p1 < "$here/patches/binutils-2.40-bss-placement.patch")
         printf '%s\n' "$bss_stamp" > "$work/binutils-2.40/.os3k-patched"
     fi
-    test "$(cat "$work/binutils-2.40/.os3k-patched")" = "$bss_stamp" || {
+    word_patch="$here/patches/binutils-2.40-word-moves.patch"
+    word_stamp=$({ printf '%s\n' "$bss_stamp"; cat "$word_patch"; } | sha256 | cut -d' ' -f1)
+    if [ "$(cat "$work/binutils-2.40/.os3k-patched")" = "$bss_stamp" ]; then
+        (cd "$work/binutils-2.40"; patch --batch --forward -p1 < "$word_patch")
+        printf '%s\n' "$word_stamp" > "$work/binutils-2.40/.os3k-patched"
+    fi
+    test "$(cat "$work/binutils-2.40/.os3k-patched")" = "$word_stamp" || {
         echo 'Binutils patch changed: select a fresh NATIVE_WORK.' >&2; exit 1;
     }
     mkdir -p "$work/build-binutils"
@@ -111,7 +117,13 @@ patch_softfloat() {
         (cd "$gcc_tree"; patch --batch --forward -p1 < "$fold_patch")
         printf '%s\n' "$fold_stamp" > "$gcc_tree/.os3k-patched"
     fi
-    test "$(cat "$gcc_tree/.os3k-patched")" = "$fold_stamp" || {
+    word_patch="$here/patches/gcc-12.2.0-word-moves.patch"
+    word_stamp=$({ printf '%s\n' "$fold_stamp"; cat "$word_patch"; } | sha256 | cut -d' ' -f1)
+    if [ "$(cat "$gcc_tree/.os3k-patched")" = "$fold_stamp" ]; then
+        (cd "$gcc_tree"; patch --batch --forward -p1 < "$word_patch")
+        printf '%s\n' "$word_stamp" > "$gcc_tree/.os3k-patched"
+    fi
+    test "$(cat "$gcc_tree/.os3k-patched")" = "$word_stamp" || {
         echo 'GCC patch changed: select a fresh NATIVE_WORK.' >&2; exit 1;
     }
 }
