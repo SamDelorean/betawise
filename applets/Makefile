@@ -12,7 +12,10 @@ include ../Makefile.common
 # Build validation includes experimental images; the normal bundle excludes them.
 # Run after building; paths are relative to the repository root.
 # BibleWise defaults to KJV only, even when optional translation builds exist.
-.PHONY: built-applets published-applets
+.PHONY: applet-names built-applets published-applets
+applet-names:
+	@echo $(SUBDIRS)
+
 built-applets: IMAGE_APPLETS = $(SUBDIRS)
 published-applets: IMAGE_APPLETS = $(filter-out $(EXPERIMENTAL_APPLETS),$(SUBDIRS))
 built-applets published-applets:

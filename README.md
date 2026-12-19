@@ -222,9 +222,21 @@ submodule sources and private firmware inputs. Use `python3 tests/clean.py --dry
 | Command | Purpose |
 | --- | --- |
 | `make all` | Build all applets and fonts, including experimental applets. EhBASIC remains excluded. |
+| `make optimize-size` | Estimate per-object flag savings across the default images. |
 | `make check` | Run the complete firmware-free CI checks and builds. GitHub Actions uses this same command. |
 | `make check-emu` | Run the canonical Neo REPL/Logo and AS3000 firmware acceptance suites. |
 | `make check-all` | Run `check`, followed by `check-emu`. |
+
+For a narrower sweep, run `make optimize-size SIZE_ARGS="--jobs 2 FileManager"`.
+The [size experiment](research/optimize-size.py) tries seven combinations of
+three GCC flags on linked C objects, including MicroPython archive members.
+It tests disabling single-call inlining and tree loop optimization, and
+re-enabling loop invariant motion. Reported flags append to the defaults.
+It ranks each object independently with OS3K relaxation disabled, then
+measures the combined selection with the production linker. Trial outputs
+are temporary. Reported savings are candidates for review. Check hot paths
+and stack depth before adopting flags, since the largest individual frame
+does not account for nested calls. Totals include alternative builds.
 
 The CI bundle excludes experimental FileManager, BetaWriter and Fizmo.
 `make -C applets built-applets` lists default build outputs; `make -C applets published-applets` selects the

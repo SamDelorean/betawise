@@ -69,3 +69,7 @@ check-all: check
 clean: clean-generated
 clean-generated:
 	python3 tests/clean.py
+
+.PHONY: optimize-size
+optimize-size: all
+	python3 research/optimize-size.py $(SIZE_ARGS)
