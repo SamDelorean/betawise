@@ -21,6 +21,19 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/** @brief Require an AlphaSmart Dana running OS3K Dana (applet header flags).
+ *
+ * SmartApplets come in three generations: AS3000 (no flag), Neo
+ * (#APPLET_FLAG_NEO_REQUIRED, refused on an AS3000 by AlphaSmart Manager) and
+ * Dana (this flag together with #APPLET_FLAG_NEO_REQUIRED, see
+ * #APPLET_FLAG_DANA). System 3 itself does not test it; the OS3K Dana tools
+ * (neotools for OS3K Dana) refuse to install such an applet on another model.
+ * NEO Manager does not know it.
+ */
+#define APPLET_FLAG_DANA_REQUIRED 0x200
+/** @brief Flags of a Dana-generation applet: `APPLET_FLAGS(APPLET_FLAG_DANA)`. */
+#define APPLET_FLAG_DANA (0x010 | APPLET_FLAG_DANA_REQUIRED)
+
 /** @brief Not OS3K Dana, interface too old for the service, or unknown service. */
 #define DANA_E_NOT_DANA     (-1)
 /** @brief DanaSdMount() has not succeeded. */
