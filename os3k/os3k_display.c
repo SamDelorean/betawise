@@ -1,4 +1,5 @@
 #include "os3k_display_internal.h"
+#include "os3k_dana.h"
 
 typedef struct _DisplayState_t {
     FontHeader_t* font;
@@ -15,6 +16,12 @@ typedef struct _DisplayState_t {
 } DisplayState_t;
 
 static DisplayState_t g_Display;
+
+/* Only OS3K Dana sets a width above the Neo's 264 pixels while a font is in
+   use. It has a frame buffer and no ST7565 roll (os3k_dana.h). */
+static bool IsDanaDisplay(void) {
+    return g_Display.width > 264;
+}
 
 /* Explicit link opt-in for applets using only native drawing APIs. */
 void _DisplayRequireTerminal(void) {}
@@ -36,7 +43,23 @@ void _OS3K_SetCursor(uint8_t row, uint8_t col, CursorMode_e cursor_mode);
 void _OS3K_GetCursorPos(uint8_t* row, uint8_t* col);
 
 static void _LCD_SetScreenRoll(uint16_t roll) {
+    // OS3K Dana keeps the roll at 0 and scrolls the frame buffer instead.
+    if(IsDanaDisplay()) {
+        return;
+    }
     LCD_CMD_REG_LEFT = LCD_CMD_REG_RIGHT = LCD_CMD_START_LINE(roll);
+}
+
+/* Counts full cells without the libgcc division, which would add to every
+ * terminal applet. */
+static uint8_t FitCells(uint16_t pixels, uint8_t cell, uint8_t* padding) {
+    uint8_t count = 0;
+    while(pixels >= cell) {
+        pixels -= cell;
+        ++count;
+    }
+    *padding = pixels / 2;
+    return count;
 }
 
 static uint16_t ConsolePixelX(uint8_t col) {
@@ -75,6 +98,10 @@ static void DrawGlyph(uint16_t x, uint16_t y, const uint8_t* bitmap) {
 }
 
 static void _LCD_AllPixOn(bool enable) {
+    if(IsDanaDisplay()) {
+        DanaLcdInvert(enable);
+        return;
+    }
     LCD_CMD_REG_LEFT = LCD_CMD_REG_RIGHT = LCD_CMD_ALL_PIX_ON(true);
 }
 
@@ -106,16 +133,20 @@ void _DisplaySetCursor(uint8_t row, uint8_t col, CursorMode_e cursor_mode) {
     struct Cursor_t* cursor = (struct Cursor_t*)_OS3K_GetBitmapCursorAddress();
     SetCursorMode(CURSOR_MODE_HIDE);
     if(row < 1 || row > g_Display.max_row) {
+        int16_t scroll = g_Display.font->height;
         if(row < 1) {
             row = 1;
-            g_Display.roll -= g_Display.font->height;
-            if(g_Display.roll < 0) {
-                g_Display.roll += g_Display.height;
-            }
+            scroll = -scroll;
         } else {
             row = g_Display.max_row;
-            g_Display.roll += g_Display.font->height;
-            if(g_Display.roll >= g_Display.height) {
+        }
+        if(IsDanaDisplay()) {
+            DanaLcdScroll(scroll);
+        } else {
+            g_Display.roll += scroll;
+            if(g_Display.roll < 0) {
+                g_Display.roll += g_Display.height;
+            } else if(g_Display.roll >= g_Display.height) {
                 g_Display.roll -= g_Display.height;
             }
         }
@@ -156,6 +187,18 @@ void _DisplayProcessMessage(Message_e message, uint32_t* status) {
             if(!g_Display.font) g_Display.max_col = g_Display.width;
             _OS3K_CallSysInt(0, SYS_INT_GET_LCD_HEIGHT, &scratch);
             g_Display.height = scratch & ~1;
+            // OS3K Dana: the whole 560x160 logical screen. Without its
+            // display services the terminal cannot scroll there, so text
+            // output stays with System 3.
+            if(DanaIsPresent()) {
+                uint16_t width, height;
+                if(g_Display.font && DanaLcdGetSize(&width, &height) == 0) {
+                    g_Display.width = width;
+                    g_Display.height = height & ~1;
+                } else {
+                    g_Display.system_font = g_Display.font = NULL;
+                }
+            }
             break;
 
         case MSG_SETFOCUS:
@@ -175,6 +218,16 @@ void _DisplayProcessMessage(Message_e message, uint32_t* status) {
                     (font->max_width == 6 && font->height == 8 && font->max_bytes == 6))) {
                     g_Display.font = font;
                 }
+            }
+            if(IsDanaDisplay()) {
+                // Full cells on the whole Dana screen; the leftover pixels
+                // are split with the smaller margin on the top/left.
+                g_Display.max_col = FitCells(g_Display.width, g_Display.font->max_width,
+                                             &g_Display.left_padding);
+                g_Display.max_row = FitCells(g_Display.height, g_Display.font->height,
+                                             &g_Display.top_padding);
+                _DisplayClearScreen();
+                break;
             }
             // Full cells on the Neo's 264 by 64 visible raster.
             switch(g_Display.font->height) {
