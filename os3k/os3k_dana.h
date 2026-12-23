@@ -19,7 +19,8 @@
  * the touch screen, the Dana settings stored in flash and the clock, 5 adds the
  * backlight and folder paths, 6 adds the standard screens.
  *
- * Bold and inverse text are not Dana services: see os3k_styled_text.h.
+ * Bold and inverse text are not Dana services: see os3k_styled_text.h. Ready
+ * made menus and messages are in os3k_dana_screen.h.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -272,7 +273,8 @@ int32_t DanaBacklight(DanaBacklight_e request);
  * keeps drawing plain rows of text and OS3K Dana shows them in its screen
  * standard, with pen support, whenever the applet waits for a key. The next
  * ClearScreen() returns to a plain screen. The logical screen, the text grid and
- * the results of capture operations do not change.
+ * the results of capture operations do not change. os3k_dana_screen.h builds
+ * complete screens on this.
  * @return 0, or a negative error (#DANA_E_NOT_DANA also when the screen is not a
  * standard one for #DANA_SCREEN_SHOW and #DANA_SCREEN_OWN_PEN).
  */

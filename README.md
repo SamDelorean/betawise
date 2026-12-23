@@ -212,7 +212,8 @@ OS3K Dana is System 3 adapted to the AlphaSmart Dana. Its extra hardware (SD
 card, touch screen, clock, backlight) is reached through a separate
 [service interface](os3k/os3k_dana.h) on `trap #8`; the A-line syscall tables are
 unchanged. Every wrapper first looks for the OS3K Dana signature and returns
-`DANA_E_NOT_DANA` on other models. An applet that needs
+`DANA_E_NOT_DANA` on other models. [Dana screens](os3k/os3k_dana_screen.h) adds
+menus, messages and questions in the Dana's 560x160 format. An applet that needs
 a Dana sets `APPLET_FLAGS(APPLET_FLAG_DANA)`; others can test DanaIsPresent().
 The [Dana probes](tests/dana/README.md) exercise each service.
 

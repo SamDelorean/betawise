@@ -37,6 +37,7 @@ check: os3k
 	python3 -m unittest discover -s tests/mame/asneo -p 'test_*.py'
 	python3 tests/ui/check-small-list.py
 	python3 tests/ui/check-styled-text.py
+	python3 tests/dana/check-screen.py
 	python3 applets/FileManager/tests/flash-engine/check.py
 	python3 applets/FileManager/tests/recovery/check.py
 	python3 research/flash-b3/check-downward-pic.py

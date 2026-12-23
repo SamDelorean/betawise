@@ -6,6 +6,11 @@ the Dana-only services of `os3k/os3k_dana.h` (`trap #8`). Build each one with
 They use private-use IDs ([list](../../applets/PRIVATE_IDS.md)). They are not
 part of `make all` or of the published applets.
 
+`python3 tests/dana/check-screen.py`, part of `make check`, tests the layout,
+keys and four-row fallback of `os3k/os3k_dana_screen.c` on the host without
+firmware. `tests/ui/check-styled-text.py` does the same for bold and inverse
+text.
+
 ## DanaSdProbe (`0xFF70`)
 
 Press Ctrl+Cmd+D. On OS3K Dana: interface version, mount result, entry counts
@@ -36,3 +41,21 @@ with `END`. It never writes the settings or the clock.
 | --- | --- |
 | OS3K Dana | `api=` 4 or later; taps near the corners give x close to 0 or 559 and y close to 0 or 159 once the screen is calibrated (Dana Setup); with the pen turned off, `pen=off (DANA_E_NO_PEN)` |
 | Neo / Neo2 | `api=-1`, `settings=-1`, `clock=-1 (not set)` and no taps: the services return -1 without executing `trap #8` |
+
+## DanaScreenProbe (`0xFF73`)
+
+Runs on focus and needs interface 6. A menu leads to each check; esc on the menu
+ends the probe. Every screen must work with the keyboard alone and with the pen.
+
+| Option | Expected on OS3K Dana |
+| --- | --- |
+| Menu | bold centered title, seven aligned options, the current one in inverse, `(Press esc key to exit)` at the bottom right |
+| Bold and inverse text | the title in bold, then one sentence plain, bold, inverse, and bold inverse; the gaps in `m` and `w` stay open |
+| Message | both sentences on one centered row |
+| Question, Question before erasing | Enter (or `S`) at the bottom left and esc at the bottom right, then a message with the answer; with the pen, `S` needs two taps |
+| Progress | three steps shown without a key, then `Done.` |
+| Backlight on or off | the light changes and `backlight=` reports the new state |
+| Interface version | `api=6` |
+
+On a Dana with an older interface the same rows appear without the layout, and
+the pen does nothing.

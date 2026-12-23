@@ -29,6 +29,7 @@
 #include "os3k_styled_text.h"
 #include "os3k_wireless.h"
 #include "os3k_dana.h"
+#include "os3k_dana_screen.h"
 #include "os3k_stdlib.h"
 #include "os3k_time.h"
 #include "os3k_text.h"
