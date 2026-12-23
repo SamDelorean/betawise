@@ -208,6 +208,14 @@ ordinary bitmap font at pixel coordinates. System 3 has no bold face; bold adds
 one pixel to each stroke and to each cell. It keeps no state and needs only
 DrawBitmap(), so it works on every Neo and draws nothing on the AS3000.
 
+OS3K Dana is System 3 adapted to the AlphaSmart Dana. Its extra hardware (SD
+card, touch screen, clock, backlight) is reached through a separate
+[service interface](os3k/os3k_dana.h) on `trap #8`; the A-line syscall tables are
+unchanged. Every wrapper first looks for the OS3K Dana signature and returns
+`DANA_E_NOT_DANA` on other models. An applet that needs
+a Dana sets `APPLET_FLAGS(APPLET_FLAG_DANA)`; others can test DanaIsPresent().
+The [Dana probes](tests/dana/README.md) exercise each service.
+
 Use the [SmartApplet ID block registry](applets/REGISTRY.md) to look up
 assignments or request a public block. Tests and local fixtures use the
 unregistered private range `0xFF00`–`0xFFFE`. Bundled public applets, including

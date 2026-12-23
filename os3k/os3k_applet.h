@@ -418,6 +418,15 @@ static inline bool AppletIsFont(uint32_t index) {
  * that path tests selected-device state, not a minimum firmware version.
  */
 #define APPLET_FLAG_WIRELESS_REQUIRED 0x100
+/** @brief Require an AlphaSmart Dana running OS3K Dana.
+ * System 3.15 does not act on this bit; whether NEO Manager reads it has not
+ * been checked. The OS3K Dana tools refuse to install an applet that has it on
+ * another model. At run time use DanaIsPresent().
+ */
+#define APPLET_FLAG_DANA_REQUIRED 0x200
+/** @brief Flags for an applet that only runs on the Dana. Includes the Neo flag,
+ * so AlphaSmart Manager also refuses it on an AS3000. */
+#define APPLET_FLAG_DANA (APPLET_FLAG_NEO_REQUIRED | APPLET_FLAG_DANA_REQUIRED)
 
 /** @brief Read an applet's disable/context-lock mask.
  *
