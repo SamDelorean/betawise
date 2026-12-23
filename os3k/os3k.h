@@ -26,6 +26,7 @@
 #include "os3k_power.h"
 #include "os3k_serial.h"
 #include "os3k_speech.h"
+#include "os3k_styled_text.h"
 #include "os3k_wireless.h"
 #include "os3k_stdlib.h"
 #include "os3k_time.h"

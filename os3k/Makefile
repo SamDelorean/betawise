@@ -1,5 +1,5 @@
 INT = build/version.h
-OBJ = build/os3k_encoding.o build/os3k_format.o build/os3k_console_keys.o build/os3k_console_input.o build/os3k.o build/os3k_markup.o build/os3k_applet.o build/os3k_rom.o build/os3k_font_picker.o build/os3k_small_list.o build/os3k_display.o build/os3k_keyboard.o build/os3k_stdlib.o build/os3k_errno.o build/syscall.o build/crt0.o build/setjmp.o build/os3k_display_gfx.o
+OBJ = build/os3k_encoding.o build/os3k_format.o build/os3k_console_keys.o build/os3k_console_input.o build/os3k.o build/os3k_markup.o build/os3k_applet.o build/os3k_rom.o build/os3k_font_picker.o build/os3k_small_list.o build/os3k_display.o build/os3k_keyboard.o build/os3k_stdlib.o build/os3k_errno.o build/syscall.o build/crt0.o build/setjmp.o build/os3k_display_gfx.o build/os3k_styled_text.o
 TARGET = build/libos3k.a build/crt0-minimal.o
 OS3K_GENERATED_HEADERS = build/version.h
 

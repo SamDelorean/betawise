@@ -203,6 +203,11 @@ and provider resolution. FileManager specializes it with applet/file enumeration
 and move-destination filtering. Applets own acceptance, cancellation, focus,
 event pumping and file mutations; the menu core does not perform those actions.
 
+[Styled text](os3k/os3k_styled_text.h) draws bold and inverse strings from any
+ordinary bitmap font at pixel coordinates. System 3 has no bold face; bold adds
+one pixel to each stroke and to each cell. It keeps no state and needs only
+DrawBitmap(), so it works on every Neo and draws nothing on the AS3000.
+
 Use the [SmartApplet ID block registry](applets/REGISTRY.md) to look up
 assignments or request a public block. Tests and local fixtures use the
 unregistered private range `0xFF00`–`0xFFFE`. Bundled public applets, including
